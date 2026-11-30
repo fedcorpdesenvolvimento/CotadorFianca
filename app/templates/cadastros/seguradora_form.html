@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block conteudo %}
+{% set url = "/cadastros/seguradoras/" ~ seguradora.value %}
+<div class="cab"><h1>{{ seguradora.rotulo }}</h1><a class="btn sec" href="/cadastros/seguradoras">Voltar</a></div>
+<p class="dica" style="margin-bottom:16px">Integração: {{ situacao }}</p>
+
+{% for b in blocos %}
+<form method="post" action="{{ url }}/ambientes/{{ b.ambiente.value }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Ambiente de {{ b.ambiente.rotulo|lower }}{% if not b.salvo %} <span class="dica">(não cadastrado)</span>{% endif %}</legend>
+    <div class="linha">
+      <div class="campo c8"><label>Base URL (https://...)</label><input type="text" name="base_url" value="{{ b.dados.base_url or '' }}" placeholder="https://..."></div>
+      <div class="campo c4"><label>Caminho da autenticação (token)</label><input type="text" name="token_path" value="{{ b.dados.token_path or '' }}" placeholder="/authentication"></div>
+      <div class="campo c3"><label>Timeout (segundos)</label><input type="number" name="timeout_segundos" min="1" max="60" value="{{ b.dados.timeout_segundos }}"></div>
+      <div class="campo c3"><label>Renovar token antes de expirar (s)</label><input type="number" name="token_skew_segundos" min="0" max="3600" value="{{ b.dados.token_skew_segundos }}"></div>
+      <div class="campo c6"><label>Observações</label><input type="text" name="observacoes" value="{{ b.dados.observacoes or '' }}"></div>
+      <div class="c12"><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if b.dados.ativo }}> Ambiente ativo (pode ser usado nas cotações)</label></div>
+    </div>
+  </fieldset>
+  <div class="acoes" style="margin-bottom:24px">
+    <button class="btn">Salvar {{ b.ambiente.rotulo|lower }}</button>
+    {% if b.salvo and b.dados.base_url %}<button class="btn sec" formaction="{{ url }}/ambientes/{{ b.ambiente.value }}/testar">Testar endereço</button>{% endif %}
+  </div>
+</form>
+{% endfor %}
+
+<div class="card">
+  <h2>Conexões das corretoras</h2>
+  <p class="dica">As credenciais são cadastradas em Cadastros &gt; Corretoras. "Testar" autentica na seguradora com os parâmetros do ambiente acima.</p>
+  {% if seguradora == Seguradora.JUNTO %}
+  <p class="dica">A Junto usa um conector com login no navegador: "Conectar" leva à página da Junto e, ao voltar, o portal guarda o acesso (criptografado) e o renova sozinho. O endereço deste portal precisa ser o mesmo na ida e na volta.</p>
+  {% endif %}
+  {% if conexoes %}
+  <table class="grade">
+    <thead><tr><th>Corretora</th><th>Ambiente</th><th>Base URL</th><th>Client ID</th><th>Segredo</th><th>Situação</th><th></th></tr></thead>
+    <tbody>{% for cr in conexoes %}
+      <tr><td><a href="/cadastros/corretoras/{{ cr.corretora_id }}">{{ cr.corretora.nome }}</a></td><td>{{ cr.ambiente.rotulo }}</td>
+        <td class="dica">{{ cr.base_url or 'do ambiente' }}</td><td>{{ cr.client_id or '' }}</td>
+        <td>{{ '••••••• (salvo)' if cr.client_secret_enc else '—' }}</td>
+        <td><span class="tag {{ 'ok' if cr.ativa else 'inativo' }}">{{ 'Ativa' if cr.ativa else 'Inativa' }}</span></td>
+        <td class="acoes"><form method="post" action="/cadastros/credenciais/{{ cr.id }}/testar">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="voltar" value="{{ url }}">
+          <button class="btn peq sec">Testar</button></form>
+          {% if seguradora == Seguradora.JUNTO %}
+          <form method="post" action="/cadastros/credenciais/{{ cr.id }}/junto/conectar"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn peq">{{ 'Reconectar' if cr.id in junto_conectadas else 'Conectar' }}</button></form>
+          {% if cr.id in junto_conectadas %}
+          <a class="btn peq sec" href="/cadastros/credenciais/{{ cr.id }}/junto/ferramentas">Ferramentas</a>
+          <form method="post" action="/cadastros/credenciais/{{ cr.id }}/junto/desconectar" onsubmit="return confirm('Apagar os tokens da Junto deste portal?')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button class="btn peq perigo">Desconectar</button></form>
+          {% endif %}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="dica">Nenhuma corretora tem conexão cadastrada com esta seguradora.</p>{% endif %}
+</div>
+{% endblock %}

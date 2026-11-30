@@ -1,0 +1,6 @@
+requests>=2.31
+urllib3>=2.0
+
+# desenvolvimento / testes
+pytest>=8.0
+responses>=0.25

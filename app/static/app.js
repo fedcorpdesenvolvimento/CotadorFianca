@@ -1,0 +1,158 @@
+// Máscaras, busca do nome pelo CPF (BigData), busca de CEP (ViaCEP + BigData) e total mensal. Sem dependências.
+(function () {
+  const dig = (v) => (v || "").replace(/\D/g, "");
+  const mascaras = {
+    cpf: (v) => dig(v).slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2"),
+    cnpj: (v) => dig(v).slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2"),
+    cpfcnpj: (v) => (dig(v).length > 11 ? mascaras.cnpj(v) : mascaras.cpf(v)),
+    cep: (v) => dig(v).slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2"),
+    tel: (v) => {
+      const d = dig(v).slice(0, 11);
+      return d.length > 10 ? d.replace(/(\d{2})(\d{5})(\d{0,4})/, "($1) $2-$3")
+                           : d.replace(/(\d{2})(\d{0,4})(\d{0,4})/, "($1) $2-$3").replace(/-$/, "");
+    },
+    moeda: (v) => {
+      const d = dig(v);
+      if (!d) return "";
+      const n = (parseInt(d, 10) / 100).toFixed(2);
+      return n.replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    },
+  };
+  const paraNumero = (v) => parseFloat((v || "0").replace(/\./g, "").replace(",", ".")) || 0;
+  const brl = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  document.querySelectorAll("[data-mask]").forEach((el) => {
+    const fn = mascaras[el.dataset.mask];
+    if (!fn) return;
+    if (el.value) el.value = el.dataset.mask === "moeda" && /^\d+(\.\d+)?$/.test(el.value)
+      ? fn(Number(el.value).toFixed(2)) : fn(el.value);
+    el.addEventListener("input", () => { el.value = fn(el.value); atualizarTotal(); });
+  });
+
+  function atualizarTotal() {
+    const alvo = document.getElementById("total-mensal");
+    if (!alvo) return;
+    let soma = 0;
+    document.querySelectorAll("[data-soma]").forEach((el) => (soma += paraNumero(el.value)));
+    alvo.textContent = brl(soma);
+  }
+  atualizarTotal();
+
+  document.querySelectorAll("[data-cep]").forEach((el) => {
+    el.addEventListener("blur", async () => {
+      const cep = dig(el.value);
+      if (cep.length !== 8) return;
+      const set = (id, v) => { const f = document.getElementById(id); if (f && !f.value) f.value = v || ""; };
+      let d = null;
+      try {
+        const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+        d = await r.json();
+      } catch (_) { /* ViaCEP fora do ar: tenta a BigData abaixo */ }
+      if (d && !d.erro) {
+        set("logradouro", d.logradouro); set("bairro", d.bairro); set("cidade", d.localidade); set("uf", d.uf);
+      }
+      if (!d || d.erro || !d.localidade) {
+        // A BigData só devolve cidade e UF (não tem logradouro nem bairro); é a reserva do ViaCEP.
+        const b = await consultar("cep", { cep });  // null se a administradora não liberou
+        if (b) { set("cidade", b.cidade); set("uf", b.uf); }
+      }
+      if (document.getElementById("cidade")?.value) document.getElementById("numero")?.focus();
+    });
+  });
+
+  // POST ao próprio portal (com CSRF); devolve o JSON ou null em qualquer falha.
+  // Só chama se a administradora da cotação tiver a consulta automática liberada (o servidor confere de novo).
+  async function consultar(tipo, campos) {
+    const csrf = document.querySelector('input[name="csrf_token"]')?.value;
+    const liberadas = document.getElementById("form-cotacao")?.dataset.consultaAdm || "";
+    const adm = document.getElementById("administradora_id")?.value || "";
+    if (!csrf || !(liberadas === "todas" || (adm && liberadas.split(",").includes(adm)))) return null;
+    const corpo = new URLSearchParams({ csrf_token: csrf, administradora_id: adm, ...campos });
+    try {
+      const r = await fetch(`/api/consultas/${tipo}`, { method: "POST", body: corpo, headers: { Accept: "application/json" } });
+      return r.ok ? await r.json() : null;
+    } catch (_) { return null; }
+  }
+
+  // CPF ou CNPJ do pretendente: busca o nome / razão social e a situação na Receita (BigData).
+  document.querySelectorAll("[data-doc]").forEach((el) => {
+    let ultimo = "";
+    el.addEventListener("blur", async () => {
+      const doc = dig(el.value);
+      const info = document.getElementById("doc-info");
+      const nome = document.getElementById("nome");
+      if ((doc.length !== 11 && doc.length !== 14) || doc === ultimo) return;
+      ultimo = doc;
+      const rotulo = doc.length === 14 ? "CNPJ" : "CPF";
+      if (info) info.textContent = "";
+      const pendente = consultar("documento", { documento: doc });
+      const p = await pendente;
+      if (dig(el.value) !== doc) return;  // o usuário já mudou o documento
+      if (!p) return;  // consulta não liberada, não encontrado ou falha: preenchimento manual
+      if (nome && !nome.value) nome.value = p.nome;
+      if (info) info.textContent = p.situacao ? `Situação do ${rotulo} na Receita: ${p.situacao}` : "";
+    });
+  });
+
+  // Telas com dados pessoais (cotações): dificulta cópia e impressão e marca a tela com o usuário.
+  // Não impede captura de tela pelo sistema operacional nem foto; serve para inibir e rastrear.
+  if (document.body.classList.contains("protegido")) {
+    ["copy", "cut", "contextmenu", "dragstart"].forEach((ev) =>
+      document.addEventListener(ev, (e) => e.preventDefault()));
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") e.preventDefault();  // imprimir
+    });
+    document.addEventListener("keyup", (e) => {
+      // PrintScreen não pode ser bloqueado; tenta ao menos limpar a área de transferência.
+      if (e.key === "PrintScreen") navigator.clipboard?.writeText("").catch(() => {});
+    });
+    const texto = `${document.body.dataset.marca || ""} · ${new Date().toLocaleString("pt-BR")}`
+      .replace(/[<>&"']/g, "");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="120" ` +
+      `transform="rotate(-24 210 110)" font-family="sans-serif" font-size="15" fill="#000">${texto}</text></svg>`;
+    const marca = document.createElement("div");
+    marca.className = "marca-dagua";
+    marca.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    document.body.appendChild(marca);
+  }
+
+  // Seguradoras que só atendem pessoa jurídica: desabilitadas enquanto o documento for um CPF.
+  // (Campo desabilitado não é enviado; o servidor aplica a mesma regra de qualquer forma.)
+  const docCotacao = document.querySelector("[data-doc]");
+  const soPj = document.querySelectorAll("[data-somente-pj]");
+  if (docCotacao && soPj.length) {
+    const ajustar = () => {
+      const pf = dig(docCotacao.value).length === 11;
+      soPj.forEach((c) => { c.disabled = pf; c.closest("label")?.classList.toggle("desabilitado", pf); });
+    };
+    docCotacao.addEventListener("input", ajustar);
+    ajustar();
+  }
+
+  // Sino: confere a cada minuto se há novidade nas cotações do usuário.
+  const sinoN = document.getElementById("sino-n");
+  if (sinoN) {
+    let anterior = parseInt(sinoN.textContent, 10) || 0;
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch("/api/notificacoes/contagem", { headers: { Accept: "application/json" } });
+        if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return;  // sessão expirada etc.
+        const n = (await r.json()).nao_lidas || 0;
+        sinoN.textContent = n;
+        sinoN.hidden = n === 0;
+        if (n > anterior) {
+          const sino = document.getElementById("sino");
+          sino.classList.remove("novo"); void sino.offsetWidth; sino.classList.add("novo");
+        }
+        anterior = n;
+      } catch (_) { /* sem rede: tenta de novo no próximo minuto */ }
+    }, 60000);
+  }
+
+  const form = document.getElementById("form-cotacao");
+  if (form) form.addEventListener("submit", () => {
+    const b = document.getElementById("btn-enviar");
+    b.disabled = true; b.textContent = "Consultando seguradoras...";
+  });
+})();

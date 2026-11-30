@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Redefinir senha · {{ app_name }}{% endblock %}
+{% block publico %}
+<div class="login card">
+  <h1>Redefinir senha</h1>
+  {% if enviado %}
+  <div class="flash ok">{{ aviso }}</div>
+  <p class="dica">Não chegou? Confira a caixa de spam ou peça de novo em alguns minutos.</p>
+  {% else %}
+  <p class="dica">Informe o e-mail do seu usuário. Enviaremos um link para criar uma nova senha.</p>
+  <form method="post" action="/senha/esqueci">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="campo" style="margin-bottom:16px"><label for="email">E-mail</label>
+      <input type="email" id="email" name="email" required autofocus></div>
+    <button class="btn" style="width:100%">Enviar link</button>
+  </form>
+  {% endif %}
+  <p style="margin-top:12px;text-align:center"><a href="/login">Voltar para o login</a></p>
+</div>
+{% endblock %}

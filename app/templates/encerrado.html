@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Sessão encerrada · {{ app_name }}{% endblock %}
+{% block publico %}
+<div class="login card">
+  <h1>{{ app_name }}</h1>
+  <p>Sessão encerrada. Você já pode fechar esta janela.</p>
+  <a class="btn sec" style="width:100%;text-align:center;box-sizing:border-box;margin-top:12px" href="/login">Entrar novamente</a>
+</div>
+<script>
+  // O navegador só permite fechar janelas abertas por script; se não fechar, a mensagem acima permanece.
+  window.close();
+</script>
+{% endblock %}

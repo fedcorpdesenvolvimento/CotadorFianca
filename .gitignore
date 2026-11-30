@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+*.db
+.pytest_cache/
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+
+# Fora do repositório: documentos comerciais/sigilosos e cópias antigas do projeto
+Porto Seguros Doc/
+*.zip

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar · {{ app_name }}{% endblock %}
+{% block publico %}
+<div class="login card">
+  <h1>{{ app_name }}</h1>
+  <p class="dica">Cotação de seguro fiança locatícia</p>
+  {% if flash %}<div class="flash {{ flash.tipo }}">{{ flash.msg }}</div>{% endif %}
+  {% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="campo" style="margin-bottom:12px"><label for="email">E-mail</label>
+      <input type="email" id="email" name="email" value="{{ email or '' }}" required autofocus></div>
+    <div class="campo" style="margin-bottom:16px"><label for="senha">Senha</label>
+      <input type="password" id="senha" name="senha" required></div>
+    <button class="btn" style="width:100%">Entrar</button>
+  </form>
+  <p style="margin-top:10px;text-align:center"><a href="/senha/esqueci">Esqueci minha senha</a></p>
+  {% if homologacao %}
+  <form method="post" action="/encerrar" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn sec" style="width:100%">Sair</button>
+  </form>
+  <p class="dica" style="margin-top:12px;text-align:center">Ambiente de homologação</p>
+  {% endif %}
+</div>
+{% endblock %}

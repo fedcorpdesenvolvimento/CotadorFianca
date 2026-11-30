@@ -1,0 +1,34 @@
+# Blueprint do Render: New + > Blueprint > aponte para o repositório.
+services:
+  - type: web
+    name: fedcorp-fianca
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fedcorp-fianca-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FERNET_KEY          # gerar com: python scripts/gerar_chave.py  (NUNCA trocar depois de salvar credenciais)
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SEGURADORAS_MODO
+        value: mock
+      - key: SESSION_HTTPS_ONLY
+        value: "true"
+      - key: HOMOLOGACAO         # botão "Sair" na tela de login; trocar para "false" em produção
+        value: "true"
+
+databases:
+  - name: fedcorp-fianca-db
+    plan: free

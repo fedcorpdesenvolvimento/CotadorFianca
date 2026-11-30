@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Junto Seguros · ferramentas do conector</h1><a class="btn sec" href="/cadastros/seguradoras/JUNTO">Voltar</a></div>
+<p class="dica" style="margin-bottom:16px">Conexão de {{ cred.corretora.nome }} ({{ cred.ambiente.rotulo|lower }}). Cada ferramenta é uma operação que o portal pode chamar; "Entrada" mostra os campos que ela espera.</p>
+<div class="card" style="margin-bottom:16px">
+  <h2>Consultar modalidades do tomador</h2>
+  <p class="dica">Somente leitura. Mostra as modalidades que a Junto libera para um CPF/CNPJ; o identificador da modalidade vai nos Extras da conexão, como <code>{"modality_id": 123}</code>.</p>
+  <form method="post" action="/cadastros/credenciais/{{ cred.id }}/junto/modalidades" class="acoes">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="text" name="federal_id" placeholder="CPF ou CNPJ do tomador" inputmode="numeric" style="max-width:260px">
+    <button class="btn">Consultar</button>
+    {% if consulta %}<a class="btn sec" href="/cadastros/credenciais/{{ cred.id }}/junto/ferramentas">Ver ferramentas</a>{% endif %}
+  </form>
+  {% if consulta %}
+  {% if consulta.erro %}<div class="flash erro" style="margin-top:12px">{{ consulta.texto }}</div>
+  {% else %}<pre style="overflow:auto;font-size:12.5px;margin-top:12px">{{ consulta.texto }}</pre>{% endif %}
+  {% endif %}
+</div>
+{% if not consulta %}
+{% for f in itens %}
+<div class="card" style="margin-bottom:16px">
+  <h2>{{ f.nome }}</h2>
+  <p>{{ f.descricao or 'Sem descrição.' }}</p>
+  <details><summary class="dica">Entrada (JSON Schema)</summary><pre style="overflow:auto;font-size:12.5px">{{ f.entrada }}</pre></details>
+</div>
+{% else %}
+<div class="card"><p class="dica">O conector não devolveu nenhuma ferramenta.</p></div>
+{% endfor %}
+{% endif %}
+{% endblock %}

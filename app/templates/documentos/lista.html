@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Documentos</h1></div>
+<form class="filtros card" method="get">
+  <div><label>CPF/CNPJ do pretendente</label><input type="text" name="cpf" value="{{ filtros.cpf }}"></div>
+  <div><label>Tipo</label><select name="tipo"><option value="">Todos</option>
+    {% for t in tipos %}<option value="{{ t.value }}" {{ 'selected' if filtros.tipo == t.value }}>{{ t.value|replace('_',' ')|capitalize }}</option>{% endfor %}
+  </select></div>
+  <div class="acoes"><button class="btn">Filtrar</button><a class="btn sec" href="/documentos">Limpar</a></div>
+</form>
+<div class="card">
+{% if docs %}
+<table class="grade">
+  <thead><tr><th>Data</th><th>Cotação</th><th>Pretendente</th><th>Tipo</th><th>Descrição</th><th>Baixar</th></tr></thead>
+  <tbody>{% for d in docs %}
+  <tr><td>{{ d.criado_em|dt('%d/%m/%Y %H:%M') }}</td>
+    <td><a href="/cotacoes/{{ d.cotacao.id }}">{{ d.cotacao.codigo }}</a></td>
+    <td>{{ d.cotacao.nome }}</td>
+    <td>{{ d.tipo.value|replace('_',' ')|capitalize }}</td>
+    <td>{{ d.descricao or '' }}</td>
+    <td><a class="btn peq sec" href="/documentos/{{ d.id }}/download">{{ d.nome_arquivo }}</a></td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhum documento encontrado.</p>{% endif %}
+</div>
+{% endblock %}

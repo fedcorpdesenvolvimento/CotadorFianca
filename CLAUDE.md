@@ -1,0 +1,221 @@
+# CLAUDE.md — Projeto Fiança (Grupo Fedcorp)
+
+Este arquivo é o contexto do projeto para o Claude Code. Leia-o inteiro antes de mudar qualquer coisa.
+
+## 1. Objetivo
+
+Sistema web de **cotação de seguro fiança locatícia** em várias seguradoras ao mesmo tempo, para o
+Grupo Fedcorp e as administradoras (imobiliárias) clientes.
+
+- Foco no **backend** (integrações, regras, segurança). Frontend simples, server-side (Jinja2).
+- Primeira hospedagem: **Render** (testes). Depois será incorporado a um projeto maior; por isso
+  a lógica de negócio fica em `services/` e `seguradoras/`, independente da camada web.
+- Pasta do projeto na rede: `U:\--2021\08-PROJETO FIANCA`.
+
+### Funcionalidades principais
+
+1. **Nova cotação** (prioridade): envia o mesmo pedido a até 6 seguradoras em paralelo.
+2. **Consultas**: lista e filtra cotações (CPF, administradora, situação, período).
+3. **Documentos**: baixar PDFs de cotação gerados e documentos anexados (proposta, apólice).
+4. **PDF da cotação**: quando mais de uma seguradora aceita, o usuário marca quais entram no PDF;
+   o PDF traz comparativo, coberturas/LMI por seguradora e as demais consultadas.
+5. **Cadastros**: administradoras, corretoras (+ conexões com seguradoras) e usuários.
+
+## 2. Seguradoras
+
+| Código | Seguradora | Situação da integração |
+| --- | --- | --- |
+| `PORTO` | Porto Seguro | Pendente — aguardando documentação da API |
+| `TOO` | Too Seguros | **Autenticação pronta** (OAuth2 client_credentials); endpoint de cotação pendente |
+| `POTTENCIAL` | Pottencial | Pendente |
+| `TOKIO` | Tokio Marine | Pendente |
+| `JUNTO` | Junto Seguros | **Conexão com o conector MCP pronta** (login OAuth, listar/chamar ferramentas); cotação a mapear |
+| `ALLIANZ` | Allianz | Pendente |
+
+`SEGURADORAS_MODO=mock` (padrão) usa `app/seguradoras/mock.py`: respostas **simuladas e
+determinísticas** (mesmo CPF => mesmo resultado). CPF terminado em `00` => todas recusam.
+`SEGURADORAS_MODO=real` usa os adapters reais (`registry.py`). Adapter ainda não implementado
+gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
+
+### Too Seguros (já levantado)
+
+- UAT: `POST https://openapi-uat.tooseguros.com.br/authentication`
+- Header `Authorization: Basic base64(clientId:clientSecret)`, corpo form `grant_type=client_credentials`.
+- Resposta traz `expiresIn`=36000 **e** `expires_in`=18000 (divergentes) → usamos o **menor**, renovando 5 min antes.
+- O diagrama da Too fala em "URL de callback": não se aplica a client_credentials.
+- Client em `app/seguradoras/clients/too_seguros/` (cache de token thread-safe, retry em 429/5xx,
+  renovação em 401, POST nunca repetido automaticamente).
+- Pendências com a Too: URL de produção, especificação dos endpoints de fiança, rate limit,
+  allowlist de IP, idempotência em POST.
+
+### Junto Seguros (conector MCP)
+
+- Conector: `https://ms-gateway.juntoseguros.com/mcp-api-guarantee/mcp` (JSON-RPC sobre HTTP).
+- **Não aceita client_credentials**: exige registro dinâmico (DCR, expira) + authorization_code com
+  PKCE, ou seja, login no navegador. Fluxo no portal: Cadastros > Seguradoras > Junto Seguros >
+  "Conectar" (por conexão de corretora) → login na Junto → `/cadastros/junto/callback`.
+- Tokens e registro ficam em `extras_enc` da conexão (chaves `mcp` / `mcp_pendente`), criptografados;
+  o access token é renovado sozinho pelo refresh token.
+- Código: `app/seguradoras/clients/junto_mcp.py` (OAuth + client MCP) e `app/services/junto_conector.py`.
+- **Bloqueio (30/11/2026):** a modalidade 123 Fiança Locatícia existe na Junto, mas no grupo Financeiro;
+  `guarantee_v2_traditional_create` responde "Domínio não permitido para esta modalidade" e o conector não
+  tem operação de cotação para esse grupo (só Tradicional, Judicial e Fiscal). Falta a Junto indicar a API.
+- Pendências antigas: ver as ferramentas reais do conector (tela "Ferramentas") para mapear a cotação no
+  adapter; confirmar se o endereço é produção, se há homologação e se o produto cobre fiança locatícia.
+
+### BigData, LGPD e segurança — Consultas automáticas (BigData) e proteção de dados
+
+Detalhes em `docs/DOCUMENTACAO_TECNICA.md` (seção 6-A). Resumo: consultas BigData (CPF, CNPJ, CEP) só com a
+flag `consulta_automatica` da administradora; rotas `POST /api/consultas/*` com CSRF e documento no corpo;
+registro em `consultas_externas` com documento mascarado; limite de 60/h por usuário; login bloqueia após
+3 erros por 10 min; redefinição de senha por e-mail (SMTP_*, APP_BASE_URL; link assinado, 30 min, uso único);
+trilha de auditoria (`services/auditoria.py`, tela `/auditoria`, nunca grava dado pessoal) — TODA rota nova que
+cria, altera, exclui, exibe ou baixa dado restrito deve chamar `auditoria.registrar`; retenção em
+`services/retencao.py` (anonimiza cotações e apaga logs após RETENCAO_*_DIAS, padrão 5 anos); `Cache-Control: no-store`; telas `/cotacoes` com cópia/impressão desabilitadas e marca
+d'água. Colunas novas em banco existente: `ajustar_banco_existente()` em `app/main.py`.
+
+## 3. Perfis de usuário e permissões
+
+| Perfil | Quem | Pode |
+| --- | --- | --- |
+| `ADMIN` | TI / gestão Fedcorp | Tudo, inclusive **conexões com seguradoras** e usuários |
+| `FEDCORP` | Operadores Fedcorp | Cotar escolhendo **qualquer administradora e corretora**; ver todas as cotações; ver (não editar) cadastros |
+| `CLIENTE` | Usuário da administradora | Cotar **só para a própria administradora**, usando a corretora padrão dela; ver só as cotações dela |
+
+Regras implementadas no servidor (nunca confiar no formulário):
+- `CLIENTE`: `administradora_id` e `corretora_id` vêm do cadastro, ignorando o que vier no POST.
+- Cotação/documento de outra administradora retorna **404** para `CLIENTE`.
+- Credenciais das seguradoras: rotas só com `exigir_admin`; segredos nunca voltam para a tela.
+
+## 4. Cadastros
+
+**Administradora**: razão social, nome fantasia, CNPJ (validado), CRECI, e-mail, telefone,
+endereço completo, **corretora padrão** (obrigatória para seus usuários CLIENTE cotarem), ativa.
+
+**Corretora**: razão social, nome fantasia, CNPJ, código SUSEP, e-mail, telefone, ativa.
+Cada corretora tem N **conexões** (`CredencialSeguradora`), uma por seguradora × ambiente
+(`HOMOLOGACAO`/`PRODUCAO`): base URL, client_id, **client_secret criptografado (Fernet)**,
+código do corretor na seguradora e `extras` (JSON criptografado, para o que cada API exigir).
+Na cotação, a conexão de PRODUÇÃO tem preferência sobre a de HOMOLOGAÇÃO.
+
+**Seguradora** (`/cadastros/seguradoras`, só ADMIN): parâmetros de conexão por seguradora × ambiente
+(`SeguradoraAmbiente`): base URL (https), caminho da autenticação, timeout, antecedência de renovação
+do token, observações, ativo. Valem para todas as corretoras; a base URL da conexão da corretora,
+se preenchida, tem preferência. Ambiente inativo não é usado nas cotações. O ambiente de homologação
+da Too é criado no 1º start (`services/conexoes.py`). A tela também lista as conexões das corretoras
+com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
+
+**Usuário**: nome, e-mail (login), senha (bcrypt, mínimo 8), perfil, administradora (se CLIENTE), ativo.
+
+## 5. Campos da cotação
+
+- **Administradora / corretora** (conforme perfil).
+- **Pretendente**: nome, **CPF** (dígito verificador), **telefone** (10/11 dígitos), **e-mail**.
+- **Endereço completo do imóvel em análise**: CEP (preenche via ViaCEP), logradouro, número,
+  complemento, bairro, cidade, UF, finalidade (residencial/comercial).
+- **Contrato**: vigência **1 a 60 meses**, início da vigência, **índice de reajuste**:
+  IGP-M, IGP-DI, IPC, IPCA, INPC, ICV, SALMIN, TJSP, IVAR, INCC, IPC-FGV.
+- **Valores mensais da locação**: aluguel (obrigatório), água, condomínio, gás canalizado, IPTU, energia.
+- **Coberturas opcionais**: danos ao imóvel, multa contratual, pintura interna
+  (a cobertura básica de aluguel e encargos é sempre incluída).
+- **Seguradoras a consultar** (checkbox, padrão todas) e observações.
+
+## 6. Arquitetura
+
+```
+app/
+  main.py               FastAPI, sessão, handlers de erro, criação de tabelas, admin inicial
+  config.py             variáveis de ambiente (.env em dev)
+  database.py           engine/sessão SQLAlchemy (SQLite local, Postgres no Render)
+  models.py             Usuario, Administradora, Corretora, CredencialSeguradora, SeguradoraAmbiente,
+                        Cotacao, CotacaoResultado, Documento
+  enums.py              perfis, seguradoras, índices, status, listas do formulário
+  security.py           bcrypt, Fernet, CSRF, usuário atual, exigir_admin/exigir_interno
+  validators.py         CPF, CNPJ, e-mail, telefone, moeda (pt-BR)
+  templating.py         Jinja2 + filtros (moeda, cpf, cnpj, telefone, dt = horário de Brasília)
+  routers/              auth, home, cotacoes, documentos, cadastros
+  services/
+    cotacao_service.py  monta PedidoCotacao, carrega credenciais, chama seguradoras em paralelo
+    conexoes.py         ambientes das seguradoras + montagem da conexão (credencial + ambiente)
+    pdf_cotacao.py      PDF com ReportLab (sem dependência de sistema)
+  seguradoras/
+    base.py             contrato: PedidoCotacao -> RespostaCotacao (formato interno único)
+    registry.py         escolhe mock ou real
+    mock.py             simulador
+    too.py              adapter Too (auth real; cotação pendente)
+    pendentes.py        stubs das demais
+    clients/too_seguros client HTTP de baixo nível da Too
+  templates/, static/   frontend simples (CSS próprio, JS sem dependências)
+scripts/                gerar_chave.py, seed_demo.py
+tests/                  pytest (app + client Too)
+```
+
+Fluxo da cotação: formulário → validação → grava `Cotacao` → `processar_cotacao` dispara um
+thread por seguradora (timeout 60 s) → cada resposta vira `CotacaoResultado`
+(`ACEITA`/`RECUSADA`/`EM_ANALISE`/`ERRO`) → tela de resultado → PDF com as aceitas marcadas
+→ `Documento` gravado no banco (disco do Render é efêmero).
+
+## 7. Como adicionar a integração real de uma seguradora
+
+1. Criar `app/seguradoras/clients/<seguradora>/` com autenticação/sessão (modelo: `too_seguros`).
+2. Criar `app/seguradoras/<seguradora>.py` com uma classe `SeguradoraAdapter`:
+   - traduzir `PedidoCotacao` → payload da API (índice, coberturas, valores, vigência);
+   - traduzir a resposta → `RespostaCotacao` (recusa de negócio = `RECUSADA`, não exceção);
+   - guardar o JSON original em `resposta_bruta` para auditoria.
+3. Registrar em `ADAPTERS_REAIS` (`registry.py`) e, se possível, implementar o "Testar conexão"
+   em `routers/cadastros.py`.
+4. Testes com `responses` (sem rede), cobrindo aceita, recusa, erro HTTP e timeout.
+5. Mapear o índice de reajuste e as coberturas para os códigos da seguradora num dicionário
+   no próprio adapter — nunca espalhar códigos de seguradora pelo resto do sistema.
+
+## 8. Convenções
+
+- Python 3.12, código e mensagens em **português**; nomes de domínio em pt-BR.
+- Dinheiro sempre `Decimal` / `Numeric(12,2)`; nunca `float`.
+- CPF/CNPJ/CEP/telefone gravados **só com dígitos**; formatar só na exibição.
+- Datas gravadas em UTC; exibir com o filtro `|dt` (America/Sao_Paulo).
+- Todo POST de formulário leva `csrf_token` e usa `Depends(validar_csrf)`.
+- Nunca logar tokens, segredos, CPF completo ou payloads com dados pessoais (LGPD).
+- Segredos só em variáveis de ambiente / cofre. `FERNET_KEY` **não pode mudar** depois que
+  houver credenciais salvas (elas ficariam ilegíveis).
+- Rodar `pytest -q` antes de cada commit.
+
+## 9. Rodar localmente (Windows / VS Code)
+
+```powershell
+cd "U:\--2021\08-PROJETO FIANCA"
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env          # depois preencha; gere chaves com:
+python scripts\gerar_chave.py
+python -m scripts.seed_demo     # opcional: dados e usuários de demonstração
+uvicorn app.main:app --reload   # http://localhost:8000
+pytest -q
+```
+
+Usuários demo (seed): `admin@demo.local`, `fedcorp@demo.local`, `cliente@demo.local` — senha `Demo@1234`.
+
+> Dica: o venv em unidade de rede fica lento. Se incomodar, crie o `.venv` numa pasta local
+> (ex.: `C:\venvs\fianca`) e aponte o VS Code para ele.
+
+## 10. Deploy no Render
+
+1. Subir o projeto para um repositório Git (GitHub/GitLab).
+2. Render → **New + → Blueprint** → selecionar o repositório (usa `render.yaml`: web + Postgres).
+3. Preencher `FERNET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` no painel. O admin é criado no 1º start.
+4. Plano free: o serviço "dorme" sem uso (1º acesso demora ~1 min) e o Postgres free expira;
+   serve para testes, não para produção.
+
+## 11. Próximos passos (backlog)
+
+- [ ] Receber especificações das APIs (Too, Porto, Pottencial, Tokio, Junto, Allianz) e implementar adapters.
+- [ ] Alembic (migrações) no lugar de `create_all` antes de dados reais.
+- [ ] Logo e identidade visual Fedcorp no topo e no PDF.
+- [ ] Processamento assíncrono (fila) se alguma seguradora demorar mais que alguns segundos.
+- [x] Consulta periódica (`reconsultar=True` no adapter → `reconsultar_pendentes`) e sino de novidades
+      (`notificacoes`). Detalhes em `docs/DOCUMENTACAO_TECNICA.md`, seção 6-C.
+- [ ] Fluxo pós-cotação: proposta → emissão → apólice (download automático dos documentos).
+- [x] Trilha de auditoria e política de retenção LGPD (prazos a validar com o DPO).
+- [x] Recuperação de senha por e-mail e bloqueio após tentativas de login (falta configurar o SMTP).
+- [ ] API JSON (`/api/...`) para integração com o projeto maior.

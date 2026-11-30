@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto, selecao %}
+{% block conteudo %}
+<div class="cab"><h1>{{ 'Editar' if item else 'Novo' }} usuário</h1></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Dados de acesso</legend>
+    <div class="linha">
+      {{ texto("nome", "Nome *", dados, erros, "c6") }}
+      {{ texto("email", "E-mail (login) *", dados, erros, "c6", "email") }}
+      {{ selecao("perfil", "Perfil *", perfis|map(attribute='value')|zip(perfis|map(attribute='rotulo'))|list, dados, erros, "c4", vazio=None) }}
+      {{ selecao("administradora_id", "Administradora (obrigatória para Cliente)", administradoras|map(attribute='id')|zip(administradoras|map(attribute='nome'))|list, dados, erros, "c8", vazio="—") }}
+      {{ texto("senha", ("Nova senha (vazio = manter)" if item else "Senha *"), {}, erros, "c6", "password", 'autocomplete="new-password"') }}
+      <div class="c6"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if dados.get('ativo') }}> Usuário ativo</label></div>
+    </div>
+  </fieldset>
+  <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/usuarios">Cancelar</a></div>
+</form>
+{% endblock %}

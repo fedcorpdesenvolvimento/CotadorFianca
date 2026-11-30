@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body{% if usuario and request.url.path.startswith('/cotacoes') %} class="protegido" data-marca="{{ usuario.email }}"{% endif %}>
+{% if usuario %}
+<header class="topo">
+  <a class="marca" href="/">{{ app_name }}</a>
+  <div class="quem">
+    <a class="sino" id="sino" href="/notificacoes" title="Novidades nas cotações" aria-label="Novidades nas cotações">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+      <span class="sino-n" id="sino-n"{% if not notificacoes_nao_lidas %} hidden{% endif %}>{{ notificacoes_nao_lidas or 0 }}</span>
+    </a>
+    <span>{{ usuario.nome }} · {{ usuario.perfil.rotulo }}{% if usuario.administradora %} · {{ usuario.administradora.nome }}{% endif %}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Sair</button></form>
+  </div>
+</header>
+{% if modo_seguradoras == "mock" %}<div class="aviso-mock">Modo de teste: as respostas das seguradoras são SIMULADAS.</div>{% endif %}
+{% set p = request.url.path %}
+<div class="layout">
+  <nav class="menu">
+    <a href="/" class="{{ 'ativo' if p == '/' }}">Início</a>
+    <a href="/cotacoes/nova" class="{{ 'ativo' if p == '/cotacoes/nova' }}">Nova cotação</a>
+    <a href="/cotacoes" class="{{ 'ativo' if p.startswith('/cotacoes') and p != '/cotacoes/nova' }}">Consultar cotações</a>
+    <a href="/documentos" class="{{ 'ativo' if p.startswith('/documentos') }}">Documentos</a>
+    {% if usuario.perfil != Perfil.CLIENTE %}
+    <div class="grupo">Cadastros</div>
+    <a href="/cadastros/administradoras" class="{{ 'ativo' if p.startswith('/cadastros/administradoras') }}">Administradoras</a>
+    <a href="/cadastros/corretoras" class="{{ 'ativo' if p.startswith('/cadastros/corretoras') }}">Corretoras</a>
+    {% if usuario.perfil == Perfil.ADMIN %}
+    <a href="/cadastros/seguradoras" class="{{ 'ativo' if p.startswith('/cadastros/seguradoras') }}">Seguradoras</a>
+    <a href="/auditoria" class="{{ 'ativo' if p.startswith('/auditoria') }}">Auditoria e LGPD</a>
+    <a href="/cadastros/usuarios" class="{{ 'ativo' if p.startswith('/cadastros/usuarios') }}">Usuários</a>
+    {% endif %}
+    {% endif %}
+  </nav>
+  <main>
+    {% if flash %}<div class="flash {{ flash.tipo }}">{{ flash.msg }}</div>{% endif %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</div>
+{% else %}
+  {% block publico %}{% endblock %}
+{% endif %}
+<script src="/static/app.js"></script>
+</body>
+</html>

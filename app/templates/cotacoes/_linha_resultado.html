@@ -1,0 +1,11 @@
+<tr>
+  <td>{% if r.status == StatusResultado.ACEITA %}<input type="checkbox" name="resultado_ids" value="{{ r.id }}" checked>{% endif %}</td>
+  <td><b>{{ r.seguradora.rotulo }}</b></td>
+  <td><span class="tag {{ r.status.value }}">{{ r.status.value|replace('_',' ')|capitalize }}</span></td>
+  <td class="num">{{ r.premio_mensal|moeda }}</td>
+  <td class="num">{{ r.premio_total|moeda }}</td>
+  <td>{{ ('até ' ~ r.parcelas_max ~ 'x') if r.parcelas_max else '-' }}</td>
+  <td class="num">{{ r.lmi_total|moeda }}</td>
+  <td class="dica">{% if r.protocolo %}{{ r.protocolo }}<br>{% endif %}{{ r.mensagem or '' }}
+    {% if r.proxima_consulta_em %}<br><b>Próxima consulta automática: {{ r.proxima_consulta_em|dt }}</b>{% if r.consultas %} ({{ r.consultas }} já feita(s)){% endif %}{% endif %}</td>
+</tr>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Corretoras</h1>
+  {% if usuario.perfil == Perfil.ADMIN %}<a class="btn" href="/cadastros/corretoras/nova">+ Nova corretora</a>{% endif %}</div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nome</th><th>CNPJ</th><th>SUSEP</th><th>Seguradoras conectadas</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for c in itens %}
+  <tr><td>{{ c.nome }}</td><td>{{ c.cnpj|cnpj }}</td><td>{{ c.codigo_susep or '' }}</td>
+    <td>{{ c.credenciais|selectattr('ativa')|map(attribute='seguradora')|map(attribute='rotulo')|unique|join(', ') or '—' }}</td>
+    <td><span class="tag {{ 'ok' if c.ativa else 'inativo' }}">{{ 'Ativa' if c.ativa else 'Inativa' }}</span></td>
+    <td>{% if usuario.perfil == Perfil.ADMIN %}<a class="btn peq sec" href="/cadastros/corretoras/{{ c.id }}">Editar</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhuma corretora cadastrada.</p>{% endif %}
+</div>
+{% endblock %}

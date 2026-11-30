@@ -1,0 +1,523 @@
+"""Cadastros: administradoras, corretoras (+ credenciais das seguradoras) e usuários."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import time
+from datetime import timezone
+
+import requests
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..database import get_db
+from ..enums import UFS, Ambiente, Perfil, Seguradora
+from ..models import Administradora, Corretora, CredencialSeguradora, SeguradoraAmbiente, Usuario, agora
+from ..security import (
+    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_interno, hash_senha, validar_csrf,
+)
+from ..seguradoras.too import TooAdapter
+from ..services import auditoria, junto_conector
+from ..services.junto_conector import CHAVES_INTERNAS
+from ..services.conexoes import (
+    TIMEOUT_PADRAO, TOKEN_SKEW_PADRAO, montar_conexao, obter_ambiente, situacao_integracao,
+)
+from ..templating import flash, render
+from ..validators import cnpj_valido, email_valido, so_digitos
+
+router = APIRouter(prefix="/cadastros")
+
+
+def _form_dict(form) -> dict:
+    return {k: str(v).strip() for k, v in form.items() if k != "csrf_token"}
+
+
+# =============== ADMINISTRADORAS ===============
+
+@router.get("/administradoras")
+def adm_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_interno)):
+    itens = db.query(Administradora).order_by(Administradora.razao_social).all()
+    return render(request, "cadastros/administradoras.html", itens=itens)
+
+
+@router.get("/administradoras/{item_id}")
+@router.get("/administradoras/nova")
+def adm_form(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(exigir_admin)):
+    item = db.get(Administradora, item_id) if item_id else None
+    if item_id and not item:
+        raise HTTPException(404)
+    dados = {c.name: getattr(item, c.name) for c in Administradora.__table__.columns} if item else {"ativa": True}
+    return render(request, "cadastros/administradora_form.html", item=item, dados=dados, erros={}, ufs=UFS,
+                  corretoras=db.query(Corretora).filter_by(ativa=True).order_by(Corretora.razao_social).all())
+
+
+@router.post("/administradoras/{item_id}", dependencies=[Depends(validar_csrf)])
+@router.post("/administradoras/nova", dependencies=[Depends(validar_csrf)])
+async def adm_salvar(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(exigir_admin)):
+    form = await request.form()
+    f = _form_dict(form)
+    f["ativa"] = "ativa" in form
+    f["consulta_automatica"] = "consulta_automatica" in form
+    erros = {}
+    if len(f.get("razao_social", "")) < 3:
+        erros["razao_social"] = "Informe a razão social."
+    if not cnpj_valido(f.get("cnpj", "")):
+        erros["cnpj"] = "CNPJ inválido."
+    if f.get("email") and not email_valido(f["email"]):
+        erros["email"] = "E-mail inválido."
+    item = db.get(Administradora, item_id) if item_id else Administradora()
+    if erros:
+        return render(request, "cadastros/administradora_form.html", status_code=422, item=item if item_id else None,
+                      dados=f, erros=erros, ufs=UFS,
+                      corretoras=db.query(Corretora).filter_by(ativa=True).all())
+    for campo in ("razao_social", "nome_fantasia", "creci", "email", "logradouro", "numero",
+                  "complemento", "bairro", "cidade"):
+        setattr(item, campo, f.get(campo) or None)
+    item.cnpj = so_digitos(f["cnpj"])
+    item.telefone = so_digitos(f.get("telefone")) or None
+    item.cep = so_digitos(f.get("cep")) or None
+    item.uf = f.get("uf") if f.get("uf") in UFS else None
+    item.corretora_padrao_id = int(f["corretora_padrao_id"]) if f.get("corretora_padrao_id", "").isdigit() else None
+    item.ativa = f["ativa"]
+    item.consulta_automatica = f["consulta_automatica"]
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        flash(request, "Já existe administradora com este CNPJ.", "erro")
+        return RedirectResponse(request.url.path, status_code=303)
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR,
+                        "Administradora", item.id,
+                        f"consulta automática {'liberada' if item.consulta_automatica else 'bloqueada'}")
+    flash(request, "Administradora salva.")
+    return RedirectResponse("/cadastros/administradoras", status_code=303)
+
+
+# =============== CORRETORAS ===============
+
+@router.get("/corretoras")
+def cor_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_interno)):
+    itens = db.query(Corretora).order_by(Corretora.razao_social).all()
+    return render(request, "cadastros/corretoras.html", itens=itens)
+
+
+@router.get("/corretoras/{item_id}")
+@router.get("/corretoras/nova")
+def cor_form(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(exigir_admin)):
+    item = db.get(Corretora, item_id) if item_id else None
+    if item_id and not item:
+        raise HTTPException(404)
+    dados = {c.name: getattr(item, c.name) for c in Corretora.__table__.columns} if item else {"ativa": True}
+    return render(request, "cadastros/corretora_form.html", item=item, dados=dados, erros={},
+                  seguradoras=list(Seguradora), ambientes=list(Ambiente))
+
+
+@router.post("/corretoras/{item_id}", dependencies=[Depends(validar_csrf)])
+@router.post("/corretoras/nova", dependencies=[Depends(validar_csrf)])
+async def cor_salvar(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(exigir_admin)):
+    form = await request.form()
+    f = _form_dict(form)
+    f["ativa"] = "ativa" in form
+    erros = {}
+    if len(f.get("razao_social", "")) < 3:
+        erros["razao_social"] = "Informe a razão social."
+    if not cnpj_valido(f.get("cnpj", "")):
+        erros["cnpj"] = "CNPJ inválido."
+    if f.get("email") and not email_valido(f["email"]):
+        erros["email"] = "E-mail inválido."
+    item = db.get(Corretora, item_id) if item_id else Corretora()
+    if erros:
+        return render(request, "cadastros/corretora_form.html", status_code=422, item=item if item_id else None,
+                      dados=f, erros=erros, seguradoras=list(Seguradora), ambientes=list(Ambiente))
+    item.razao_social = f["razao_social"]
+    item.nome_fantasia = f.get("nome_fantasia") or None
+    item.cnpj = so_digitos(f["cnpj"])
+    item.codigo_susep = f.get("codigo_susep") or None
+    item.email = f.get("email") or None
+    item.telefone = so_digitos(f.get("telefone")) or None
+    item.ativa = f["ativa"]
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        flash(request, "Já existe corretora com este CNPJ.", "erro")
+        return RedirectResponse(request.url.path, status_code=303)
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR, "Corretora", item.id)
+    flash(request, "Corretora salva. Cadastre abaixo as conexões com as seguradoras.")
+    return RedirectResponse(f"/cadastros/corretoras/{item.id}", status_code=303)
+
+
+# ---- credenciais (somente ADMIN) ----
+
+@router.post("/corretoras/{corretora_id}/credenciais", dependencies=[Depends(validar_csrf)])
+async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_admin)):
+    corretora = db.get(Corretora, corretora_id)
+    if not corretora:
+        raise HTTPException(404)
+    f = _form_dict(await request.form())
+    try:
+        seguradora, ambiente = Seguradora(f["seguradora"]), Ambiente(f["ambiente"])
+    except (KeyError, ValueError):
+        flash(request, "Seguradora/ambiente inválidos.", "erro")
+        return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
+    extras = None
+    if f.get("extras"):
+        try:
+            extras = json.loads(f["extras"])
+        except json.JSONDecodeError:
+            flash(request, "Campo 'extras' precisa ser JSON válido.", "erro")
+            return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
+
+    cred = (db.query(CredencialSeguradora)
+            .filter_by(corretora_id=corretora_id, seguradora=seguradora, ambiente=ambiente).first()
+            or CredencialSeguradora(corretora_id=corretora_id, seguradora=seguradora, ambiente=ambiente))
+    cred.base_url = f.get("base_url") or None
+    cred.client_id = f.get("client_id") or None
+    cred.codigo_corretor = f.get("codigo_corretor") or None
+    # Campos secretos: vazio = mantém o valor atual
+    if f.get("client_secret"):
+        cred.client_secret_enc = criptografar(f["client_secret"])
+    if extras is not None:
+        # Mantém os tokens do conector (gravados pelo sistema) ao editar os extras pela tela.
+        atuais = descriptografar_json(cred.extras_enc)
+        extras = {k: v for k, v in extras.items() if k not in CHAVES_INTERNAS}
+        extras.update({k: atuais[k] for k in CHAVES_INTERNAS if k in atuais})
+        cred.extras_enc = criptografar_json(extras)
+    cred.ativa = f.get("ativa", "on") == "on"
+    db.add(cred)
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "CredencialSeguradora", cred.id,
+                        f"{seguradora.value} {ambiente.value}; corretora {corretora_id}"
+                        + ("; segredo trocado" if f.get("client_secret") else ""))
+    flash(request, f"Conexão {seguradora.rotulo} ({ambiente.value.lower()}) salva.")
+    return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
+
+
+@router.post("/credenciais/{cred_id}/excluir", dependencies=[Depends(validar_csrf)])
+async def cred_excluir(cred_id: int, request: Request, db: Session = Depends(get_db),
+                       usuario: Usuario = Depends(exigir_admin)):
+    cred = db.get(CredencialSeguradora, cred_id)
+    if not cred:
+        raise HTTPException(404)
+    corretora_id, descricao = cred.corretora_id, f"{cred.seguradora.value} {cred.ambiente.value}"
+    db.delete(cred)
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "CredencialSeguradora", cred_id,
+                        f"{descricao}; corretora {corretora_id}")
+    flash(request, "Conexão removida.")
+    return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
+
+
+@router.post("/credenciais/{cred_id}/testar", dependencies=[Depends(validar_csrf)])
+async def cred_testar(cred_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_admin)):
+    cred = db.get(CredencialSeguradora, cred_id)
+    if not cred:
+        raise HTTPException(404)
+    voltar = _form_dict(await request.form()).get("voltar", "")
+    destino = voltar if voltar.startswith("/cadastros/seguradoras/") else f"/cadastros/corretoras/{cred.corretora_id}"
+    conexao = montar_conexao(db, cred)
+    try:
+        if cred.seguradora == Seguradora.TOO:
+            msg = TooAdapter().testar_conexao(conexao)
+            flash(request, f"Too Seguros: conexão OK. {msg}")
+        elif cred.seguradora == Seguradora.JUNTO:
+            nomes = [f.get("name", "?") for f in junto_conector.listar_ferramentas(db, cred)]
+            flash(request, f"Junto Seguros: conexão OK. {len(nomes)} ferramenta(s) no conector: "
+                           f"{', '.join(nomes[:15]) or 'nenhuma'}.")
+        else:
+            flash(request, f"Teste de conexão de {cred.seguradora.rotulo} ainda não implementado.", "erro")
+    except Exception as exc:  # noqa: BLE001
+        flash(request, f"Falha na conexão com {cred.seguradora.rotulo}: {exc}", "erro")
+    return RedirectResponse(destino, status_code=303)
+
+
+# =============== JUNTO: conector MCP (login OAuth no navegador; somente ADMIN) ===============
+
+URL_JUNTO = "/cadastros/seguradoras/JUNTO"
+
+
+def _cred_junto_ou_404(db: Session, cred_id: int) -> CredencialSeguradora:
+    cred = db.get(CredencialSeguradora, cred_id)
+    if not cred or cred.seguradora != Seguradora.JUNTO:
+        raise HTTPException(404)
+    return cred
+
+
+@router.post("/credenciais/{cred_id}/junto/conectar", dependencies=[Depends(validar_csrf)])
+def junto_conectar(cred_id: int, request: Request, db: Session = Depends(get_db),
+                   usuario: Usuario = Depends(exigir_admin)):
+    cred = _cred_junto_ou_404(db, cred_id)
+    redirect_uri = str(request.base_url).rstrip("/") + "/cadastros/junto/callback"
+    try:
+        url, state = junto_conector.iniciar_conexao(db, cred, redirect_uri, get_settings().app_name)
+    except Exception as exc:  # noqa: BLE001
+        flash(request, f"Não foi possível iniciar a conexão com a Junto: {exc}", "erro")
+        return RedirectResponse(URL_JUNTO, status_code=303)
+    request.session["junto_oauth"] = {"cred_id": cred.id, "state": state}
+    return RedirectResponse(url, status_code=303)  # login na Junto
+
+
+@router.get("/junto/callback")
+def junto_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                   error_description: str = "", db: Session = Depends(get_db),
+                   usuario: Usuario = Depends(exigir_admin)):
+    pendente = request.session.pop("junto_oauth", None) or {}
+    destino = RedirectResponse(URL_JUNTO, status_code=303)
+    if error:
+        flash(request, f"A Junto não autorizou a conexão: {(error_description or error)[:200]}", "erro")
+        return destino
+    if not code or not state or not secrets.compare_digest(str(pendente.get("state", "")), state):
+        flash(request, "Retorno da Junto inválido ou expirado. Clique em Conectar de novo.", "erro")
+        return destino
+    cred = _cred_junto_ou_404(db, int(pendente["cred_id"]))
+    try:
+        junto_conector.concluir_conexao(db, cred, code, state)
+        auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "CredencialSeguradora", cred.id,
+                            "conector da Junto conectado")
+        flash(request, f"Conector da Junto conectado para {cred.corretora.nome}. "
+                       "Use \"Ferramentas\" para ver o que ele oferece.")
+    except Exception as exc:  # noqa: BLE001
+        flash(request, f"Falha ao concluir a conexão com a Junto: {exc}", "erro")
+    return destino
+
+
+@router.post("/credenciais/{cred_id}/junto/desconectar", dependencies=[Depends(validar_csrf)])
+def junto_desconectar(cred_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_admin)):
+    junto_conector.desconectar(db, _cred_junto_ou_404(db, cred_id))
+    auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "CredencialSeguradora", cred_id,
+                        "tokens do conector da Junto apagados")
+    flash(request, "Conector da Junto desconectado (tokens apagados do portal).")
+    return RedirectResponse(URL_JUNTO, status_code=303)
+
+
+@router.get("/credenciais/{cred_id}/junto/ferramentas")
+def junto_ferramentas(cred_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_admin)):
+    """Lista as ferramentas do conector e os campos que cada uma espera (base para mapear a cotação)."""
+    cred = _cred_junto_ou_404(db, cred_id)
+    try:
+        ferramentas = junto_conector.listar_ferramentas(db, cred)
+    except Exception as exc:  # noqa: BLE001
+        flash(request, f"Não foi possível listar as ferramentas da Junto: {exc}", "erro")
+        return RedirectResponse(URL_JUNTO, status_code=303)
+    itens = [{"nome": f.get("name", ""), "descricao": f.get("description", ""),
+              "entrada": json.dumps(f.get("inputSchema") or {}, ensure_ascii=False, indent=2)} for f in ferramentas]
+    return render(request, "cadastros/junto_ferramentas.html", cred=cred, itens=itens, consulta=None)
+
+
+@router.post("/credenciais/{cred_id}/junto/modalidades", dependencies=[Depends(validar_csrf)])
+async def junto_modalidades(cred_id: int, request: Request, db: Session = Depends(get_db),
+                            usuario: Usuario = Depends(exigir_admin)):
+    """Consulta (somente leitura) as modalidades de um tomador, para descobrir o `modality_id`."""
+    cred = _cred_junto_ou_404(db, cred_id)
+    federal_id = so_digitos(_form_dict(await request.form()).get("federal_id", ""))
+    if len(federal_id) not in (11, 14):
+        consulta = {"erro": True, "texto": "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos)."}
+    else:
+        try:
+            consulta = {"erro": False, "texto": junto_conector.consultar_modalidades(db, cred, federal_id)}
+        except Exception as exc:  # noqa: BLE001
+            consulta = {"erro": True, "texto": str(exc)}
+    return render(request, "cadastros/junto_ferramentas.html", cred=cred, itens=[], consulta=consulta)
+
+
+# =============== SEGURADORAS: parâmetros de conexão por ambiente (somente ADMIN) ===============
+
+def _seguradora_ou_404(codigo: str) -> Seguradora:
+    try:
+        return Seguradora(codigo.upper())
+    except ValueError:
+        raise HTTPException(404) from None
+
+
+def _ambiente_ou_404(codigo: str) -> Ambiente:
+    try:
+        return Ambiente(codigo.upper())
+    except ValueError:
+        raise HTTPException(404) from None
+
+
+@router.get("/seguradoras")
+def seg_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
+    ambientes = {(a.seguradora, a.ambiente): a for a in db.query(SeguradoraAmbiente).all()}
+    creds = db.query(CredencialSeguradora).filter_by(ativa=True).all()
+    linhas = [{
+        "seguradora": s,
+        "situacao": situacao_integracao(s),
+        "ambientes": {a: ambientes.get((s, a)) for a in Ambiente},
+        "conexoes": len({c.corretora_id for c in creds if c.seguradora == s}),
+    } for s in Seguradora]
+    return render(request, "cadastros/seguradoras.html", linhas=linhas, ambientes=list(Ambiente))
+
+
+@router.get("/seguradoras/{codigo}")
+def seg_form(codigo: str, request: Request, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(exigir_admin)):
+    seguradora = _seguradora_ou_404(codigo)
+    blocos = []
+    for ambiente in Ambiente:
+        amb = obter_ambiente(db, seguradora, ambiente)
+        dados = amb or {"timeout_segundos": TIMEOUT_PADRAO, "token_skew_segundos": TOKEN_SKEW_PADRAO, "ativo": True}
+        blocos.append({"ambiente": ambiente, "dados": dados, "salvo": amb is not None})
+    conexoes = (db.query(CredencialSeguradora).filter_by(seguradora=seguradora)
+                .order_by(CredencialSeguradora.corretora_id, CredencialSeguradora.ambiente).all())
+    junto_conectadas = ({c.id for c in conexoes if junto_conector.conectada(c)}
+                        if seguradora == Seguradora.JUNTO else set())
+    return render(request, "cadastros/seguradora_form.html", seguradora=seguradora, blocos=blocos,
+                  conexoes=conexoes, situacao=situacao_integracao(seguradora), junto_conectadas=junto_conectadas)
+
+
+@router.post("/seguradoras/{codigo}/ambientes/{ambiente}", dependencies=[Depends(validar_csrf)])
+async def seg_ambiente_salvar(codigo: str, ambiente: str, request: Request, db: Session = Depends(get_db),
+                              usuario: Usuario = Depends(exigir_admin)):
+    seguradora, amb_enum = _seguradora_ou_404(codigo), _ambiente_ou_404(ambiente)
+    destino = RedirectResponse(f"/cadastros/seguradoras/{seguradora.value}", status_code=303)
+    form = await request.form()
+    f = _form_dict(form)
+    base_url = f.get("base_url", "").rstrip("/")
+    token_path = f.get("token_path", "")
+    timeout, skew = f.get("timeout_segundos", ""), f.get("token_skew_segundos", "")
+    erro = None
+    if not base_url.startswith("https://") or len(base_url) <= len("https://"):
+        erro = "A base URL é obrigatória e deve começar com https://."
+    elif token_path and not token_path.startswith("/"):
+        erro = "O caminho da autenticação deve começar com /."
+    elif not timeout.isdigit() or not 1 <= int(timeout) <= 60:
+        erro = "Timeout deve ficar entre 1 e 60 segundos."
+    elif not skew.isdigit() or int(skew) > 3600:
+        erro = "A antecedência de renovação do token deve ficar entre 0 e 3600 segundos."
+    if erro:
+        flash(request, erro, "erro")
+        return destino
+    amb = obter_ambiente(db, seguradora, amb_enum) or SeguradoraAmbiente(seguradora=seguradora, ambiente=amb_enum)
+    amb.base_url = base_url
+    amb.token_path = token_path or None
+    amb.timeout_segundos = int(timeout)
+    amb.token_skew_segundos = int(skew)
+    amb.observacoes = f.get("observacoes") or None
+    amb.ativo = "ativo" in form
+    db.add(amb)
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "SeguradoraAmbiente", amb.id,
+                        f"{seguradora.value} {amb_enum.value}")
+    flash(request, f"Ambiente de {amb_enum.rotulo.lower()} da {seguradora.rotulo} salvo.")
+    return destino
+
+
+@router.post("/seguradoras/{codigo}/ambientes/{ambiente}/testar", dependencies=[Depends(validar_csrf)])
+def seg_ambiente_testar(codigo: str, ambiente: str, request: Request, db: Session = Depends(get_db),
+                        usuario: Usuario = Depends(exigir_admin)):
+    """Testa só se o endereço SALVO responde (sem credenciais); qualquer resposta HTTP conta como alcançável."""
+    seguradora, amb_enum = _seguradora_ou_404(codigo), _ambiente_ou_404(ambiente)
+    amb = obter_ambiente(db, seguradora, amb_enum)
+    if not amb or not amb.base_url:
+        raise HTTPException(404)
+    inicio = time.monotonic()
+    try:
+        resp = requests.get(amb.base_url, timeout=min(amb.timeout_segundos, 15), allow_redirects=False)
+        ms = int((time.monotonic() - inicio) * 1000)
+        flash(request, f"{seguradora.rotulo} ({amb_enum.rotulo.lower()}): endereço respondeu "
+                       f"HTTP {resp.status_code} em {ms} ms.")
+    except requests.RequestException as exc:
+        flash(request, f"{seguradora.rotulo} ({amb_enum.rotulo.lower()}): endereço não respondeu "
+                       f"({type(exc).__name__}).", "erro")
+    return RedirectResponse(f"/cadastros/seguradoras/{seguradora.value}", status_code=303)
+
+
+# =============== USUÁRIOS (somente ADMIN) ===============
+
+@router.get("/usuarios")
+def usr_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
+    itens = db.query(Usuario).order_by(Usuario.nome).all()
+    momento = agora()
+    bloqueados = {u.id for u in itens if u.bloqueado_ate and
+                  (u.bloqueado_ate if u.bloqueado_ate.tzinfo else u.bloqueado_ate.replace(tzinfo=timezone.utc)) > momento}
+    return render(request, "cadastros/usuarios.html", itens=itens, bloqueados=bloqueados)
+
+
+@router.get("/usuarios/{item_id}")
+@router.get("/usuarios/novo")
+def usr_form(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(exigir_admin)):
+    item = db.get(Usuario, item_id) if item_id else None
+    if item_id and not item:
+        raise HTTPException(404)
+    dados = ({"nome": item.nome, "email": item.email, "perfil": item.perfil.value,
+              "administradora_id": item.administradora_id, "ativo": item.ativo}
+             if item else {"perfil": "CLIENTE", "ativo": True})
+    return render(request, "cadastros/usuario_form.html", item=item, dados=dados, erros={},
+                  perfis=list(Perfil), administradoras=db.query(Administradora).order_by(Administradora.razao_social).all())
+
+
+@router.post("/usuarios/{item_id}", dependencies=[Depends(validar_csrf)])
+@router.post("/usuarios/novo", dependencies=[Depends(validar_csrf)])
+async def usr_salvar(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(exigir_admin)):
+    form = await request.form()
+    f = _form_dict(form)
+    f["ativo"] = "ativo" in form
+    item = db.get(Usuario, item_id) if item_id else Usuario()
+    erros = {}
+    if len(f.get("nome", "")) < 3:
+        erros["nome"] = "Informe o nome."
+    if not email_valido(f.get("email", "")):
+        erros["email"] = "E-mail inválido."
+    if f.get("perfil") not in Perfil.__members__:
+        erros["perfil"] = "Selecione o perfil."
+    elif f["perfil"] == "CLIENTE" and not f.get("administradora_id", "").isdigit():
+        erros["administradora_id"] = "Usuário cliente precisa de uma administradora."
+    senha = f.get("senha", "")
+    if (not item_id and len(senha) < 8) or (senha and len(senha) < 8):
+        erros["senha"] = "Senha com no mínimo 8 caracteres."
+    if item_id == usuario.id and (f.get("perfil") != "ADMIN" or not f["ativo"]):
+        erros["perfil"] = "Você não pode remover o próprio acesso de administrador."
+    if erros:
+        return render(request, "cadastros/usuario_form.html", status_code=422, item=item if item_id else None,
+                      dados=f, erros=erros, perfis=list(Perfil),
+                      administradoras=db.query(Administradora).order_by(Administradora.razao_social).all())
+    item.nome = f["nome"]
+    item.email = f["email"].lower()
+    item.perfil = Perfil(f["perfil"])
+    item.administradora_id = int(f["administradora_id"]) if item.perfil == Perfil.CLIENTE else None
+    item.ativo = f["ativo"]
+    if senha:
+        item.senha_hash = hash_senha(senha)
+    db.add(item)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        flash(request, "Já existe usuário com este e-mail.", "erro")
+        return RedirectResponse(request.url.path, status_code=303)
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR, "Usuario", item.id,
+                        f"perfil {item.perfil.value}; {'ativo' if item.ativo else 'inativo'}"
+                        + ("; senha trocada" if senha else ""))
+    flash(request, "Usuário salvo.")
+    return RedirectResponse("/cadastros/usuarios", status_code=303)
+
+
+@router.post("/usuarios/{item_id}/desbloquear", dependencies=[Depends(validar_csrf)])
+def usr_desbloquear(item_id: int, request: Request, db: Session = Depends(get_db),
+                    usuario: Usuario = Depends(exigir_admin)):
+    """Libera na hora um usuário bloqueado por tentativas de login inválidas."""
+    item = db.get(Usuario, item_id)
+    if not item:
+        raise HTTPException(404)
+    item.tentativas_login, item.bloqueado_ate = 0, None
+    auditoria.registrar(db, request, usuario, auditoria.DESBLOQUEAR, "Usuario", item.id, commit=False)
+    db.commit()
+    flash(request, f"Usuário {item.nome} desbloqueado.")
+    return RedirectResponse("/cadastros/usuarios", status_code=303)

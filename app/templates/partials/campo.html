@@ -1,0 +1,22 @@
+{# Macros de formulário. Uso: {% from "partials/campo.html" import texto, selecao %} #}
+{% macro texto(nome, rotulo, dados, erros, cls="c4", tipo="text", extra="") -%}
+<div class="campo {{ cls }} {{ 'invalido' if erros.get(nome) }}">
+  <label for="{{ nome }}">{{ rotulo }}</label>
+  <input type="{{ tipo }}" id="{{ nome }}" name="{{ nome }}" value="{{ dados.get(nome) if dados.get(nome) is not none else '' }}" {{ extra|safe }}>
+  {% if erros.get(nome) %}<div class="msg-erro">{{ erros[nome] }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro selecao(nome, rotulo, opcoes, dados, erros, cls="c4", vazio="Selecione...") -%}
+{# opcoes = lista de (valor, texto) #}
+<div class="campo {{ cls }} {{ 'invalido' if erros.get(nome) }}">
+  <label for="{{ nome }}">{{ rotulo }}</label>
+  <select id="{{ nome }}" name="{{ nome }}">
+    {% if vazio %}<option value="">{{ vazio }}</option>{% endif %}
+    {% for valor, txt in opcoes %}
+    <option value="{{ valor }}" {{ 'selected' if dados.get(nome)|string == valor|string }}>{{ txt }}</option>
+    {% endfor %}
+  </select>
+  {% if erros.get(nome) %}<div class="msg-erro">{{ erros[nome] }}</div>{% endif %}
+</div>
+{%- endmacro %}

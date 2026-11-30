@@ -1,0 +1,22 @@
+{% set lista = cotacoes if cotacoes is defined else recentes %}
+{% if lista %}
+<table class="grade">
+  <thead><tr><th>Nº</th><th>Data</th><th>Pretendente</th><th>CPF/CNPJ</th><th>Administradora</th><th class="num">Total mensal</th><th>Aceitas</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% for c in lista %}
+  <tr>
+    <td><a href="/cotacoes/{{ c.id }}">{{ c.codigo }}</a></td>
+    <td>{{ c.criado_em|dt('%d/%m/%Y') }}</td>
+    <td>{{ c.nome }}</td>
+    <td>{{ c.cpf|cpf }}</td>
+    <td>{{ c.administradora.nome }}</td>
+    <td class="num">{{ c.total_mensal|moeda }}</td>
+    <td>{{ c.resultados_aceitos|length }} / {{ c.resultados|length }}</td>
+    <td><span class="tag {{ c.status.value }}">{{ c.status.value|replace('_',' ')|capitalize }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="dica">Nenhuma cotação encontrada.</p>
+{% endif %}

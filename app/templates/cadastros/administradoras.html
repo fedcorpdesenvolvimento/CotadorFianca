@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Administradoras</h1>
+  {% if usuario.perfil == Perfil.ADMIN %}<a class="btn" href="/cadastros/administradoras/nova">+ Nova administradora</a>{% endif %}</div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nome</th><th>CNPJ</th><th>Cidade/UF</th><th>Corretora padrão</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for a in itens %}
+  <tr><td>{{ a.nome }}</td><td>{{ a.cnpj|cnpj }}</td><td>{{ a.cidade or '' }}{{ '/' ~ a.uf if a.uf }}</td>
+    <td>{{ a.corretora_padrao.nome if a.corretora_padrao else '—' }}</td>
+    <td><span class="tag {{ 'ok' if a.ativa else 'inativo' }}">{{ 'Ativa' if a.ativa else 'Inativa' }}</span></td>
+    <td>{% if usuario.perfil == Perfil.ADMIN %}<a class="btn peq sec" href="/cadastros/administradoras/{{ a.id }}">Editar</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhuma administradora cadastrada.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Novidades</h1></div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Data e hora</th><th>Novidade</th><th></th></tr></thead>
+  <tbody>{% for n in itens %}
+  <tr><td>{{ n.criado_em|dt }}</td>
+    <td>{% if n.id in novas %}<span class="tag ok">Nova</span> {% endif %}{{ n.mensagem }}</td>
+    <td>{% if n.cotacao_id %}<a class="btn peq sec" href="/cotacoes/{{ n.cotacao_id }}">Abrir cotação</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhuma novidade por enquanto. Quando uma seguradora responder depois, o aviso aparece aqui e no sino.</p>{% endif %}
+</div>
+{% endblock %}

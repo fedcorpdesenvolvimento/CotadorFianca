@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto, selecao %}
+{% block conteudo %}
+<div class="cab"><h1>Nova cotação</h1></div>
+{% if erros %}<div class="flash erro">Corrija os campos destacados ({{ erros|length }}).</div>{% endif %}
+{% if usuario.perfil == Perfil.CLIENTE %}
+  {% set adm_consulta = 'todas' if usuario.administradora and usuario.administradora.consulta_automatica else '' %}
+{% else %}
+  {% set adm_consulta = administradoras|selectattr('consulta_automatica')|map(attribute='id')|join(',') %}
+{% endif %}
+<form method="post" action="/cotacoes/nova" id="form-cotacao" novalidate data-consulta-adm="{{ adm_consulta }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+  <fieldset>
+    <legend>Administradora e corretora</legend>
+    <div class="linha">
+    {% if usuario.perfil == Perfil.CLIENTE %}
+      <div class="c12"><label>Administradora</label><div>{{ usuario.administradora.nome if usuario.administradora else '-' }}</div>
+        {% if erros.administradora_id %}<div class="msg-erro">{{ erros.administradora_id }}</div>{% endif %}</div>
+    {% else %}
+      {{ selecao("administradora_id", "Administradora *", administradoras|map(attribute='id')|zip(administradoras|map(attribute='nome'))|list, dados, erros, "c6") }}
+      {{ selecao("corretora_id", "Corretora *", corretoras|map(attribute='id')|zip(corretoras|map(attribute='nome'))|list, dados, erros, "c6") }}
+    {% endif %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Pretendente (locatário)</legend>
+    <div class="linha">
+      {{ texto("cpf", "CPF ou CNPJ *", dados, erros, "c3", extra='data-mask="cpfcnpj" data-doc="1" inputmode="numeric" placeholder="CPF ou CNPJ" autofocus autocomplete="off"') }}
+      {{ texto("nome", "Nome completo / razão social *", dados, erros, "c6") }}
+      {{ texto("telefone", "Telefone *", dados, erros, "c3", extra='data-mask="tel" inputmode="numeric" placeholder="(00) 00000-0000"') }}
+      {{ texto("email", "E-mail *", dados, erros, "c6", "email") }}
+      <div class="dica c12" id="doc-info" aria-live="polite"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Endereço do imóvel em análise</legend>
+    <div class="linha">
+      {{ texto("cep", "CEP *", dados, erros, "c2", extra='data-mask="cep" data-cep="1" inputmode="numeric" placeholder="00000-000" autocomplete="off"') }}
+      {{ texto("logradouro", "Logradouro *", dados, erros, "c6") }}
+      {{ texto("numero", "Número *", dados, erros, "c2") }}
+      {{ selecao("finalidade", "Finalidade *", finalidades|map(attribute='value')|zip(finalidades|map(attribute='value')|map('capitalize'))|list, dados, erros, "c2", vazio=None) }}
+      {{ texto("complemento", "Complemento", dados, erros, "c3") }}
+      {{ texto("bairro", "Bairro *", dados, erros, "c3") }}
+      {{ texto("cidade", "Cidade *", dados, erros, "c4") }}
+      {{ selecao("uf", "UF *", ufs|zip(ufs)|list, dados, erros, "c2") }}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Contrato</legend>
+    <div class="linha">
+      {{ texto("vigencia_meses", "Vigência (meses) *", dados, erros, "c3", "number", 'min="1" max="60"') }}
+      {{ texto("inicio_vigencia", "Início da vigência *", dados, erros, "c3", "date") }}
+      {{ selecao("indice_reajuste", "Índice de reajuste *", indices|map(attribute='value')|zip(indices|map(attribute='value'))|list, dados, erros, "c3") }}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Valores mensais da locação</legend>
+    <div class="linha">
+      {% for campo, rotulo in componentes %}
+        {{ texto(campo, rotulo ~ (" *" if campo == "valor_aluguel" else ""), dados, erros, "c4", extra='data-mask="moeda" data-soma="1" inputmode="decimal" placeholder="0,00"') }}
+      {% endfor %}
+    </div>
+    <div class="total-mensal">Total mensal: <span id="total-mensal">R$ 0,00</span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Coberturas opcionais</legend>
+    <p class="dica">A cobertura básica (aluguel e encargos) está sempre incluída.</p>
+    <div class="checks">
+      {% for campo, rotulo in opcionais %}
+      <label class="check"><input type="checkbox" name="{{ campo }}" {{ 'checked' if dados.get(campo) }}> {{ rotulo }}</label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Seguradoras a consultar</legend>
+    <div class="checks">
+      {% for s in seguradoras %}
+      <label class="check"><input type="checkbox" name="seguradoras" value="{{ s.value }}" {{ 'checked' if s.value in dados.get('seguradoras', []) }}{% if s in enums.SEGURADORAS_SOMENTE_PJ %} data-somente-pj="1"{% endif %}> {{ s.rotulo }}{% if s in enums.SEGURADORAS_SOMENTE_PJ %} <span class="dica">(só pessoa jurídica)</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+    {% if erros.seguradoras %}<div class="msg-erro">{{ erros.seguradoras }}</div>{% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Observações</legend>
+    <textarea name="observacoes" rows="2">{{ dados.get('observacoes') or '' }}</textarea>
+  </fieldset>
+
+  <div class="acoes"><button class="btn" id="btn-enviar">Enviar cotação</button><a class="btn sec" href="/cotacoes">Cancelar</a></div>
+</form>
+{% endblock %}

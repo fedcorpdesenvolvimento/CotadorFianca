@@ -1,0 +1,150 @@
+"""Orquestra o envio de uma cotação a várias seguradoras em paralelo e a consulta periódica das pendentes."""
+
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
+from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, agora
+from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
+from .conexoes import ambiente_ativo, montar_conexao
+
+logger = logging.getLogger(__name__)
+
+TIMEOUT_POR_SEGURADORA = 60  # segundos
+
+
+def montar_pedido(c: Cotacao) -> PedidoCotacao:
+    return PedidoCotacao(
+        cotacao_id=c.id, nome=c.nome, cpf=c.cpf, telefone=c.telefone, email=c.email,
+        finalidade=c.finalidade.value, cep=c.cep, logradouro=c.logradouro, numero=c.numero,
+        complemento=c.complemento, bairro=c.bairro, cidade=c.cidade, uf=c.uf,
+        vigencia_meses=c.vigencia_meses, inicio_vigencia=c.inicio_vigencia,
+        indice_reajuste=c.indice_reajuste.value,
+        valor_aluguel=c.valor_aluguel, valor_condominio=c.valor_condominio, valor_iptu=c.valor_iptu,
+        valor_agua=c.valor_agua, valor_energia=c.valor_energia, valor_gas=c.valor_gas,
+        cob_danos_imovel=c.cob_danos_imovel, cob_multa_contratual=c.cob_multa_contratual,
+        cob_pintura_interna=c.cob_pintura_interna,
+        corretora_cnpj=c.corretora.cnpj, administradora_cnpj=c.administradora.cnpj,
+    )
+
+
+def carregar_credencial(db: Session, corretora_id: int, seguradora: Seguradora,
+                        ambiente: Ambiente | None = None) -> CredencialConexao | None:
+    q = db.query(CredencialSeguradora).filter_by(corretora_id=corretora_id, seguradora=seguradora, ativa=True)
+    if ambiente:
+        q = q.filter_by(ambiente=ambiente)
+    # Ambiente desativado no cadastro da seguradora não é usado.
+    creds = [c for c in q.all() if ambiente_ativo(db, seguradora, c.ambiente)]
+    # Preferência: produção > homologação
+    creds.sort(key=lambda c: c.ambiente != Ambiente.PRODUCAO)
+    if not creds:
+        return None
+    return montar_conexao(db, creds[0])
+
+
+def _executar(seguradora: Seguradora, pedido: PedidoCotacao,
+              cred: CredencialConexao | None) -> RespostaCotacao:
+    try:
+        return get_adapter(seguradora).cotar(pedido, cred)
+    except Exception as exc:  # falha técnica vira ERRO, não derruba as outras seguradoras
+        # Só o tipo do erro: a mensagem e o traceback podem conter dados do pedido (LGPD).
+        logger.error("Erro na cotação %s / %s (%s)", pedido.cotacao_id, seguradora.value, type(exc).__name__)
+        return RespostaCotacao(seguradora, StatusResultado.ERRO, mensagem=str(exc)[:500])
+
+
+def _aplicar(resultado: CotacaoResultado, r: RespostaCotacao) -> None:
+    """Copia a resposta da seguradora para o registro e agenda (ou encerra) a consulta periódica."""
+    resultado.status, resultado.protocolo = r.status, r.protocolo
+    resultado.premio_mensal, resultado.premio_total = r.premio_mensal, r.premio_total
+    resultado.parcelas_max, resultado.lmi_total = r.parcelas_max, r.lmi_total
+    resultado.coberturas = [c.to_dict() for c in r.coberturas]
+    resultado.validade_dias, resultado.mensagem = r.validade_dias, r.mensagem
+    resultado.simulado, resultado.resposta_bruta = r.simulado, r.resposta_bruta
+    if r.reconsultar:
+        cfg = get_settings()
+        resultado.consultar_ate = resultado.consultar_ate or agora() + timedelta(days=cfg.consulta_periodica_dias)
+        resultado.proxima_consulta_em = agora() + timedelta(minutes=cfg.consulta_periodica_minutos)
+    else:
+        resultado.proxima_consulta_em = resultado.consultar_ate = None
+
+
+def _atualizar_status(cotacao: Cotacao) -> None:
+    erros = sum(1 for r in cotacao.resultados if r.status == StatusResultado.ERRO)
+    if erros and erros == len(cotacao.resultados):
+        cotacao.status = StatusCotacao.ERRO
+    elif erros:
+        cotacao.status = StatusCotacao.PARCIAL
+    else:
+        cotacao.status = StatusCotacao.CONCLUIDA
+
+
+def processar_cotacao(db: Session, cotacao: Cotacao, seguradoras: list[Seguradora]) -> Cotacao:
+    pedido = montar_pedido(cotacao)
+    creds = {s: carregar_credencial(db, cotacao.corretora_id, s) for s in seguradoras}
+
+    with ThreadPoolExecutor(max_workers=len(seguradoras) or 1) as pool:
+        futuros = {s: pool.submit(_executar, s, pedido, creds[s]) for s in seguradoras}
+        respostas = []
+        for s, fut in futuros.items():
+            try:
+                respostas.append(fut.result(timeout=TIMEOUT_POR_SEGURADORA))
+            except Exception as exc:
+                respostas.append(RespostaCotacao(s, StatusResultado.ERRO, mensagem=f"Tempo esgotado: {exc}"))
+
+    for r in respostas:
+        resultado = CotacaoResultado(seguradora=r.seguradora, status=r.status)
+        _aplicar(resultado, r)
+        cotacao.resultados.append(resultado)
+    _atualizar_status(cotacao)
+    db.commit()
+    return cotacao
+
+
+# ---------------- consulta periódica das cotações pendentes ----------------
+
+def _com_fuso(valor: datetime) -> datetime:
+    return valor if valor.tzinfo else valor.replace(tzinfo=timezone.utc)  # SQLite devolve sem fuso
+
+
+def notificar(db: Session, cotacao: Cotacao, mensagem: str) -> None:
+    """Novidade para o sino de quem criou a cotação. O texto não leva dado pessoal."""
+    db.add(Notificacao(usuario_id=cotacao.usuario_id, cotacao_id=cotacao.id, mensagem=mensagem[:300]))
+
+
+def reconsultar_pendentes(db: Session) -> int:
+    """Consulta de novo as seguradoras que ficaram de responder depois (ex.: tomador em análise na Junto).
+
+    Chamada a cada poucos minutos pelo sistema; cada resultado respeita o próprio intervalo
+    (CONSULTA_PERIODICA_MINUTOS) e desiste após CONSULTA_PERIODICA_DIAS. Devolve quantos foram consultados.
+    """
+    momento = agora()
+    pendentes = (db.query(CotacaoResultado)
+                 .filter(CotacaoResultado.proxima_consulta_em.is_not(None),
+                         CotacaoResultado.proxima_consulta_em <= momento).all())
+    for resultado in pendentes:
+        cotacao, rotulo = resultado.cotacao, resultado.seguradora.rotulo
+        if cotacao.anonimizada_em:
+            resultado.proxima_consulta_em = resultado.consultar_ate = None
+        elif resultado.consultar_ate and _com_fuso(resultado.consultar_ate) < momento:
+            resultado.proxima_consulta_em = resultado.consultar_ate = None
+            resultado.mensagem = (f"Prazo de espera esgotado sem resposta definitiva da {rotulo}. "
+                                  f"Última situação: {resultado.mensagem or 'sem detalhe'}")[:500]
+            notificar(db, cotacao, f"Cotação {cotacao.codigo}: {rotulo} não respondeu dentro do prazo de espera.")
+        else:
+            antes = resultado.status
+            cred = carregar_credencial(db, cotacao.corretora_id, resultado.seguradora)
+            resposta = _executar(resultado.seguradora, montar_pedido(cotacao), cred)
+            _aplicar(resultado, resposta)
+            resultado.consultas = (resultado.consultas or 0) + 1
+            if resultado.status != antes or not resposta.reconsultar:
+                situacao = resultado.status.value.replace("_", " ").capitalize()
+                notificar(db, cotacao, f"Cotação {cotacao.codigo}: {rotulo} respondeu — {situacao}.")
+            _atualizar_status(cotacao)
+        db.commit()  # um por vez: uma falha adiante não desfaz o que já foi consultado
+    return len(pendentes)

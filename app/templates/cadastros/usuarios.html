@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Usuários</h1><a class="btn" href="/cadastros/usuarios/novo">+ Novo usuário</a></div>
+<div class="card">
+<table class="grade">
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Administradora</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for u in itens %}
+  <tr><td>{{ u.nome }}</td><td>{{ u.email }}</td><td>{{ u.perfil.rotulo }}</td>
+    <td>{{ u.administradora.nome if u.administradora else '—' }}</td>
+    <td>{{ u.ultimo_login|dt('%d/%m/%Y %H:%M') if u.ultimo_login else 'nunca' }}</td>
+    <td><span class="tag {{ 'ok' if u.ativo else 'inativo' }}">{{ 'Ativo' if u.ativo else 'Inativo' }}</span>
+      {% if u.id in bloqueados %}<span class="tag inativo">Bloqueado até {{ u.bloqueado_ate|dt('%H:%M') }}</span>
+      {% elif u.tentativas_login %}<span class="dica">{{ u.tentativas_login }} tentativa(s) inválida(s)</span>{% endif %}</td>
+    <td class="acoes"><a class="btn peq sec" href="/cadastros/usuarios/{{ u.id }}">Editar</a>
+      {% if u.id in bloqueados %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/desbloquear"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq">Desbloquear</button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+</div>
+<div class="card dica">
+  <b>Perfis:</b> <b>Administrador</b> — todas as funções, inclusive conexões com seguradoras ·
+  <b>Usuário Fedcorp</b> — cota para qualquer administradora e corretora ·
+  <b>Cliente</b> — cota apenas para a administradora vinculada, usando a corretora padrão dela.
+</div>
+{% endblock %}

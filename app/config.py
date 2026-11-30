@@ -1,0 +1,87 @@
+"""Configuração da aplicação (variáveis de ambiente)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+try:  # carrega .env em desenvolvimento (no Render as variáveis vêm do painel)
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:  # pragma: no cover
+    pass
+
+
+def _normalize_db_url(url: str) -> str:
+    # O Render entrega "postgres://..."; o SQLAlchemy 2 exige "postgresql+psycopg://..."
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = "Fedcorp Fiança"
+    database_url: str = "sqlite:///./fianca.db"
+    secret_key: str = "dev-inseguro-troque-em-producao"
+    # Chave Fernet para criptografar credenciais das seguradoras (gerar com scripts/gerar_chave.py)
+    fernet_key: str = ""
+    # "mock" = simula as respostas das seguradoras; "real" = chama as APIs
+    seguradoras_modo: str = "mock"
+    # Seguradoras que usam a integração real mesmo com o modo "mock" (ex.: "JUNTO" ou "JUNTO,TOO")
+    seguradoras_reais: tuple[str, ...] = ()
+    # BigDataCorp: consulta de pessoa por CPF e de cidade/UF por CEP
+    bigdata_access_token: str = ""
+    bigdata_token_id: str = ""
+    # E-mail (redefinição de senha)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_tls: bool = True
+    # Endereço público do portal, usado nos links enviados por e-mail (ex.: https://fianca.exemplo.com.br)
+    app_base_url: str = ""
+    # LGPD: prazos de retenção em dias (validar com o encarregado de dados)
+    retencao_cotacoes_dias: int = 1825
+    retencao_logs_dias: int = 1825
+    # Consulta periódica das seguradoras que ficaram de responder depois
+    consulta_periodica_minutos: int = 30   # intervalo entre consultas de um mesmo resultado
+    consulta_periodica_dias: int = 7       # depois disso o portal desiste de esperar
+    admin_email: str = ""
+    admin_password: str = ""
+    session_https_only: bool = False
+    # Fase de homologação: mostra o botão "Sair" (encerrar) na tela de login
+    homologacao: bool = True
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings(
+        app_name=os.getenv("APP_NAME", "Fedcorp Fiança"),
+        database_url=_normalize_db_url(os.getenv("DATABASE_URL", "sqlite:///./fianca.db")),
+        secret_key=os.getenv("SECRET_KEY", "dev-inseguro-troque-em-producao"),
+        fernet_key=os.getenv("FERNET_KEY", ""),
+        seguradoras_modo=os.getenv("SEGURADORAS_MODO", "mock").lower(),
+        seguradoras_reais=tuple(s.strip().upper() for s in os.getenv("SEGURADORAS_REAIS", "").split(",") if s.strip()),
+        bigdata_access_token=os.getenv("BIGDATA_ACCESS_TOKEN", "").strip(),
+        bigdata_token_id=os.getenv("BIGDATA_TOKEN_ID", "").strip(),
+        smtp_host=os.getenv("SMTP_HOST", "").strip(),
+        smtp_port=int(os.getenv("SMTP_PORT", "587") or 587),
+        smtp_user=os.getenv("SMTP_USER", "").strip(),
+        smtp_password=os.getenv("SMTP_PASSWORD", ""),
+        smtp_from=os.getenv("SMTP_FROM", "").strip(),
+        smtp_tls=os.getenv("SMTP_TLS", "true").lower() == "true",
+        app_base_url=os.getenv("APP_BASE_URL", "").strip(),
+        retencao_cotacoes_dias=int(os.getenv("RETENCAO_COTACOES_DIAS", "1825") or 1825),
+        retencao_logs_dias=int(os.getenv("RETENCAO_LOGS_DIAS", "1825") or 1825),
+        consulta_periodica_minutos=max(1, int(os.getenv("CONSULTA_PERIODICA_MINUTOS", "30") or 30)),
+        consulta_periodica_dias=max(1, int(os.getenv("CONSULTA_PERIODICA_DIAS", "7") or 7)),
+        admin_email=os.getenv("ADMIN_EMAIL", ""),
+        admin_password=os.getenv("ADMIN_PASSWORD", ""),
+        session_https_only=os.getenv("SESSION_HTTPS_ONLY", "false").lower() == "true",
+        homologacao=os.getenv("HOMOLOGACAO", "true").lower() == "true",
+    )

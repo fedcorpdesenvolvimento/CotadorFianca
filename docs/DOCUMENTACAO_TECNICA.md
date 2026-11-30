@@ -1,0 +1,404 @@
+# Fedcorp Fiança — Documentação técnica
+
+Situação em 30/11/2026. Este documento **não contém senhas, segredos nem tokens**: ele diz onde cada
+um fica guardado e como é usado. Para o dia a dia de desenvolvimento, veja também `README.md` e `CLAUDE.md`.
+
+## 1. O que é o sistema
+
+Portal web de **cotação de seguro fiança locatícia** em várias seguradoras ao mesmo tempo, para o
+Grupo Fedcorp e as administradoras (imobiliárias) clientes. O usuário preenche um pedido; o sistema
+consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PDF comparativo.
+
+| Item | Valor |
+| --- | --- |
+| Linguagem / framework | Python 3.12, FastAPI, SQLAlchemy 2, Jinja2 (páginas renderizadas no servidor) |
+| PDF | ReportLab |
+| Banco | SQLite local (`fianca.db`); Postgres no Render |
+| Hospedagem de testes | Render (`render.yaml`: serviço web + Postgres, plano free) |
+| Pasta do projeto | `U:\--2021\08-PROJETO FIANCA` |
+| Testes | `pytest -q` (66 testes, todos sem rede) |
+
+### Situação das integrações
+
+| Código | Seguradora | Como conecta | O que funciona hoje | O que falta |
+| --- | --- | --- | --- | --- |
+| `TOO` | Too Seguros | API REST, OAuth2 client_credentials | Autenticação em homologação (teste de conexão) | Especificação dos endpoints de fiança; URL de produção |
+| `JUNTO` | Junto Seguros | Conector MCP, OAuth2 com login no navegador | Fluxo de conexão, listar e chamar ferramentas (testado só com a Junto simulada) | Primeiro login real; mapear a cotação nas ferramentas |
+| `TOKIO` | Tokio Marine | A definir | Nada | Caminho e layout da API de fiança |
+| `ALLIANZ` | Allianz | A definir | Nada | Caminho e layout da API de fiança |
+| `PORTO` | Porto Seguro | A definir | Nada | Documentação de API (só há documentos comerciais) |
+| `POTTENCIAL` | Pottencial | A definir | Nada | Documentação de API |
+
+Enquanto `SEGURADORAS_MODO=mock` (padrão), todas as respostas são **simuladas** e determinísticas
+(mesmo CPF, mesmo resultado; CPF terminado em `00` é recusado por todas).
+
+## 2. Arquitetura
+
+```
+app/
+  main.py                 FastAPI, sessão, erros, criação de tabelas, admin inicial, ambientes padrão
+  config.py               variáveis de ambiente
+  database.py             engine e sessão SQLAlchemy
+  models.py               tabelas (seção 4)
+  enums.py                perfis, seguradoras, ambientes, índices, status
+  security.py             bcrypt, Fernet, CSRF, usuário atual, exigir_admin / exigir_interno
+  validators.py           CPF, CNPJ, e-mail, telefone, moeda
+  templating.py           Jinja2 e filtros
+  routers/                auth, home, cotacoes, documentos, cadastros
+  services/
+    cotacao_service.py    monta o pedido, carrega a conexão, chama as seguradoras em paralelo
+    conexoes.py           ambientes das seguradoras; junta credencial + parâmetros do ambiente
+    junto_conector.py     login OAuth e tokens do conector da Junto
+    pdf_cotacao.py        PDF comparativo
+  seguradoras/
+    base.py               contrato único: PedidoCotacao -> RespostaCotacao
+    registry.py           escolhe mock ou adapter real
+    mock.py               simulador
+    too.py                adapter Too (autenticação pronta; cotação pendente)
+    pendentes.py          stubs das demais
+    clients/too_seguros/  client HTTP da Too (token em cache, retry)
+    clients/junto_mcp.py  OAuth + client MCP da Junto
+  templates/, static/     telas (CSS próprio, JS sem dependências)
+scripts/                  gerar_chave.py, seed_demo.py
+tests/                    pytest
+too-seguros-client/       protótipo original do client da Too (idêntico ao que está em app/; fora dos testes)
+```
+
+### Fluxo de uma cotação
+
+1. Formulário em `/cotacoes/nova` → validação no servidor → grava `Cotacao`.
+2. `processar_cotacao` carrega, para cada seguradora escolhida, a conexão da corretora
+   (seção 5.1) e dispara uma thread por seguradora, com limite de 60 s.
+3. Cada resposta vira um `CotacaoResultado` com status `ACEITA`, `RECUSADA`, `EM_ANALISE` ou `ERRO`.
+   Falha técnica de uma seguradora vira `ERRO` e não derruba as outras.
+4. O usuário marca quais aceitas entram no PDF; o PDF é gravado como `Documento` no banco
+   (o disco do Render é efêmero).
+
+### Perfis
+
+| Perfil | Pode |
+| --- | --- |
+| `ADMIN` | Tudo, incluindo usuários, seguradoras e conexões |
+| `FEDCORP` | Cotar para qualquer administradora e corretora; ver todas as cotações; ver (sem editar) administradoras e corretoras |
+| `CLIENTE` | Cotar só para a própria administradora, com a corretora padrão dela; ver só as próprias cotações |
+
+Para `CLIENTE`, administradora e corretora vêm do cadastro e o que chegar no formulário é ignorado;
+cotação ou documento de outra administradora responde 404.
+
+## 3. Configuração (variáveis de ambiente)
+
+Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Render, no painel.
+`.env.example` lista todas, sem valores.
+
+| Variável | Para que serve | Padrão |
+| --- | --- | --- |
+| `APP_NAME` | Nome exibido | `Fedcorp Fiança` |
+| `DATABASE_URL` | Banco | `sqlite:///./fianca.db` |
+| `SECRET_KEY` | Assina o cookie de sessão | valor inseguro de desenvolvimento — **trocar** |
+| `FERNET_KEY` | Criptografa as credenciais das seguradoras | vazio (sem ela não grava conexões) |
+| `SEGURADORAS_MODO` | `mock` ou `real` | `mock` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Criam o primeiro administrador se o banco estiver sem usuários | vazio |
+| `SESSION_HTTPS_ONLY` | Cookie só em HTTPS (`true` no Render) | `false` |
+| `HOMOLOGACAO` | Mostra o botão "Sair" na tela de login | `true` |
+| `JUNTO_CLIENT_ID`, `JUNTO_CLIENT_SECRET_PRODUCAO`, `JUNTO_CLIENT_SECRET_HOMOLOGACAO` | Credenciais de API da Junto (corretora PEAGA) | **nenhum código lê ainda** (seção 6.2) |
+
+Regras:
+
+- `FERNET_KEY` **não pode mudar** depois que houver conexões salvas: elas ficariam ilegíveis. Guardar cópia em local seguro.
+- A chave local e a do Render são diferentes, então conexões gravadas num ambiente não são lidas no outro.
+- Gerar chaves: `python scripts\gerar_chave.py`.
+
+## 4. Banco de dados
+
+| Tabela | Conteúdo |
+| --- | --- |
+| `usuarios` | Nome, e-mail (login), senha em bcrypt, perfil, administradora (se `CLIENTE`) |
+| `administradoras` | Dados cadastrais, CNPJ, corretora padrão |
+| `corretoras` | Dados cadastrais, CNPJ, código SUSEP |
+| `seguradora_ambientes` | Parâmetros de conexão por seguradora × ambiente (seção 5.1) |
+| `credenciais_seguradora` | Conexão de uma corretora com uma seguradora num ambiente (seção 5.1) |
+| `cotacoes` | Pedido: pretendente, imóvel, contrato, valores, coberturas |
+| `cotacao_resultados` | Resposta de cada seguradora, com o JSON original em `resposta_bruta` |
+| `documentos` | PDFs gerados e anexos (conteúdo binário no banco) |
+
+As tabelas são criadas com `create_all` na subida. Isso cria tabelas novas mas **não altera colunas
+de tabelas existentes**; antes de dados reais é preciso adotar migrações (Alembic).
+
+## 5. Modelo de conexão com as seguradoras
+
+### 5.1 Dois cadastros que se combinam
+
+**Ambiente da seguradora** — `Cadastros > Seguradoras` (só `ADMIN`), tabela `seguradora_ambientes`.
+Vale para todas as corretoras. Um registro por seguradora × ambiente (`HOMOLOGACAO` / `PRODUCAO`):
+
+| Campo | Significado |
+| --- | --- |
+| `base_url` | Endereço base da API; obrigatório e sempre `https://` |
+| `token_path` | Caminho do endpoint de autenticação |
+| `timeout_segundos` | 1 a 60 |
+| `token_skew_segundos` | Antecedência com que o token é renovado (0 a 3600) |
+| `observacoes` | Texto livre |
+| `ativo` | Ambiente inativo não é usado nas cotações |
+
+**Conexão da corretora** — `Cadastros > Corretoras > (corretora)` (só `ADMIN`), tabela
+`credenciais_seguradora`. Uma por corretora × seguradora × ambiente:
+
+| Campo | Significado | Armazenamento |
+| --- | --- | --- |
+| `client_id` | Identificador ou usuário | texto |
+| `client_secret_enc` | Segredo ou senha | **criptografado (Fernet)** |
+| `codigo_corretor` | Código da corretora na seguradora | texto |
+| `extras_enc` | JSON com o que mais a API exigir | **criptografado (Fernet)** |
+| `base_url` | Opcional; se preenchida, tem preferência sobre a do ambiente | texto |
+| `ativa` | Liga/desliga a conexão | — |
+
+Na cotação, `services/conexoes.py` junta os dois e entrega ao adapter uma `CredencialConexao`
+descriptografada, que existe só em memória durante a chamada. Havendo conexão de produção e de
+homologação ativas, **produção tem preferência**.
+
+### 5.2 Regras de segurança
+
+- Segredos nunca voltam para a tela (aparece só "salvo") e nunca vão para o log.
+- Não logar tokens, CPF completo nem payloads com dados pessoais (LGPD).
+- Todas as rotas de seguradoras e conexões exigem perfil `ADMIN`; todo POST leva token CSRF.
+- POST para seguradora nunca é repetido automaticamente (evita cotação ou emissão duplicada).
+
+### 5.3 Testes de conexão disponíveis na tela
+
+| Botão | Onde | O que faz |
+| --- | --- | --- |
+| Testar endereço | Seguradoras > ambiente | GET no endereço salvo, sem credenciais; qualquer resposta HTTP conta como alcançável |
+| Testar | Lista de conexões | Too: obtém um token real. Junto: lista as ferramentas do conector |
+| Conectar / Ferramentas / Desconectar | Seguradoras > Junto Seguros | Seção 6.2 |
+
+## 6. Detalhes de conexão por seguradora
+
+### 6.1 Too Seguros
+
+| Item | Valor |
+| --- | --- |
+| Homologação (UAT) | `https://openapi-uat.tooseguros.com.br` — criado automaticamente no cadastro na 1ª subida |
+| Produção | Não informada pela Too. Sem URL cadastrada, a chamada em produção falha com mensagem clara |
+| Autenticação | `POST {base_url}/authentication` |
+| Cabeçalho | `Authorization: Basic base64(client_id:client_secret)` |
+| Corpo | formulário `grant_type=client_credentials` |
+| Chamadas seguintes | `Authorization: Bearer <token>`, `Accept: application/json`, `X-Correlation-Id` |
+
+Comportamento do client (`app/seguradoras/clients/too_seguros/`):
+
+- A resposta traz `expiresIn` (36000) e `expires_in` (18000), divergentes; usa-se o **menor**.
+- Token em cache na memória, renovado `token_skew_segundos` antes de expirar; em 401 renova e repete uma vez.
+- Retry com espera crescente em 429/502/503/504 para GET/PUT/DELETE; POST não é repetido.
+- A "URL de callback" do diagrama da Too não se aplica a client_credentials.
+
+Onde entram as credenciais: conexão da corretora, campos Client ID e Client secret.
+
+Pendências com a Too: URL de produção, especificação dos endpoints de fiança, limite de
+requisições, liberação de IP, idempotência em POST.
+
+### 6.2 Junto Seguros (conector MCP)
+
+| Item | Valor |
+| --- | --- |
+| Conector | `https://ms-gateway.juntoseguros.com/mcp-api-guarantee/mcp` (aceita só POST e DELETE) |
+| Ambiente no cadastro | Gravado como **produção por suposição** — confirmar com a Junto e perguntar se há homologação |
+| Protocolo | MCP sobre HTTP: JSON-RPC 2.0; a resposta pode vir como JSON ou como eventos SSE |
+| Metadados do recurso | `.../mcp-api-guarantee/.well-known/oauth-protected-resource` |
+| Metadados de autorização | `.../mcp-api-guarantee/.well-known/oauth-authorization-server` |
+| Registro do cliente | `.../mcp-api-guarantee/register` (registro dinâmico; **expira**) |
+| Autorização (login) | `.../mcp-api-guarantee/authorize` |
+| Token | `.../mcp-api-guarantee/token`, autenticação `client_secret_post` |
+| Revogação | `.../mcp-api-guarantee/revoke` |
+| Fluxos aceitos | `authorization_code` com PKCE `S256`, e `refresh_token`. **Não aceita client_credentials** |
+
+Fluxo implementado no portal:
+
+1. `ADMIN` clica em **Conectar** na conexão da corretora (`POST /cadastros/credenciais/{id}/junto/conectar`).
+2. O portal lê os metadados, registra-se na Junto, gera o par PKCE e redireciona para a página de login da Junto.
+3. A Junto devolve o navegador para `GET /cadastros/junto/callback?code=...&state=...`.
+4. O portal confere o `state`, troca o código por access token e refresh token e grava tudo em
+   `extras_enc` da conexão (chave `mcp`). O login em andamento fica na chave `mcp_pendente` e vale 15 minutos.
+5. A cada uso, se faltarem menos de 2 minutos para expirar, o token é renovado e regravado.
+   Se a renovação falhar ou o conector responder 401, a tela pede para conectar de novo.
+
+Chamadas ao conector (`JuntoMcpClient`): `initialize` → `notifications/initialized` →
+`tools/list` (lista as operações) e `tools/call` (executa uma). Cabeçalhos: `Authorization: Bearer`,
+`Mcp-Session-Id` (devolvido no `initialize`) e `MCP-Protocol-Version`.
+
+Pontos de atenção:
+
+- O endereço do portal precisa ser o mesmo na ida e na volta do login (o retorno é montado a partir
+  do endereço acessado). Se a Junto recusar `localhost`, testar pelo Render.
+- O identificador `peaga_cor_api` **não** é reconhecido como cliente desse login. Ele e os dois
+  segredos (produção e homologação) estão no `.env` e ainda não são usados; servem se a página de
+  login os pedir ou se a Junto tiver uma API direta por trás do conector.
+- O conector se chama "api-guarantee": **não está confirmado que cobre fiança locatícia**. A tela
+  "Ferramentas" mostra cada operação e os campos que ela espera; é a base para mapear a cotação.
+- O fluxo foi testado apenas com a Junto simulada. O primeiro login real ainda não foi feito.
+
+### 6.3 Tokio Marine, Allianz e Porto Seguro — referência do Multicálculo
+
+O sistema Multicálculo da Fedcorp já integra estas seguradoras, mas para o produto **Condomínio**.
+Nada abaixo é de fiança; serve para saber o formato de acesso de cada uma. Fonte: "Manual de acesso
+das seguradoras" de 17/11/2026, que **contém senhas e deve ficar só no servidor da Fedcorp**.
+
+| Seguradora | Como o Multicálculo acessa (Condomínio) | Endereços | Como caberia neste portal |
+| --- | --- | --- | --- |
+| Tokio Marine | REST com JSON, sem token e sem certificado; quatro códigos no corpo de cada chamada (corretor, usuário, operadora, indicador de venda) | Produção `https://wscotador.tokiomarine.com.br`; desenvolvimento `https://servicos-aceitew.tokiomarine.com.br`. Serviço em `/TmsWS/Condominio/rest/...` | Código do corretor, Client ID (usuário), Client secret (operadora) e indicador de venda em Extras |
+| Allianz | REST com token OAuth: `POST /oauth/v1/accesstoken?grant_type=cert` com Basic `client_id:client_secret`; depois três cabeçalhos (`mediador`, `parceiro`, `usuario`) | Produção `https://eu-brazil.apis.allianz.com` | Client ID, Client secret e os três cabeçalhos em Extras |
+| Porto Seguro | Não é API: robô de navegador no portal do corretor, hoje com muitas falhas | — | Depende de a Porto fornecer API |
+
+Consulta feita em 30/11/2026, sem credenciais: nos dois servidores da Tokio o serviço de Condomínio
+responde, e os nomes testados para fiança (`Fianca`, `Aluguel`, `FiancaLocaticia`) se comportam como
+um nome inexistente. É preciso pedir à Tokio e à Allianz o caminho e o layout do serviço de fiança
+e confirmar se os mesmos códigos valem para esse produto.
+
+### 6.4 Pottencial
+
+Sem informação de API até o momento.
+
+## 6-A. Consultas automáticas (BigData) e proteção de dados
+
+**BigData** (`app/services/bigdata.py`, rotas em `app/routers/consultas.py`), base
+`https://plataforma.bigdatacorp.com.br`, headers `AccessToken` e `TokenId` (variáveis `BIGDATA_*`):
+
+| Uso no formulário de cotação | Chamada | Retorno aproveitado |
+| --- | --- | --- |
+| Nome pelo CPF | `POST /pessoas` `{"Datasets": "basic_data", "q": "doc{CPF}"}` | `Result[0].BasicData.Name`, `TaxIdStatus` |
+| Razão social pelo CNPJ | `POST /empresas` `{"Datasets": "basic_data", "q": "doc{CNPJ}"}` | `Result[0].BasicData.OfficialName`, `TaxIdStatus` |
+| Cidade/UF pelo CEP (reserva do ViaCEP) | `POST /enderecos` `{"Datasets": "counties_map", "q": "zipcode{CEP}"}` | `Result[0].CountiesData.Counties[].City/State` |
+
+A BigData **não devolve logradouro nem bairro** pelo CEP; por isso o ViaCEP continua sendo a fonte
+principal do endereço. "Não encontrado" vem com status OK e dados vazios.
+
+Regras:
+
+- Só há consulta se a **administradora da cotação** tiver a flag "Liberar consulta automática"
+  (`Administradora.consulta_automatica`, desligada por padrão). O servidor confere; para `CLIENTE`
+  vale sempre a administradora do usuário.
+- As rotas são `POST /api/consultas/documento` e `/api/consultas/cep`, com CSRF; o documento vai no
+  corpo para não aparecer no log de acesso.
+- Cada consulta é registrada em `consultas_externas` (usuário, administradora, tipo, documento
+  **mascarado**, resultado). Limite de 60 consultas por usuário por hora.
+
+Segurança e LGPD já aplicadas:
+
+- **Login**: 3 senhas erradas seguidas bloqueiam o usuário por 10 minutos (contador em
+  `usuarios.tentativas_login`); a mensagem de erro é a mesma para e-mail inexistente e senha
+  errada. Um administrador pode desbloquear na lista de usuários; redefinir a senha também libera.
+- **Cabeçalhos**: `Cache-Control: no-store` em todas as páginas (dados pessoais fora do cache),
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`.
+- **Telas de cotação** (`/cotacoes...`): seleção de texto, copiar, recortar, menu de contexto e
+  impressão desabilitados, e marca d'água com o e-mail do usuário e a data/hora. Isso **inibe e
+  rastreia**, mas não impede captura de tela pelo sistema operacional nem foto da tela — nenhum
+  site consegue impedir.
+- Colunas novas em bancos já existentes são criadas na subida por `ajustar_banco_existente()`
+  (`app/main.py`), provisório até a adoção do Alembic.
+
+## 6-B. Redefinição de senha, auditoria e retenção (LGPD)
+
+**Redefinição de senha por e-mail** (`app/routers/auth.py`, `app/services/email.py`)
+
+- "Esqueci minha senha" no login → `POST /senha/esqueci` → e-mail com link para `/senha/redefinir`.
+- O link é assinado com a `SECRET_KEY`, vale 30 minutos e é de uso único (deixa de valer quando a
+  senha muda). No máximo 3 pedidos por usuário por hora.
+- A resposta é idêntica para e-mail cadastrado ou não, e o envio ocorre em segundo plano.
+- Envio por SMTP: `SMTP_HOST`, `SMTP_PORT` (587 STARTTLS / 465 SSL), `SMTP_USER`, `SMTP_PASSWORD`,
+  `SMTP_FROM`, `SMTP_TLS`. **Sem `SMTP_HOST` e `SMTP_FROM` nenhum e-mail é enviado.**
+- `APP_BASE_URL` define o endereço usado no link; sem ela usa-se o endereço da requisição, o que
+  não é seguro em produção.
+
+**Trilha de auditoria** (tabela `auditoria`, `app/services/auditoria.py`, tela `/auditoria`, só `ADMIN`)
+
+Cada registro tem data/hora, usuário (id e e-mail), ação, entidade, identificador, detalhe curto e IP.
+Nunca guarda nome, CPF, senha ou token. Não há edição nem exclusão pela tela.
+
+| O que é registrado | Ações |
+| --- | --- |
+| Cotações | `CRIAR`, `VISUALIZAR` (abrir o detalhe), `GERAR_PDF`, `REPROCESSAR`, `ANONIMIZAR` |
+| Documentos | `CRIAR` (anexo), `BAIXAR` |
+| Cadastros (administradora, corretora, usuário, ambiente de seguradora, conexão) | `CRIAR`, `ALTERAR`, `EXCLUIR` |
+| Acesso | `LOGIN`, `LOGIN_RECUSADO`, `LOGIN_BLOQUEADO`, `LOGOUT`, `DESBLOQUEAR`, `SENHA_PEDIDO`, `SENHA_REDEFINIDA` |
+| Política de retenção | `RETENCAO` |
+
+As consultas à BigData ficam na tabela própria `consultas_externas`. A listagem de cotações não é registrada.
+
+**Retenção e exclusão** (`app/services/retencao.py`)
+
+A LGPD não fixa prazos; manda eliminar o dado quando a finalidade acaba, salvo obrigação de guarda.
+Os prazos são parâmetros e **precisam ser validados pelo encarregado de dados / jurídico**:
+
+| Variável | Padrão | Efeito |
+| --- | --- | --- |
+| `RETENCAO_COTACOES_DIAS` | 1825 (5 anos) | Cotação mais antiga que isso é anonimizada |
+| `RETENCAO_LOGS_DIAS` | 1825 (5 anos) | Registros de auditoria e de consultas externas mais antigos são apagados |
+
+- Anonimizar remove nome, CPF/CNPJ, telefone, e-mail, CEP, logradouro, número, complemento, bairro,
+  observações, o JSON original das seguradoras e os protocolos, e **apaga os documentos anexos**.
+  Ficam cidade, UF, valores, datas e resultados. Não pode ser desfeito.
+- Roda sozinha na subida do sistema e a cada 24 horas; há também o botão "Aplicar agora" em `/auditoria`.
+- Pedido do titular (art. 18): botão "Excluir dados pessoais" no detalhe da cotação, só `ADMIN`.
+- Ainda não há distinção entre cotação contratada e não contratada (o fluxo de apólice não existe);
+  quando existir, a apólice terá prazo próprio de guarda.
+
+## 6-C. Consulta periódica e sino de novidades
+
+**Consulta periódica** (`services/cotacao_service.py`, `reconsultar_pendentes`)
+
+- Um adapter devolve `RespostaCotacao(..., reconsultar=True)` quando a seguradora ainda vai decidir.
+  Hoje só a Junto usa: tomador sem limite para a importância segurada, ou cadastro de tomador que
+  não respondeu a tempo.
+- O resultado guarda `proxima_consulta_em`, `consultar_ate` e `consultas`. Uma tarefa do sistema
+  varre a cada 5 minutos e consulta de novo os que chegaram na hora, refazendo o fluxo do adapter.
+- `CONSULTA_PERIODICA_MINUTOS` (padrão 30) é o intervalo por resultado; `CONSULTA_PERIODICA_DIAS`
+  (padrão 7) é o prazo máximo de espera, depois do qual o portal encerra e avisa.
+- Não é webhook: o conector da Junto não avisa o portal; é o portal que pergunta.
+- A tarefa só roda com o sistema no ar (no plano gratuito do Render ele dorme sem uso).
+
+**Sino** (`routers/notificacoes.py`, tabela `notificacoes`)
+
+- Aviso para quem criou a cotação quando a situação de uma seguradora muda na consulta periódica
+  ou quando o prazo de espera se esgota. O texto traz só o número da cotação, a seguradora e a
+  situação — nenhum dado pessoal.
+- O sino fica no topo com o número de avisos não lidos e se atualiza a cada minuto
+  (`GET /api/notificacoes/contagem`). `/notificacoes` lista os avisos e marca todos como lidos.
+
+## 7. Como adicionar a integração real de uma seguradora
+
+1. Client de baixo nível em `app/seguradoras/clients/` (modelos: `too_seguros/`, `junto_mcp.py`).
+2. Adapter em `app/seguradoras/<seguradora>.py`: traduz `PedidoCotacao` para o formato da
+   seguradora e a resposta para `RespostaCotacao`. Recusa de negócio é `RECUSADA`, não exceção.
+   O JSON original vai em `resposta_bruta`.
+3. Registrar em `ADAPTERS_REAIS` (`registry.py`) e incluir o teste de conexão em `routers/cadastros.py`.
+4. Se o endereço já for conhecido, acrescentar em `AMBIENTES_PADRAO` (`services/conexoes.py`).
+5. Códigos de índice de reajuste e de coberturas ficam num dicionário dentro do adapter.
+6. Testes com `responses` (sem rede): aceita, recusa, erro HTTP e tempo esgotado.
+
+## 8. Rodar e publicar
+
+```powershell
+cd "U:\--2021\08-PROJETO FIANCA"
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env            # preencher; chaves com: python scripts\gerar_chave.py
+python -m scripts.seed_demo       # opcional: dados de demonstração
+uvicorn app.main:app --reload     # http://localhost:8000
+pytest -q
+```
+
+Render: `New + > Blueprint` apontando para o repositório (usa `render.yaml`). Preencher no painel
+`FERNET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` e, quando forem usadas, as variáveis `JUNTO_*`.
+No plano free o serviço dorme sem uso e o Postgres expira: serve para testes, não para produção.
+
+## 9. Pendências
+
+- Too: URL de produção e especificação dos endpoints de fiança.
+- Junto: primeiro login real; confirmar ambiente e produto; mapear a cotação nas ferramentas.
+- Tokio e Allianz: caminho e layout da API de fiança.
+- Porto e Pottencial: documentação de API.
+- Migrações de banco (Alembic) antes de dados reais.
+- `SECRET_KEY` própria em cada ambiente (hoje o `.env` local usa o valor padrão de desenvolvimento).
+- Configurar o SMTP e `APP_BASE_URL` para a redefinição de senha funcionar.
+- Validar com o encarregado de dados os prazos de retenção (hoje 5 anos).
+- Consulta periódica das cotações `EM_ANALISE` e fluxo pós-cotação (proposta, emissão, apólice).

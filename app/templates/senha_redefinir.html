@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Nova senha · {{ app_name }}{% endblock %}
+{% block publico %}
+<div class="login card">
+  <h1>Nova senha</h1>
+  {% if not valido %}
+  <div class="flash erro">Link inválido, vencido ou já utilizado.</div>
+  <p style="text-align:center"><a href="/senha/esqueci">Pedir um novo link</a></p>
+  {% else %}
+  {% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
+  <form method="post" action="/senha/redefinir">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <div class="campo" style="margin-bottom:12px"><label for="senha">Nova senha (mínimo 8 caracteres)</label>
+      <input type="password" id="senha" name="senha" required minlength="8" autocomplete="new-password" autofocus></div>
+    <div class="campo" style="margin-bottom:16px"><label for="repetir">Repita a nova senha</label>
+      <input type="password" id="repetir" name="repetir" required minlength="8" autocomplete="new-password"></div>
+    <button class="btn" style="width:100%">Salvar nova senha</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab">
+  <h1>Cotação {{ c.codigo }} <span class="tag {{ c.status.value }}">{{ c.status.value|capitalize }}</span></h1>
+  <div class="acoes">
+    {% if c.resultados|selectattr('status', 'equalto', StatusResultado.ERRO)|list %}
+    <form method="post" action="/cotacoes/{{ c.id }}/reprocessar"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn sec">Reprocessar seguradoras com erro</button></form>
+    {% endif %}
+    {% if usuario.perfil == Perfil.ADMIN and not c.anonimizada_em %}
+    <form method="post" action="/cotacoes/{{ c.id }}/anonimizar" onsubmit="return confirm('Excluir os dados pessoais e os documentos desta cotação? Não pode ser desfeito.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn perigo">Excluir dados pessoais</button></form>
+    {% endif %}
+    <a class="btn sec" href="/cotacoes">Voltar</a>
+  </div>
+</div>
+{% if c.anonimizada_em %}<div class="flash erro">Dados pessoais excluídos em {{ c.anonimizada_em|dt }} (LGPD). Restam apenas valores e resultados.</div>{% endif %}
+
+<div class="card">
+  <h2>Respostas das seguradoras</h2>
+  <form method="post" action="/cotacoes/{{ c.id }}/pdf">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <table class="grade">
+      <thead><tr><th>PDF</th><th>Seguradora</th><th>Situação</th><th class="num">Prêmio mensal</th>
+        <th class="num">Prêmio total</th><th>Parcelas</th><th class="num">LMI total</th><th>Protocolo / mensagem</th></tr></thead>
+      <tbody>
+      {% for r in c.resultados_aceitos|sort(attribute='premio_mensal') %}
+        {% include "cotacoes/_linha_resultado.html" %}
+      {% endfor %}
+      {% for r in c.resultados if r.status != StatusResultado.ACEITA %}
+        {% include "cotacoes/_linha_resultado.html" %}
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if c.resultados_aceitos %}
+    <div class="acoes" style="margin-top:14px">
+      <button class="btn">Gerar PDF com as seguradoras marcadas</button>
+      <label class="check"><input type="checkbox" name="incluir_demais" checked> Listar também as demais seguradoras consultadas</label>
+    </div>
+    {% else %}
+    <p class="dica" style="margin-top:12px">Nenhuma seguradora aceitou: não há proposta para gerar PDF.</p>
+    {% endif %}
+  </form>
+</div>
+
+<div class="kpis" style="grid-template-columns: 1fr 1fr;">
+  <div class="card">
+    <h2>Pretendente e imóvel</h2>
+    <dl class="dl">
+      <dt>Nome</dt><dd>{{ c.nome }}</dd>
+      <dt>{{ c.cpf|rotulo_doc }}</dt><dd>{{ c.cpf|cpf }}</dd>
+      <dt>Telefone</dt><dd>{{ c.telefone|telefone }}</dd>
+      <dt>E-mail</dt><dd>{{ c.email }}</dd>
+      <dt>Endereço</dt><dd>{{ c.endereco_completo }}</dd>
+      <dt>Finalidade</dt><dd>{{ c.finalidade.value|capitalize }}</dd>
+      <dt>Administradora</dt><dd>{{ c.administradora.nome }}</dd>
+      <dt>Corretora</dt><dd>{{ c.corretora.nome }}</dd>
+      <dt>Criada por</dt><dd>{{ c.usuario.nome }} em {{ c.criado_em|dt('%d/%m/%Y %H:%M') }}</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Contrato e valores</h2>
+    <dl class="dl">
+      <dt>Vigência</dt><dd>{{ c.vigencia_meses }} meses a partir de {{ c.inicio_vigencia.strftime('%d/%m/%Y') }}</dd>
+      <dt>Reajuste</dt><dd>{{ c.indice_reajuste.value }}</dd>
+      {% for campo, rotulo in componentes %}{% if c[campo] %}<dt>{{ rotulo }}</dt><dd>{{ c[campo]|moeda }}</dd>{% endif %}{% endfor %}
+      <dt>Total mensal</dt><dd><b>{{ c.total_mensal|moeda }}</b></dd>
+      <dt>Opcionais</dt><dd>{% set ops = [] %}{% for campo, rotulo in opcionais %}{% if c[campo] %}{% set _ = ops.append(rotulo) %}{% endif %}{% endfor %}{{ ops|join(', ') or 'Nenhum' }}</dd>
+      {% if c.observacoes %}<dt>Observações</dt><dd>{{ c.observacoes }}</dd>{% endif %}
+    </dl>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Documentos</h2>
+  {% if c.documentos %}
+  <table class="grade">
+    <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Arquivo</th></tr></thead>
+    <tbody>{% for d in c.documentos %}
+      <tr><td>{{ d.criado_em|dt('%d/%m/%Y %H:%M') }}</td><td>{{ d.tipo.value|replace('_',' ')|capitalize }}</td>
+        <td>{{ d.descricao or '' }}</td><td><a href="/documentos/{{ d.id }}/download">{{ d.nome_arquivo }}</a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="dica">Nenhum documento ainda.</p>{% endif %}
+
+  {% if usuario.perfil != Perfil.CLIENTE %}
+  <form method="post" action="/cotacoes/{{ c.id }}/documentos" enctype="multipart/form-data" class="filtros" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div><label>Tipo</label><select name="tipo">{% for t in enums.TipoDocumento if t.value != 'COTACAO_PDF' %}<option value="{{ t.value }}">{{ t.value|capitalize }}</option>{% endfor %}</select></div>
+    <div style="min-width:220px"><label>Descrição</label><input type="text" name="descricao"></div>
+    <div style="min-width:260px"><label>Arquivo (PDF/JPG/PNG até 10 MB)</label><input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png"></div>
+    <div><button class="btn sec">Anexar</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

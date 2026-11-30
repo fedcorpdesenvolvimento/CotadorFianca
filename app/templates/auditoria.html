@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Auditoria e LGPD</h1></div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Política de retenção e exclusão</h2>
+  <ul>
+    <li>Cotações: os dados pessoais são <b>anonimizados após {{ retencao_cotacoes }} dias</b> (nome, CPF/CNPJ, telefone, e-mail, endereço, observações e documentos anexos). Valores e resultados ficam, sem identificar ninguém.</li>
+    <li>Registros de auditoria e de consultas externas: <b>apagados após {{ retencao_logs }} dias</b>.</li>
+    <li>Pedido do titular para eliminar os dados: um administrador usa "Excluir dados pessoais" na tela da cotação.</li>
+  </ul>
+  <p class="dica">A política roda sozinha na subida do sistema e uma vez por dia. Os prazos vêm de RETENCAO_COTACOES_DIAS e RETENCAO_LOGS_DIAS e devem ser validados pelo encarregado de dados (DPO).</p>
+  <form method="post" action="/auditoria/retencao" onsubmit="return confirm('Aplicar a política de retenção agora? A anonimização não pode ser desfeita.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn sec">Aplicar agora</button></form>
+</div>
+
+<form method="get" class="filtros card" style="margin-bottom:16px">
+  <div class="linha">
+    <div class="c2"><label>Ação</label><select name="acao"><option value="">Todas</option>{% for a in acoes %}<option value="{{ a }}" {{ 'selected' if filtros.acao == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div class="c2"><label>Entidade</label><select name="entidade"><option value="">Todas</option>{% for e in entidades %}<option value="{{ e }}" {{ 'selected' if filtros.entidade == e }}>{{ e }}</option>{% endfor %}</select></div>
+    <div class="c3"><label>Usuário (e-mail)</label><input type="text" name="usuario_email" value="{{ filtros.usuario_email }}"></div>
+    <div class="c2"><label>De</label><input type="date" name="de" value="{{ filtros.de }}"></div>
+    <div class="c2"><label>Até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
+    <div class="c1"><label>&nbsp;</label><button class="btn">Filtrar</button></div>
+  </div>
+</form>
+
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Data e hora</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Nº</th><th>Detalhe</th><th>IP</th></tr></thead>
+  <tbody>{% for a in itens %}
+  <tr><td>{{ a.criado_em|dt('%d/%m/%Y %H:%M:%S') }}</td><td>{{ a.usuario_email or 'sistema' }}</td><td>{{ a.acao }}</td>
+    <td>{{ a.entidade }}</td><td>{{ a.entidade_id or '' }}</td><td class="dica">{{ a.detalhe or '' }}</td><td class="dica">{{ a.ip or '' }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<p class="dica">Mostrando até 500 registros mais recentes. Os registros não podem ser alterados nem apagados pela tela.</p>
+{% else %}<p class="dica">Nenhum registro para os filtros informados.</p>{% endif %}
+</div>
+{% endblock %}

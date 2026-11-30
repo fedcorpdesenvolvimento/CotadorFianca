@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Consultar cotações</h1><a class="btn" href="/cotacoes/nova">+ Nova cotação</a></div>
+<form class="filtros card" method="get">
+  <div><label>CPF/CNPJ</label><input type="text" name="cpf" value="{{ filtros.cpf }}" placeholder="CPF ou CNPJ"></div>
+  {% if usuario.perfil != Perfil.CLIENTE %}
+  <div style="min-width:220px"><label>Administradora</label>
+    <select name="administradora_id"><option value="">Todas</option>
+      {% for a in administradoras %}<option value="{{ a.id }}" {{ 'selected' if filtros.administradora_id == a.id|string }}>{{ a.nome }}</option>{% endfor %}
+    </select></div>
+  {% endif %}
+  <div><label>Situação</label>
+    <select name="status"><option value="">Todas</option>
+      {% for s in status_lista %}<option value="{{ s.value }}" {{ 'selected' if filtros.status == s.value }}>{{ s.value|capitalize }}</option>{% endfor %}
+    </select></div>
+  <div><label>De</label><input type="date" name="de" value="{{ filtros.de }}"></div>
+  <div><label>Até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
+  <div class="acoes"><button class="btn">Filtrar</button><a class="btn sec" href="/cotacoes">Limpar</a></div>
+</form>
+<div class="card">{% include "cotacoes/_tabela.html" with context %}</div>
+{% endblock %}

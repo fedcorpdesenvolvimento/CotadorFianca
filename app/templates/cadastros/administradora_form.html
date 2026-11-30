@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto, selecao %}
+{% block conteudo %}
+<div class="cab"><h1>{{ 'Editar' if item else 'Nova' }} administradora</h1></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Dados</legend>
+    <div class="linha">
+      {{ texto("razao_social", "Razão social *", dados, erros, "c6") }}
+      {{ texto("nome_fantasia", "Nome fantasia", dados, erros, "c6") }}
+      {{ texto("cnpj", "CNPJ *", dados, erros, "c4", extra='data-mask="cnpj" inputmode="numeric"') }}
+      {{ texto("creci", "CRECI", dados, erros, "c2") }}
+      {{ texto("telefone", "Telefone", dados, erros, "c3", extra='data-mask="tel"') }}
+      {{ texto("email", "E-mail", dados, erros, "c3", "email") }}
+    </div>
+  </fieldset>
+  <fieldset><legend>Endereço</legend>
+    <div class="linha">
+      {{ texto("cep", "CEP", dados, erros, "c2", extra='data-mask="cep" data-cep="1"') }}
+      {{ texto("logradouro", "Logradouro", dados, erros, "c6") }}
+      {{ texto("numero", "Número", dados, erros, "c2") }}
+      {{ texto("complemento", "Complemento", dados, erros, "c2") }}
+      {{ texto("bairro", "Bairro", dados, erros, "c4") }}
+      {{ texto("cidade", "Cidade", dados, erros, "c4") }}
+      {{ selecao("uf", "UF", ufs|zip(ufs)|list, dados, erros, "c2") }}
+    </div>
+  </fieldset>
+  <fieldset><legend>Cotação</legend>
+    <div class="linha">
+      {{ selecao("corretora_padrao_id", "Corretora padrão (usada pelos usuários cliente)", corretoras|map(attribute='id')|zip(corretoras|map(attribute='nome'))|list, dados, erros, "c6", vazio="Nenhuma") }}
+      <div class="c6"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ativa" {{ 'checked' if dados.get('ativa') }}> Administradora ativa</label></div>
+      <div class="c12"><label class="check"><input type="checkbox" name="consulta_automatica" {{ 'checked' if dados.get('consulta_automatica') }}> Liberar consulta automática de CPF/CNPJ e CEP (BigData) nas cotações desta administradora</label>
+        <div class="dica">Cada consulta é paga. Desmarcada, o formulário de cotação não chama a BigData e os dados são preenchidos manualmente.</div></div>
+    </div>
+  </fieldset>
+  <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/administradoras">Cancelar</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,68 @@
+"""Segurança e LGPD: bloqueio de login, cabeçalhos e proteção das telas de cotação."""
+
+from datetime import timedelta
+
+from app.database import SessionLocal
+from app.models import Usuario, agora
+from app.routers.auth import MAX_TENTATIVAS
+
+from .conftest import SENHA, csrf, login
+
+EMAIL = "cliente@demo.local"
+
+
+def _tentar(client, senha):
+    return client.post("/login", data={"email": EMAIL, "senha": senha, "csrf_token": csrf(client), "next": "/"},
+                       follow_redirects=False)
+
+
+def _liberar_usuario(**campos):
+    with SessionLocal() as db:
+        u = db.query(Usuario).filter_by(email=EMAIL).one()
+        u.tentativas_login, u.bloqueado_ate = 0, None
+        for k, v in campos.items():
+            setattr(u, k, v)
+        db.commit()
+
+
+def test_login_bloqueia_apos_senhas_erradas_e_libera_depois(client):
+    try:
+        for _ in range(MAX_TENTATIVAS):
+            assert _tentar(client, "errada").status_code == 401
+        # bloqueado: nem a senha certa entra
+        r = _tentar(client, SENHA)
+        assert r.status_code == 429 and "Acesso bloqueado por 10 minutos após 3 tentativas" in r.text
+        # passado o prazo, volta a entrar e o contador zera
+        _liberar_usuario(bloqueado_ate=agora() - timedelta(minutes=1))
+        assert _tentar(client, SENHA).status_code == 303
+        with SessionLocal() as db:
+            u = db.query(Usuario).filter_by(email=EMAIL).one()
+            assert u.tentativas_login == 0 and u.bloqueado_ate is None
+    finally:
+        _liberar_usuario()
+
+
+def test_login_certo_zera_as_tentativas(client):
+    try:
+        for _ in range(MAX_TENTATIVAS - 1):
+            _tentar(client, "errada")
+        assert _tentar(client, SENHA).status_code == 303
+        with SessionLocal() as db:
+            assert db.query(Usuario).filter_by(email=EMAIL).one().tentativas_login == 0
+    finally:
+        _liberar_usuario()
+
+
+def test_cabecalhos_de_seguranca(client):
+    r = client.get("/login")
+    assert r.headers["Cache-Control"] == "no-store" and r.headers["X-Frame-Options"] == "DENY"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert "no-store" not in client.get("/static/style.css").headers.get("Cache-Control", "")
+
+
+def test_telas_de_cotacao_sao_marcadas_como_protegidas(client):
+    login(client, EMAIL)
+    for url in ("/cotacoes/nova", "/cotacoes"):
+        html = client.get(url).text
+        assert 'class="protegido"' in html and f'data-marca="{EMAIL}"' in html, url
+    assert 'class="protegido"' not in client.get("/").text

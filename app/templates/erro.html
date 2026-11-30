@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="card"><h1>Erro {{ codigo }}</h1><p>{{ detalhe }}</p><a class="btn sec" href="/">Voltar ao início</a></div>
+{% endblock %}
+{% block publico %}
+<div class="login card"><h1>Erro {{ codigo }}</h1><p>{{ detalhe }}</p><a class="btn sec" href="/login">Entrar</a></div>
+{% endblock %}

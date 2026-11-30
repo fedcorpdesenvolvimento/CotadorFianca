@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Olá, {{ usuario.nome.split(' ')[0] }}</h1><a class="btn" href="/cotacoes/nova">+ Nova cotação</a></div>
+<div class="kpis">
+  <div class="card kpi"><div class="valor">{{ total }}</div><div class="rotulo">Cotações{% if usuario.perfil == Perfil.CLIENTE %} da sua administradora{% endif %}</div></div>
+  <div class="card kpi"><div class="valor">{{ aceitas }}</div><div class="rotulo">Com ao menos uma seguradora aceita</div></div>
+</div>
+<div class="card">
+  <h2>Últimas cotações</h2>
+  {% include "cotacoes/_tabela.html" with context %}
+</div>
+{% endblock %}

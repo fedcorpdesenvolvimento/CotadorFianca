@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto, selecao %}
+{% block conteudo %}
+<div class="cab"><h1>{{ 'Editar' if item else 'Nova' }} corretora</h1><a class="btn sec" href="/cadastros/corretoras">Voltar</a></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Dados da corretora</legend>
+    <div class="linha">
+      {{ texto("razao_social", "Razão social *", dados, erros, "c6") }}
+      {{ texto("nome_fantasia", "Nome fantasia", dados, erros, "c6") }}
+      {{ texto("cnpj", "CNPJ *", dados, erros, "c4", extra='data-mask="cnpj" inputmode="numeric"') }}
+      {{ texto("codigo_susep", "Código SUSEP", dados, erros, "c2") }}
+      {{ texto("telefone", "Telefone", dados, erros, "c3", extra='data-mask="tel"') }}
+      {{ texto("email", "E-mail", dados, erros, "c3", "email") }}
+      <div class="c12"><label class="check"><input type="checkbox" name="ativa" {{ 'checked' if dados.get('ativa') }}> Corretora ativa</label></div>
+    </div>
+  </fieldset>
+  <div class="acoes" style="margin-bottom:24px"><button class="btn">Salvar corretora</button></div>
+</form>
+
+{% if item %}
+<div class="card">
+  <h2>Conexões com as seguradoras <span class="dica">(acesso restrito a administradores)</span></h2>
+  <p class="dica">Os segredos são gravados criptografados e nunca são exibidos. Para manter o segredo atual, deixe o campo em branco.</p>
+  {% if item.credenciais %}
+  <table class="grade" style="margin-bottom:16px">
+    <thead><tr><th>Seguradora</th><th>Ambiente</th><th>Base URL</th><th>Client ID</th><th>Cód. corretor</th><th>Segredo</th><th>Situação</th><th></th></tr></thead>
+    <tbody>{% for cr in item.credenciais|sort(attribute='seguradora.value') %}
+      <tr><td>{{ cr.seguradora.rotulo }}</td><td>{{ cr.ambiente.rotulo }}</td><td class="dica">{{ cr.base_url or 'do cadastro da seguradora' }}</td>
+        <td>{{ cr.client_id or '' }}</td><td>{{ cr.codigo_corretor or '' }}</td>
+        <td>{{ '••••••• (salvo)' if cr.client_secret_enc else '—' }}</td>
+        <td><span class="tag {{ 'ok' if cr.ativa else 'inativo' }}">{{ 'Ativa' if cr.ativa else 'Inativa' }}</span></td>
+        <td class="acoes">
+          <form method="post" action="/cadastros/credenciais/{{ cr.id }}/testar"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Testar</button></form>
+          <form method="post" action="/cadastros/credenciais/{{ cr.id }}/excluir" onsubmit="return confirm('Remover esta conexão?')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq perigo">Remover</button></form>
+        </td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+
+  <form method="post" action="/cadastros/corretoras/{{ item.id }}/credenciais">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <fieldset><legend>Adicionar / atualizar conexão</legend>
+      <div class="linha">
+        <div class="c3"><label>Seguradora *</label><select name="seguradora">{% for s in seguradoras %}<option value="{{ s.value }}">{{ s.rotulo }}</option>{% endfor %}</select></div>
+        <div class="c3"><label>Ambiente *</label><select name="ambiente">{% for a in ambientes %}<option value="{{ a.value }}">{{ a.rotulo }}</option>{% endfor %}</select></div>
+        <div class="c6"><label>Base URL (vazio = usa a do cadastro da seguradora)</label><input type="text" name="base_url" placeholder="https://..."></div>
+        <div class="c4"><label>Client ID / usuário</label><input type="text" name="client_id" autocomplete="off"></div>
+        <div class="c4"><label>Client secret / senha</label><input type="password" name="client_secret" autocomplete="new-password"></div>
+        <div class="c4"><label>Código do corretor na seguradora</label><input type="text" name="codigo_corretor"></div>
+        <div class="c12"><label>Extras (JSON, opcional — ex.: {"produto": "123", "subscription_key": "..."})</label><textarea name="extras" rows="2"></textarea></div>
+      </div>
+    </fieldset>
+    <button class="btn">Salvar conexão</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

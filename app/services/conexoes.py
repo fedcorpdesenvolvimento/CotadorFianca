@@ -1,0 +1,87 @@
+"""Parâmetros de conexão por seguradora × ambiente e montagem da conexão usada pelos adapters."""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from ..enums import Ambiente, Seguradora
+from ..models import CredencialSeguradora, SeguradoraAmbiente
+from ..security import descriptografar, descriptografar_json
+from ..seguradoras.base import CredencialConexao
+
+TIMEOUT_PADRAO = 30
+TOKEN_SKEW_PADRAO = 300
+
+# Ambientes já levantados com as seguradoras; gravados no banco no 1º start (editáveis depois).
+AMBIENTES_PADRAO: dict[tuple[Seguradora, Ambiente], dict] = {
+    (Seguradora.TOO, Ambiente.HOMOLOGACAO): {
+        "base_url": "https://openapi-uat.tooseguros.com.br",
+        "token_path": "/authentication",
+        "timeout_segundos": TIMEOUT_PADRAO,
+        "token_skew_segundos": TOKEN_SKEW_PADRAO,
+        "observacoes": "UAT. OAuth 2.0 client_credentials (Basic clientId:clientSecret). "
+                       "Endpoint de cotação aguardando especificação da Too.",
+    },
+    # Conector MCP: não usa caminho de token; o login é feito pelo botão "Conectar".
+    (Seguradora.JUNTO, Ambiente.PRODUCAO): {
+        "base_url": "https://ms-gateway.juntoseguros.com/mcp-api-guarantee/mcp",
+        "token_path": None,
+        "timeout_segundos": TIMEOUT_PADRAO,
+        "token_skew_segundos": TOKEN_SKEW_PADRAO,
+        "observacoes": "Conector MCP (OAuth com login no navegador). Confirmar com a Junto se este "
+                       "endereço é produção e se existe um de homologação.",
+    },
+}
+
+# O que cada integração real já faz (exibido no cadastro de seguradoras).
+SITUACAO_INTEGRACAO: dict[Seguradora, str] = {
+    Seguradora.TOO: "Autenticação pronta (teste de conexão); cotação aguardando especificação",
+    Seguradora.JUNTO: "Conector MCP conectado, mas sem operação para Fiança Locatícia (grupo Financeiro); aguardando a Junto",
+}
+SITUACAO_PENDENTE = "Pendente — aguardando documentação da API"
+
+
+def situacao_integracao(seguradora: Seguradora) -> str:
+    return SITUACAO_INTEGRACAO.get(seguradora, SITUACAO_PENDENTE)
+
+
+def obter_ambiente(db: Session, seguradora: Seguradora, ambiente: Ambiente) -> SeguradoraAmbiente | None:
+    return db.query(SeguradoraAmbiente).filter_by(seguradora=seguradora, ambiente=ambiente).first()
+
+
+def garantir_ambientes_padrao(db: Session) -> None:
+    """Cria os ambientes já conhecidos que ainda não existem (não sobrescreve o que foi editado)."""
+    for (seguradora, ambiente), dados in AMBIENTES_PADRAO.items():
+        if not obter_ambiente(db, seguradora, ambiente):
+            db.add(SeguradoraAmbiente(seguradora=seguradora, ambiente=ambiente, **dados))
+    db.commit()
+
+
+def ambiente_ativo(db: Session, seguradora: Seguradora, ambiente: Ambiente) -> bool:
+    amb = obter_ambiente(db, seguradora, ambiente)
+    return amb.ativo if amb else True  # sem cadastro = não bloqueia
+
+
+def montar_conexao(db: Session, cred: CredencialSeguradora) -> CredencialConexao:
+    """Junta a credencial da corretora (descriptografada) com os parâmetros do ambiente da seguradora.
+
+    A base URL informada na conexão da corretora, se houver, tem preferência sobre a do ambiente.
+    """
+    if cred.seguradora == Seguradora.JUNTO:
+        # As cotações rodam em threads sem acesso ao banco: o token é renovado (e gravado) aqui, antes.
+        from . import junto_conector  # import tardio: junto_conector importa este módulo
+        if junto_conector.conectada(cred):
+            try:
+                junto_conector.token_em_dia(db, cred)
+            except junto_conector.JuntoMcpError:
+                pass  # o adapter devolve o erro da Junto na cotação
+    amb = obter_ambiente(db, cred.seguradora, cred.ambiente)
+    return CredencialConexao(
+        seguradora=cred.seguradora, ambiente=cred.ambiente.value,
+        base_url=cred.base_url or (amb.base_url if amb else None),
+        client_id=cred.client_id, client_secret=descriptografar(cred.client_secret_enc),
+        codigo_corretor=cred.codigo_corretor, extras=descriptografar_json(cred.extras_enc),
+        token_path=amb.token_path if amb else None,
+        timeout_segundos=amb.timeout_segundos if amb else None,
+        token_skew_segundos=amb.token_skew_segundos if amb else None,
+    )
