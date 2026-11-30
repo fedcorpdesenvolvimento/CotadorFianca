@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto %}
+{% block conteudo %}
+<div class="cab"><h1>{{ 'Editar' if item else 'Novo' }} corretor</h1></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Dados</legend>
+    <div class="linha">
+      {{ texto("nome", "Nome / razão social *", dados, erros, "c6") }}
+      {{ texto("documento", "CPF ou CNPJ *", dados, erros, "c3", extra='data-mask="cpfcnpj" inputmode="numeric"') }}
+      {{ texto("codigo_susep", "Código SUSEP", dados, erros, "c3") }}
+      {{ texto("email", "E-mail", dados, erros, "c4", "email") }}
+      {{ texto("telefone", "Telefone", dados, erros, "c4", extra='data-mask="tel"') }}
+      {{ texto("comissao_pct", "Comissão padrão (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="0,00"') }}
+      <div class="c12"><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if dados.get('ativo') }}> Corretor ativo</label>
+        <div class="dica">A comissão padrão é sugerida ao vincular o corretor a uma administradora; o percentual de cada vínculo pode ser diferente.</div></div>
+    </div>
+  </fieldset>
+  <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/corretores">Cancelar</a></div>
+</form>
+{% endblock %}

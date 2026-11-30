@@ -19,10 +19,10 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
-from ..models import Auditoria, ConsultaExterna, Cotacao, Notificacao, Usuario, agora
+from ..models import Auditoria, ConsultaExterna, Cotacao, Notificacao, Sinistro, Usuario, agora
 from . import auditoria
 
 ANONIMO = "[anonimizado]"
@@ -41,6 +41,9 @@ def anonimizar_cotacao(db: Session, c: Cotacao, usuario: Usuario | None, motivo:
         r.protocolo = None
     documentos = len(c.documentos)
     c.documentos.clear()  # PDFs e anexos têm dados pessoais (cascade apaga do banco)
+    for apolice in c.apolices:  # a descrição do sinistro é texto livre e pode identificar pessoas
+        for s in object_session(c).query(Sinistro).filter_by(apolice_id=apolice.id):
+            s.descricao = ANONIMO
     for r in c.resultados:  # cotação anonimizada não é mais consultada nas seguradoras
         r.proxima_consulta_em = r.consultar_ate = None
     c.anonimizada_em = agora()

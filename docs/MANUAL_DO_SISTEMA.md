@@ -1,0 +1,160 @@
+# Fedcorp Fiança — Manual do sistema
+
+Versão de 30/11/2026. Este manual explica como usar o portal. Os detalhes de programação e de
+integração com as seguradoras estão em `DOCUMENTACAO_TECNICA.md`.
+
+## 1. Para que serve
+
+O portal cota seguro fiança locatícia em várias seguradoras de uma vez, guarda as cotações e os
+documentos, registra as apólices emitidas, controla as comissões a pagar e acompanha vencimentos,
+renovações e sinistros.
+
+Enquanto aparecer a faixa "Modo de teste" no alto da tela, as respostas das seguradoras são
+simuladas e não representam oferta real.
+
+## 2. Acesso
+
+| Situação | O que fazer |
+| --- | --- |
+| Entrar | Informe e-mail e senha na tela de login |
+| Esqueci a senha | Clique em "Esqueci minha senha". Chega um e-mail com um link que vale 30 minutos e só pode ser usado uma vez |
+| Acesso bloqueado | Três senhas erradas seguidas bloqueiam o usuário por 10 minutos. Aguarde, redefina a senha ou peça a um administrador para desbloquear |
+| Sair | Botão "Sair" no alto da tela |
+
+### Perfis
+
+| Perfil | Quem é | O que faz |
+| --- | --- | --- |
+| Administrador | TI e gestão da Fedcorp | Tudo, incluindo usuários, seguradoras, conexões e auditoria |
+| Usuário Fedcorp | Operadores da Fedcorp | Cota para qualquer administradora, vê todas as cotações, o financeiro e os relatórios; consulta os cadastros |
+| Cliente | Usuário de uma administradora | Cota e consulta só o que é da sua administradora; cadastra sinistros das apólices dela |
+
+## 3. Tela inicial
+
+Mostra as cotações mais recentes, cada uma com a sua situação.
+
+| Situação | Significado |
+| --- | --- |
+| Orçamento solicitado | Ainda sem resposta útil das seguradoras |
+| Em análise na seguradora | Alguma seguradora ficou de responder depois |
+| Aprovado | Ao menos uma seguradora aceitou e a apólice ainda não foi registrada |
+| Recusado | As seguradoras recusaram |
+| Vigente | Há apólice registrada dentro da vigência |
+| Vencido | A vigência da apólice terminou |
+
+- Clique num cartão para ver só aquela situação; clique de novo para voltar a ver todas.
+- A caixa "Filtrar nos resultados" procura por nome, documento, imobiliária ou número da cotação.
+- **Pendências** indica o que falta resolver; passe o mouse ou leia o texto abaixo do número.
+- **Dias p/ venc.** são os dias até o fim da vigência da apólice ou até a cotação perder a validade.
+- Os ícones à direita abrem a cotação, a apólice e o cadastro de sinistro.
+
+O **sino** no alto da tela avisa quando uma seguradora responde depois (por exemplo, após analisar
+o cadastro do cliente).
+
+## 4. Fiança locatícia
+
+### Nova cotação
+
+1. Escolha a administradora e a corretora (o usuário Cliente já vem com as suas).
+2. Digite o CPF ou CNPJ do pretendente. Se a administradora tiver a consulta automática liberada,
+   o nome é preenchido sozinho e aparece a situação do documento na Receita.
+3. Digite o CEP: logradouro, bairro, cidade e UF são preenchidos; complete número e complemento.
+4. Informe vigência, início, índice de reajuste e os valores mensais.
+5. Marque as coberturas opcionais e as seguradoras a consultar, e envie.
+
+A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
+
+### Resultado e PDF
+
+Na tela da cotação aparecem as respostas de cada seguradora. Marque as aceitas que devem entrar no
+PDF e clique em "Gerar PDF". Os PDFs e anexos ficam em "Documentos".
+
+### Telas protegidas
+
+As telas com dados de pretendentes (início e cotações) não permitem copiar nem imprimir, e trazem
+ao fundo o e-mail do usuário com data e hora. Isso inibe e identifica capturas de tela, mas não
+consegue impedi-las.
+
+## 5. Cadastros (equipe interna)
+
+| Cadastro | Para que serve |
+| --- | --- |
+| Administradoras | Imobiliárias clientes: dados, gerente comercial, % de comissão, corretores vinculados, logo e liberação da consulta automática |
+| Corretoras | Titulares das conexões com as seguradoras (ex.: Peaga), com login e segredo de cada seguradora |
+| Corretores | Quem recebe comissão nas cotações, com o percentual padrão |
+| Gerentes comerciais | Responsáveis por carteiras de administradoras, com o percentual sobre o resultado |
+| Seguradoras | Endereços de conexão, % de comissão recebida e % de desconto |
+| Usuários | Quem acessa o portal e com qual perfil |
+
+Administradoras e corretores podem ser **importados por planilha** (.xlsx ou .csv); a tela de
+importação tem um modelo para baixar e mostra as linhas com erro.
+
+Se a soma das comissões da administradora e dos corretores passar da comissão que a corretora
+recebe de uma seguradora, o sistema mostra um alerta. Ele não impede a gravação.
+
+## 6. Apólices, comissões e financeiro (equipe interna)
+
+1. Na tela da cotação, em "Registrar apólice emitida", informe a seguradora, o número, o prêmio
+   líquido, as parcelas (1 = à vista), o primeiro vencimento e a vigência.
+2. O sistema cria as parcelas e lança as comissões: **prêmio líquido × percentual, dividido pelas
+   parcelas**.
+3. Em "Contas a pagar" cada comissão aparece como:
+   - **Prevista**: o cliente ainda não pagou a parcela;
+   - **Liberada**: a parcela foi baixada, ou a seguradora quitou toda a comissão de uma vez;
+   - **Paga**: o repasse foi feito.
+4. Na tela da apólice: "Dar baixa" na parcela paga, "Registrar quitação antecipada" quando a
+   seguradora adianta toda a comissão, e "Renovar apólice" ao fim da vigência. A apólice renovada
+   fica marcada como renovação, não como seguro novo.
+
+### Apólice vencida
+
+Quando uma apólice chega ao fim da vigência sem renovação, um quadro vermelho cobre a tela. Para
+continuar, renove a apólice ou escreva a declaração de que ela não será renovada e de que o cliente
+está ciente. A declaração fica gravada com o seu usuário, a data e a hora.
+
+## 7. Relatórios (equipe interna)
+
+| Relatório | O que mostra |
+| --- | --- |
+| Apólices a vencer | Apólices com fim de vigência no período: pendentes, renovadas ou declaradas como não renovadas |
+| Produção | Apólices do período por seguradora, administradora, corretor, gerente e tipo (novo ou renovação), com prêmio, comissão a receber, repasse e resultado |
+| Comissão dos gerentes | No período, o recebido das seguradoras menos as comissões pagas, por gerente, e a comissão dele |
+
+## 8. Sinistro
+
+"Cadastro de sinistro" registra um sinistro numa apólice: tipo, data da ocorrência, valor reclamado
+e descrição. "Consultar sinistros" lista os registros; a equipe interna atualiza a situação e o
+número do sinistro na seguradora.
+
+## 9. Auditoria e proteção de dados (administrador)
+
+- **Auditoria e LGPD** lista quem fez o quê e quando: criação, consulta, alteração e exclusão de
+  dados, downloads, logins e trocas de senha. Os registros não podem ser alterados pela tela.
+- Os dados pessoais de cotações com mais de cinco anos são removidos automaticamente; valores e
+  resultados ficam, sem identificar ninguém.
+- Para atender um pedido de exclusão do titular, use "Excluir dados pessoais" na tela da cotação.
+
+## 10. Estrutura dos dados
+
+O banco de dados do portal segue duas regras, conferidas automaticamente a cada alteração do sistema:
+
+1. **Toda tabela tem um identificador único** (chave primária).
+2. **Toda tabela está ligada a pelo menos outra** (chave estrangeira). Não existem tabelas soltas.
+
+Na prática, isso garante que não haja informação "sem dono": toda cotação pertence a uma
+administradora e a um usuário, toda parcela a uma apólice, toda comissão a uma parcela, e assim por
+diante. O banco recusa a gravação de um registro que aponte para algo inexistente.
+
+São 22 tabelas. Na revisão de 30/11/2026 nenhuma ficou solta. Dois campos parecem ligações, mas não
+são, pelos motivos abaixo:
+
+| Campo | Por que não é uma ligação com outra tabela |
+| --- | --- |
+| Identificador do item na auditoria | A auditoria registra ações sobre coisas diferentes (cotação, apólice, usuário, parcela...). Um mesmo campo não pode apontar para várias tabelas, e a auditoria precisa guardar também o registro de itens que já foram excluídos |
+| "Client ID" da conexão com a seguradora | Não é referência interna: é o login da corretora no sistema da seguradora |
+
+Um caso especial: o registro de auditoria está ligado ao usuário que fez a ação, mas, se esse
+usuário for excluído, o registro é mantido com o e-mail dele. Apagar o histórico junto com o
+usuário iria contra a finalidade da auditoria.
+
+A lista completa das tabelas e das suas ligações está na seção 4.1 da documentação técnica.

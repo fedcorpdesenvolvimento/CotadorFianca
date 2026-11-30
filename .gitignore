@@ -12,3 +12,6 @@ venv/
 # Fora do repositório: documentos comerciais/sigilosos e cópias antigas do projeto
 Porto Seguros Doc/
 *.zip
+
+# Cópias de segurança do banco local (contêm dados e credenciais)
+*.db.bak-*

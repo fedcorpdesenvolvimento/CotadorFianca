@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto %}
+{% block conteudo %}
+<div class="cab"><h1>Cadastro de sinistro</h1><a class="btn sec" href="/sinistros">Voltar</a></div>
+{% if not apolices %}
+<div class="card"><p class="dica">Ainda não há apólice registrada. O sinistro é sempre ligado a uma apólice; registre a apólice na tela da cotação.</p></div>
+{% else %}
+<form method="post" action="/sinistros/novo">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Sinistro</legend>
+    <div class="linha">
+      <div class="campo c6 {{ 'invalido' if erros.get('apolice_id') }}"><label for="apolice_id">Apólice *</label>
+        <select id="apolice_id" name="apolice_id"><option value="">Selecione...</option>
+          {% for a in apolices %}<option value="{{ a.id }}" {{ 'selected' if dados.get('apolice_id')|string == a.id|string }}>{{ a.numero }} · {{ a.seguradora.rotulo }} · {{ a.cotacao.administradora.nome }}</option>{% endfor %}</select>
+        {% if erros.get('apolice_id') %}<div class="msg-erro">{{ erros.apolice_id }}</div>{% endif %}</div>
+      <div class="campo c3 {{ 'invalido' if erros.get('tipo') }}"><label for="tipo">Tipo *</label>
+        <select id="tipo" name="tipo">{% for v, t in tipos %}<option value="{{ v }}" {{ 'selected' if dados.get('tipo') == v }}>{{ t }}</option>{% endfor %}</select>
+        {% if erros.get('tipo') %}<div class="msg-erro">{{ erros.tipo }}</div>{% endif %}</div>
+      {{ texto("data_ocorrencia", "Data da ocorrência *", dados, erros, "c3", "date", 'max="' ~ hoje ~ '"') }}
+      {{ texto("valor_reclamado", "Valor reclamado", dados, erros, "c3", extra='data-mask="moeda" inputmode="decimal" placeholder="0,00"') }}
+      <div class="campo c12 {{ 'invalido' if erros.get('descricao') }}"><label for="descricao">Descrição do ocorrido *</label>
+        <textarea id="descricao" name="descricao" rows="4" maxlength="2000">{{ dados.get('descricao') or '' }}</textarea>
+        {% if erros.get('descricao') %}<div class="msg-erro">{{ erros.descricao }}</div>{% endif %}</div>
+    </div>
+  </fieldset>
+  <div class="acoes"><button class="btn">Cadastrar sinistro</button><a class="btn sec" href="/sinistros">Cancelar</a></div>
+</form>
+{% endif %}
+{% endblock %}

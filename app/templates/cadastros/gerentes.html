@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Gerentes comerciais</h1>
+  {% if usuario.perfil == Perfil.ADMIN %}<a class="btn" href="/cadastros/gerentes/novo">+ Novo gerente</a>{% endif %}</div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th class="num">Administradoras</th><th class="num">Comissão</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for g in itens %}
+  <tr><td>{{ g.nome }}</td><td>{{ g.email or '' }}</td><td>{{ g.telefone|telefone if g.telefone else '' }}</td>
+    <td class="num">{{ carteira[g.id] }}</td><td class="num">{{ g.comissao_pct|pct }}</td>
+    <td><span class="tag {{ 'ok' if g.ativo else 'inativo' }}">{{ 'Ativo' if g.ativo else 'Inativo' }}</span></td>
+    <td>{% if usuario.perfil == Perfil.ADMIN %}<a class="btn peq sec" href="/cadastros/gerentes/{{ g.id }}">Editar</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhum gerente comercial cadastrado. Cadastre ao menos um para vincular às administradoras.</p>{% endif %}
+</div>
+{% endblock %}

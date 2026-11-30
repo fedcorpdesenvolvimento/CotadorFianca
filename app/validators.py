@@ -63,6 +63,24 @@ def parse_moeda(valor: str | None) -> Decimal:
     return d.quantize(Decimal("0.01"))
 
 
+def parse_pct(valor) -> Decimal:
+    """Percentual de 0 a 100 com duas casas. Aceita '12,5', '12.5', '12,5%' e vazio (= 0)."""
+    v = str(valor if valor is not None else "").strip().replace("%", "").replace(" ", "").replace(",", ".")
+    if not v:
+        return Decimal("0.00")
+    try:
+        d = Decimal(v)
+    except InvalidOperation as exc:
+        raise ValueError(f"Percentual inválido: {valor}") from exc
+    if not d.is_finite() or d < 0 or d > 100:
+        raise ValueError("Percentual deve ficar entre 0 e 100")
+    return d.quantize(Decimal("0.01"))
+
+
+def fmt_pct(valor) -> str:
+    return "-" if valor is None else f"{Decimal(valor):.2f}".replace(".", ",") + "%"
+
+
 def fmt_moeda(valor) -> str:
     if valor is None:
         return "-"

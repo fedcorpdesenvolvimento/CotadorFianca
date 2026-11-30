@@ -71,6 +71,54 @@
   </div>
 </div>
 
+{% if financeiro %}
+<div class="card">
+  <h2>Comissões e apólice <span class="dica">(visível só para a equipe interna)</span></h2>
+  {% for a in financeiro.alertas %}<div class="flash erro">Repasse acima da comissão — {{ a }}</div>{% endfor %}
+  <table class="grade" style="margin-bottom:12px">
+    <thead><tr><th>Quem recebe</th><th>Papel</th><th class="num">Comissão</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>{{ c.administradora.nome }}</td><td>Administradora{% if c.administradora.gerente %} · gerente {{ c.administradora.gerente.nome }}{% endif %}</td><td class="num">{{ c.administradora.comissao_pct|pct }}</td><td></td></tr>
+      {% for v in c.corretores %}
+      <tr><td>{{ v.corretor.nome }}</td><td>Corretor</td><td class="num">{{ v.comissao_pct|pct }}</td>
+        <td>{% if not c.apolices %}<form method="post" action="/cotacoes/{{ c.id }}/corretores/{{ v.id }}/remover"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq perigo">Retirar</button></form>{% endif %}</td></tr>
+      {% endfor %}
+      <tr><td colspan="2"><b>Repasse total</b></td><td class="num"><b>{{ financeiro.repasse|pct }}</b></td><td></td></tr>
+    </tbody>
+  </table>
+  <p class="dica">Comissão recebida por seguradora:
+    {% for r in c.resultados %}{{ r.seguradora.rotulo }} {{ financeiro.comerciais[r.seguradora].comissao_pct|pct if r.seguradora in financeiro.comerciais else 'não cadastrada' }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+  {% if not c.apolices and not c.anonimizada_em %}
+  <form method="post" action="/cotacoes/{{ c.id }}/corretores" class="filtros">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div style="min-width:300px"><label>Incluir corretor nesta cotação</label><select name="corretor_id" data-comissao-de="1"><option value="">Selecione...</option>
+      {% for k in financeiro.corretores %}<option value="{{ k.id }}" data-pct="{{ k.comissao_pct }}">{{ k.nome }}</option>{% endfor %}</select></div>
+    <div><label>Comissão (%)</label><input type="text" name="comissao_pct" inputmode="decimal" placeholder="0,00"></div>
+    <div><button class="btn sec">Incluir / atualizar</button></div>
+  </form>
+  {% endif %}
+
+  {% if c.apolices %}
+  <h2 style="margin-top:16px">Apólices</h2>
+  <ul>{% for a in c.apolices %}<li><a href="/financeiro/apolices/{{ a.id }}">{{ a.numero }}</a> · {{ a.seguradora.rotulo }} · {{ 'renovação' if a.renovacao_de_id else 'seguro novo' }} · {{ a.premio_total|moeda }} em {{ a.parcelas_qtd }} parcela(s)</li>{% endfor %}</ul>
+  {% elif c.resultados_aceitos and not c.anonimizada_em %}
+  <h2 style="margin-top:16px">Registrar apólice emitida</h2>
+  <p class="dica">Gera as parcelas e o contas a pagar das comissões acima, calculadas sobre o prêmio líquido. Depois de registrada, as comissões desta cotação não mudam mais.</p>
+  <form method="post" action="/cotacoes/{{ c.id }}/apolice" class="filtros">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div style="min-width:240px"><label>Seguradora</label><select name="resultado_id">{% for r in c.resultados_aceitos %}<option value="{{ r.id }}">{{ r.seguradora.rotulo }} · {{ r.premio_total|moeda }}</option>{% endfor %}</select></div>
+    <div><label>Número da apólice</label><input type="text" name="numero"></div>
+    <div><label>Prêmio líquido <span class="dica">(vazio = total)</span></label><input type="text" name="premio_liquido" data-mask="moeda" inputmode="decimal" placeholder="0,00"></div>
+    <div><label>Parcelas <span class="dica">(1 = à vista)</span></label><input type="number" name="parcelas" min="1" max="60" value="12" style="max-width:90px"></div>
+    <div><label>1º vencimento</label><input type="date" name="primeiro_vencimento" value="{{ financeiro.hoje }}"></div>
+    <div><label>Início da vigência</label><input type="date" name="inicio_vigencia" value="{{ c.inicio_vigencia.isoformat() }}"></div>
+    <div><label>Fim da vigência</label><input type="date" name="fim_vigencia" value="{{ financeiro.fim_vigencia }}"></div>
+    <div><button class="btn">Registrar apólice</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
   <h2>Documentos</h2>
   {% if c.documentos %}

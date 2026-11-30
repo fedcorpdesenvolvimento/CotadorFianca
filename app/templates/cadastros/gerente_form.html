@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto %}
+{% block conteudo %}
+<div class="cab"><h1>{{ 'Editar' if item else 'Novo' }} gerente comercial</h1></div>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Dados</legend>
+    <div class="linha">
+      {{ texto("nome", "Nome *", dados, erros, "c6") }}
+      {{ texto("email", "E-mail", dados, erros, "c3", "email") }}
+      {{ texto("telefone", "Telefone", dados, erros, "c3", extra='data-mask="tel"') }}
+      {{ texto("comissao_pct", "Comissão sobre o resultado (%)", dados, erros, "c3", extra='inputmode="decimal" placeholder="0,00"') }}
+      <div class="c9 dica" style="align-self:end">Aplicada sobre (recebido das seguradoras − comissões pagas) das administradoras do gerente, no período escolhido em Relatórios &gt; Comissão dos gerentes.</div>
+      <div class="c12"><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if dados.get('ativo') }}> Gerente ativo</label></div>
+    </div>
+  </fieldset>
+  <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/gerentes">Cancelar</a></div>
+</form>
+{% endblock %}

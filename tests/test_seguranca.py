@@ -62,7 +62,7 @@ def test_cabecalhos_de_seguranca(client):
 
 def test_telas_de_cotacao_sao_marcadas_como_protegidas(client):
     login(client, EMAIL)
-    for url in ("/cotacoes/nova", "/cotacoes"):
+    for url in ("/cotacoes/nova", "/cotacoes", "/"):
         html = client.get(url).text
         assert 'class="protegido"' in html and f'data-marca="{EMAIL}"' in html, url
-    assert 'class="protegido"' not in client.get("/").text
+    assert 'class="protegido"' not in client.get("/notificacoes").text

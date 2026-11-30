@@ -18,6 +18,7 @@ from .enums import (
 )
 
 Money = Numeric(12, 2)
+Pct = Numeric(5, 2)  # percentual com duas casas (ex.: 12.50)
 
 
 def agora() -> datetime:
@@ -27,6 +28,23 @@ def agora() -> datetime:
 def _enum(e):
     # Guarda o VALUE do enum (ex.: "IGP-M"), não o nome.
     return Enum(e, values_callable=lambda x: [m.value for m in x], native_enum=False, length=20)
+
+
+class SeguradoraRegistro(Base):
+    """Seguradoras com que o sistema trabalha. Espelha o enum `Seguradora` (o código é a chave).
+
+    Existe para dar integridade referencial: toda tabela que guarda uma seguradora aponta para cá.
+    As linhas são criadas na subida do sistema (`services/conexoes.garantir_seguradoras`).
+    """
+
+    __tablename__ = "seguradoras"
+
+    codigo: Mapped[str] = mapped_column(String(20), primary_key=True)
+    nome: Mapped[str] = mapped_column(String(60))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+FK_SEGURADORA = "seguradoras.codigo"
 
 
 class Corretora(Base):
@@ -59,7 +77,7 @@ class CredencialSeguradora(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     corretora_id: Mapped[int] = mapped_column(ForeignKey("corretoras.id"))
-    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
     ambiente: Mapped[Ambiente] = mapped_column(_enum(Ambiente), default=Ambiente.HOMOLOGACAO)
     base_url: Mapped[str | None] = mapped_column(String(300))
     client_id: Mapped[str | None] = mapped_column(String(300))
@@ -83,7 +101,7 @@ class SeguradoraAmbiente(Base):
     __table_args__ = (UniqueConstraint("seguradora", "ambiente"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
     ambiente: Mapped[Ambiente] = mapped_column(_enum(Ambiente))
     base_url: Mapped[str | None] = mapped_column(String(300))
     token_path: Mapped[str | None] = mapped_column(String(200))  # caminho do endpoint de autenticação
@@ -115,10 +133,19 @@ class Administradora(Base):
     corretora_padrao_id: Mapped[int | None] = mapped_column(ForeignKey("corretoras.id"))
     # Libera as consultas automáticas pagas (BigData) no formulário de cotação desta administradora
     consulta_automatica: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Comercial: % de comissão da administradora e o gerente comercial responsável
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")
+    gerente_id: Mapped[int | None] = mapped_column(ForeignKey("gerentes_comerciais.id"))
+    # Logo exibido no menu dos usuários desta administradora (PNG ou JPEG; `deferred` = só carrega quando usado)
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    logo_mime: Mapped[str | None] = mapped_column(String(20))
     ativa: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
     corretora_padrao: Mapped[Corretora | None] = relationship()
+    gerente: Mapped["GerenteComercial | None"] = relationship()
+    corretores: Mapped[list["AdministradoraCorretor"]] = relationship(
+        back_populates="administradora", cascade="all, delete-orphan", order_by="AdministradoraCorretor.id")
 
     @property
     def nome(self) -> str:
@@ -166,10 +193,12 @@ class Auditoria(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
-    usuario_id: Mapped[int | None] = mapped_column(Integer, index=True)  # sem FK: sobrevive à exclusão do usuário
+    # ON DELETE SET NULL: o registro sobrevive à exclusão do usuário (o e-mail fica copiado abaixo)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), index=True)
     usuario_email: Mapped[str | None] = mapped_column(String(200))
     acao: Mapped[str] = mapped_column(String(30), index=True)
     entidade: Mapped[str] = mapped_column(String(40))
+    # Sem FK de propósito: aponta para tabelas diferentes conforme `entidade` (Cotacao, Apolice, Usuario...)
     entidade_id: Mapped[int | None] = mapped_column(Integer)
     detalhe: Mapped[str | None] = mapped_column(String(300))
     ip: Mapped[str | None] = mapped_column(String(45))
@@ -232,6 +261,10 @@ class Cotacao(Base):
     documentos: Mapped[list["Documento"]] = relationship(
         back_populates="cotacao", cascade="all, delete-orphan", order_by="Documento.id.desc()"
     )
+    # Corretores que recebem comissão nesta cotação (cópia dos da administradora, ajustável)
+    corretores: Mapped[list["CotacaoCorretor"]] = relationship(
+        back_populates="cotacao", cascade="all, delete-orphan", order_by="CotacaoCorretor.id")
+    apolices: Mapped[list["Apolice"]] = relationship(back_populates="cotacao", order_by="Apolice.id")
 
     @property
     def codigo(self) -> str:
@@ -260,7 +293,7 @@ class CotacaoResultado(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
-    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
     status: Mapped[StatusResultado] = mapped_column(_enum(StatusResultado))
     protocolo: Mapped[str | None] = mapped_column(String(100))
     premio_mensal: Mapped[Decimal | None] = mapped_column(Money)
@@ -310,3 +343,183 @@ class Documento(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
     cotacao: Mapped[Cotacao] = relationship(back_populates="documentos")
+
+
+# =============== Comercial: gerentes, corretores e comissões ===============
+
+class GerenteComercial(Base):
+    """Gerente comercial da Fedcorp responsável por um grupo de administradoras."""
+
+    __tablename__ = "gerentes_comerciais"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(150))
+    email: Mapped[str | None] = mapped_column(String(200))
+    telefone: Mapped[str | None] = mapped_column(String(20))
+    # % sobre o resultado (recebido das seguradoras − comissões pagas) das administradoras dele
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class Corretor(Base):
+    """Quem recebe comissão nas cotações (muitas vezes a própria administradora).
+
+    Não confundir com `Corretora`, que é a corretora titular das conexões com as seguradoras (ex.: Peaga).
+    """
+
+    __tablename__ = "corretores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(200))
+    documento: Mapped[str] = mapped_column(String(14), unique=True)  # CPF ou CNPJ, só dígitos
+    codigo_susep: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(200))
+    telefone: Mapped[str | None] = mapped_column(String(20))
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)  # % sugerido ao vincular
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class AdministradoraCorretor(Base):
+    """Corretor vinculado a uma administradora, com o % de comissão nas cotações dela."""
+
+    __tablename__ = "administradora_corretores"
+    __table_args__ = (UniqueConstraint("administradora_id", "corretor_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    administradora_id: Mapped[int] = mapped_column(ForeignKey("administradoras.id"))
+    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"))
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
+
+    administradora: Mapped[Administradora] = relationship(back_populates="corretores")
+    corretor: Mapped[Corretor] = relationship()
+
+
+class SeguradoraComercial(Base):
+    """Condições comerciais por seguradora: % de comissão que a corretora (Peaga) recebe e % de desconto."""
+
+    __tablename__ = "seguradoras_comercial"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA), unique=True)
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
+    desconto_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+
+class CotacaoCorretor(Base):
+    __tablename__ = "cotacao_corretores"
+    __table_args__ = (UniqueConstraint("cotacao_id", "corretor_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
+    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"))
+    comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
+
+    cotacao: Mapped[Cotacao] = relationship(back_populates="corretores")
+    corretor: Mapped[Corretor] = relationship()
+
+
+class Apolice(Base):
+    """Apólice emitida a partir de uma cotação aceita. Origem das parcelas e do contas a pagar."""
+
+    __tablename__ = "apolices"
+    __table_args__ = (UniqueConstraint("seguradora", "numero"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
+    numero: Mapped[str] = mapped_column(String(60))
+    premio_total: Mapped[Decimal] = mapped_column(Money)
+    premio_liquido: Mapped[Decimal | None] = mapped_column(Money)  # base de TODAS as comissões
+    parcelas_qtd: Mapped[int] = mapped_column(Integer)  # 1 = à vista
+    inicio_vigencia: Mapped[date | None] = mapped_column(Date)
+    fim_vigencia: Mapped[date | None] = mapped_column(Date, index=True)
+    # Preenchido quando esta apólice é RENOVAÇÃO de outra (vazio = seguro novo)
+    renovacao_de_id: Mapped[int | None] = mapped_column(ForeignKey("apolices.id"))
+    comissao_seguradora_pct: Mapped[Decimal | None] = mapped_column(Pct)  # o que a Peaga recebia na data do registro
+    comissao_quitada_em: Mapped[date | None] = mapped_column(Date)  # seguradora antecipou toda a comissão
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    cotacao: Mapped[Cotacao] = relationship(back_populates="apolices")
+    itens: Mapped[list["Parcela"]] = relationship(
+        back_populates="apolice", cascade="all, delete-orphan", order_by="Parcela.numero")
+    renovacao_de: Mapped["Apolice | None"] = relationship(remote_side="Apolice.id")
+    nao_renovacao: Mapped["ApoliceNaoRenovacao | None"] = relationship(
+        back_populates="apolice", uselist=False, cascade="all, delete-orphan")
+
+
+class ApoliceNaoRenovacao(Base):
+    """Declaração do usuário de que a apólice vencida não será renovada e de que o cliente está ciente."""
+
+    __tablename__ = "apolice_nao_renovacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"), unique=True)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_email: Mapped[str] = mapped_column(String(200))  # cópia: prova de quem declarou
+    frase: Mapped[str] = mapped_column(String(500))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    apolice: Mapped["Apolice"] = relationship(back_populates="nao_renovacao")
+
+
+class Parcela(Base):
+    """Parcela do prêmio paga pelo cliente à seguradora."""
+
+    __tablename__ = "parcelas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"))
+    numero: Mapped[int] = mapped_column(Integer)
+    vencimento: Mapped[date] = mapped_column(Date)
+    valor: Mapped[Decimal] = mapped_column(Money)
+    paga_em: Mapped[date | None] = mapped_column(Date)
+    origem_pagamento: Mapped[str | None] = mapped_column(String(20))  # MANUAL | IMPORTACAO | API
+    # Comissão que a Peaga recebe da seguradora por esta parcela e quando entrou
+    comissao_seguradora: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")
+    comissao_recebida_em: Mapped[date | None] = mapped_column(Date)
+
+    apolice: Mapped[Apolice] = relationship(back_populates="itens")
+    comissoes: Mapped[list["ComissaoPagar"]] = relationship(
+        back_populates="parcela", cascade="all, delete-orphan", order_by="ComissaoPagar.id")
+
+
+class ComissaoPagar(Base):
+    """Contas a pagar: comissão devida a uma administradora ou corretor por uma parcela."""
+
+    __tablename__ = "comissoes_pagar"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    parcela_id: Mapped[int] = mapped_column(ForeignKey("parcelas.id"))
+    tipo_beneficiario: Mapped[str] = mapped_column(String(20))  # ADMINISTRADORA | CORRETOR
+    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"))
+    corretor_id: Mapped[int | None] = mapped_column(ForeignKey("corretores.id"))
+    beneficiario_nome: Mapped[str] = mapped_column(String(200))  # cópia do nome na data do registro
+    percentual: Mapped[Decimal] = mapped_column(Pct)
+    valor: Mapped[Decimal] = mapped_column(Money)
+    status: Mapped[str] = mapped_column(String(12), default="PREVISTA", index=True)  # PREVISTA | LIBERADA | PAGA
+    pago_em: Mapped[date | None] = mapped_column(Date)
+
+    parcela: Mapped[Parcela] = relationship(back_populates="comissoes")
+
+
+class Sinistro(Base):
+    """Sinistro avisado numa apólice (falta de pagamento, danos etc.). Ver routers/sinistros.py."""
+
+    __tablename__ = "sinistros"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"), index=True)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    tipo: Mapped[str] = mapped_column(String(20))          # ALUGUEL | DANOS | MULTA | PINTURA | OUTRO
+    data_ocorrencia: Mapped[date] = mapped_column(Date)
+    valor_reclamado: Mapped[Decimal | None] = mapped_column(Money)
+    descricao: Mapped[str] = mapped_column(Text)            # texto livre: pode conter dado pessoal
+    situacao: Mapped[str] = mapped_column(String(20), default="ABERTO", index=True)
+    numero_seguradora: Mapped[str | None] = mapped_column(String(60))  # nº do sinistro na seguradora
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+    apolice: Mapped[Apolice] = relationship()

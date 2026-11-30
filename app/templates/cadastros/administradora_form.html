@@ -2,6 +2,7 @@
 {% from "partials/campo.html" import texto, selecao %}
 {% block conteudo %}
 <div class="cab"><h1>{{ 'Editar' if item else 'Nova' }} administradora</h1></div>
+{% for a in alertas %}<div class="flash erro">Repasse acima da comissão — {{ a }}</div>{% endfor %}
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <fieldset><legend>Dados</legend>
@@ -25,6 +26,14 @@
       {{ selecao("uf", "UF", ufs|zip(ufs)|list, dados, erros, "c2") }}
     </div>
   </fieldset>
+  <fieldset><legend>Comercial</legend>
+    <div class="linha">
+      {{ selecao("gerente_id", "Gerente comercial *", gerentes|map(attribute='id')|zip(gerentes|map(attribute='nome'))|list, dados, erros, "c6") }}
+      {{ texto("comissao_pct", "Comissão da administradora (%)", dados, erros, "c3", extra='inputmode="decimal" placeholder="0,00"') }}
+      {% if repasse is not none %}<div class="c3"><label>Repasse total (com corretores)</label><div><b>{{ repasse|pct }}</b></div></div>{% endif %}
+      {% if not gerentes %}<div class="c12 dica">Nenhum gerente comercial ativo cadastrado. Cadastre em Cadastros &gt; Gerentes comerciais.</div>{% endif %}
+    </div>
+  </fieldset>
   <fieldset><legend>Cotação</legend>
     <div class="linha">
       {{ selecao("corretora_padrao_id", "Corretora padrão (usada pelos usuários cliente)", corretoras|map(attribute='id')|zip(corretoras|map(attribute='nome'))|list, dados, erros, "c6", vazio="Nenhuma") }}
@@ -33,6 +42,43 @@
         <div class="dica">Cada consulta é paga. Desmarcada, o formulário de cotação não chama a BigData e os dados são preenchidos manualmente.</div></div>
     </div>
   </fieldset>
-  <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/administradoras">Cancelar</a></div>
+  <div class="acoes" style="margin-bottom:24px"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/administradoras">Cancelar</a></div>
 </form>
+
+{% if item %}
+<div class="card">
+  <h2>Logo da administradora</h2>
+  <p class="dica">Aparece no rodapé do menu, ao lado do logo da Fedcorp, para os usuários desta administradora. PNG ou JPEG de até 500 KB.</p>
+  {% if item.logo_mime %}<p><img src="/cadastros/administradoras/{{ item.id }}/logo" alt="Logo atual" style="max-height:70px;max-width:260px;border:1px solid var(--borda);border-radius:6px;padding:6px;background:#fff"></p>{% endif %}
+  <div class="acoes">
+    <form method="post" action="/cadastros/administradoras/{{ item.id }}/logo" enctype="multipart/form-data" class="acoes">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="file" name="arquivo" accept=".png,.jpg,.jpeg" required style="max-width:320px">
+      <button class="btn sec">{{ 'Trocar logo' if item.logo_mime else 'Enviar logo' }}</button>
+    </form>
+    {% if item.logo_mime %}<form method="post" action="/cadastros/administradoras/{{ item.id }}/logo/remover"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn perigo">Remover logo</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Corretores desta administradora</h2>
+  <p class="dica">Cada cotação da administradora nasce com estes corretores e percentuais. A soma com a comissão da administradora não deve passar da comissão que a corretora recebe da seguradora.</p>
+  {% if item.corretores %}
+  <table class="grade" style="margin-bottom:16px">
+    <thead><tr><th>Corretor</th><th>CPF/CNPJ</th><th class="num">Comissão</th><th></th></tr></thead>
+    <tbody>{% for v in item.corretores %}
+      <tr><td>{{ v.corretor.nome }}</td><td>{{ v.corretor.documento|cpf }}</td><td class="num">{{ v.comissao_pct|pct }}</td>
+        <td><form method="post" action="/cadastros/administradoras/{{ item.id }}/corretores/{{ v.id }}/remover" onsubmit="return confirm('Desvincular este corretor?')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq perigo">Desvincular</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="dica">Nenhum corretor vinculado.</p>{% endif %}
+  <form method="post" action="/cadastros/administradoras/{{ item.id }}/corretores" class="filtros">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div style="min-width:320px"><label>Corretor</label><select name="corretor_id" data-comissao-de="1"><option value="">Selecione...</option>
+      {% for c in corretores_ativos %}<option value="{{ c.id }}" data-pct="{{ c.comissao_pct }}">{{ c.nome }}</option>{% endfor %}</select></div>
+    <div><label>Comissão (%)</label><input type="text" name="comissao_pct" inputmode="decimal" placeholder="0,00"></div>
+    <div><button class="btn sec">Vincular / atualizar</button></div>
+  </form>
+</div>
+{% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+from dateutil.relativedelta import relativedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -11,9 +12,11 @@ from ..enums import (
     COBERTURAS_OPCIONAIS, COMPONENTES_LOCACAO, UFS, FinalidadeImovel, IndiceReajuste, Perfil,
     SEGURADORAS_SOMENTE_PJ, Seguradora, StatusCotacao, StatusResultado, TipoDocumento,
 )
-from ..models import Administradora, Corretora, Cotacao, CotacaoResultado, Documento, Usuario
+from ..models import (
+    Administradora, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
+)
 from ..security import administradoras_permitidas, exigir_admin, pode_ver_cotacao, usuario_atual, validar_csrf
-from ..services import auditoria, retencao
+from ..services import auditoria, comissoes, retencao
 from ..services.cotacao_service import processar_cotacao
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
 from ..templating import flash, render
@@ -170,6 +173,11 @@ async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario
     db.add(c)
     db.commit()
     db.refresh(c)
+    # A cotação nasce com os corretores (e percentuais) vinculados à administradora.
+    for v in c.administradora.corretores:
+        if v.corretor.ativo:
+            c.corretores.append(CotacaoCorretor(corretor_id=v.corretor_id, comissao_pct=v.comissao_pct))
+    db.commit()
     auditoria.registrar(db, request, usuario, auditoria.CRIAR, "Cotacao", c.id,
                         "seguradoras: " + ", ".join(f["seguradoras"]))
     processar_cotacao(db, c, [Seguradora(s) for s in f["seguradoras"]])
@@ -189,8 +197,17 @@ def detalhe(cotacao_id: int, request: Request, db: Session = Depends(get_db),
             usuario: Usuario = Depends(usuario_atual)):
     c = _obter_cotacao(db, cotacao_id, usuario)
     auditoria.registrar(db, request, usuario, auditoria.VISUALIZAR, "Cotacao", c.id)
+    financeiro = None
+    if usuario.perfil != Perfil.CLIENTE:  # comissões são informação interna
+        repasse = comissoes.repasse_cotacao(c)
+        financeiro = dict(
+            repasse=repasse, comerciais=comissoes.comerciais(db),
+            alertas=comissoes.alertas_repasse(db, repasse, [r.seguradora for r in c.resultados]),
+            corretores=db.query(Corretor).filter_by(ativo=True).order_by(Corretor.nome).all(),
+            hoje=date.today().isoformat(),
+            fim_vigencia=(c.inicio_vigencia + relativedelta(months=c.vigencia_meses)).isoformat())
     return render(request, "cotacoes/detalhe.html", c=c, componentes=COMPONENTES_LOCACAO,
-                  opcionais=COBERTURAS_OPCIONAIS)
+                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro)
 
 
 @router.post("/{cotacao_id}/pdf", dependencies=[Depends(validar_csrf)])

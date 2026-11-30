@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/img/simbolo-fedcorp.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body{% if usuario and request.url.path.startswith('/cotacoes') %} class="protegido" data-marca="{{ usuario.email }}"{% endif %}>
+<body{% if usuario and (request.url.path.startswith('/cotacoes') or request.url.path == '/') %} class="protegido" data-marca="{{ usuario.email }}"{% endif %}>
 {% if usuario %}
 <header class="topo">
-  <a class="marca" href="/">{{ app_name }}</a>
+  <a class="marca" href="/"><img src="/static/img/simbolo-fedcorp.png" alt="" width="30" height="24"> {{ app_name }}</a>
   <div class="quem">
     <a class="sino" id="sino" href="/notificacoes" title="Novidades nas cotações" aria-label="Novidades nas cotações">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
@@ -22,29 +23,40 @@
 {% if modo_seguradoras == "mock" %}<div class="aviso-mock">Modo de teste: as respostas das seguradoras são SIMULADAS.</div>{% endif %}
 {% set p = request.url.path %}
 <div class="layout">
-  <nav class="menu">
-    <a href="/" class="{{ 'ativo' if p == '/' }}">Início</a>
-    <a href="/cotacoes/nova" class="{{ 'ativo' if p == '/cotacoes/nova' }}">Nova cotação</a>
-    <a href="/cotacoes" class="{{ 'ativo' if p.startswith('/cotacoes') and p != '/cotacoes/nova' }}">Consultar cotações</a>
-    <a href="/documentos" class="{{ 'ativo' if p.startswith('/documentos') }}">Documentos</a>
-    {% if usuario.perfil != Perfil.CLIENTE %}
-    <div class="grupo">Cadastros</div>
-    <a href="/cadastros/administradoras" class="{{ 'ativo' if p.startswith('/cadastros/administradoras') }}">Administradoras</a>
-    <a href="/cadastros/corretoras" class="{{ 'ativo' if p.startswith('/cadastros/corretoras') }}">Corretoras</a>
-    {% if usuario.perfil == Perfil.ADMIN %}
-    <a href="/cadastros/seguradoras" class="{{ 'ativo' if p.startswith('/cadastros/seguradoras') }}">Seguradoras</a>
-    <a href="/auditoria" class="{{ 'ativo' if p.startswith('/auditoria') }}">Auditoria e LGPD</a>
-    <a href="/cadastros/usuarios" class="{{ 'ativo' if p.startswith('/cadastros/usuarios') }}">Usuários</a>
-    {% endif %}
-    {% endif %}
-  </nav>
+  {% include "partials/menu.html" %}
   <main>
     {% if flash %}<div class="flash {{ flash.tipo }}">{{ flash.msg }}</div>{% endif %}
     {% block conteudo %}{% endblock %}
   </main>
 </div>
 {% else %}
-  {% block publico %}{% endblock %}
+<div class="publico">
+  <div class="publico-marca">
+    <img src="/static/img/logo-fedcorp.png" alt="Grupo FedCorp — Seguros &amp; Serviços" width="480" height="173">
+    <p>Cotação de seguro fiança locatícia</p>
+  </div>
+  <div class="publico-form">{% block publico %}{% endblock %}</div>
+</div>
+{% endif %}
+{# Apólice vencida sem renovação: a tela só é liberada quando o usuário declara a não renovação
+   (ou renova, na página da apólice — por isso o alerta não aparece lá). #}
+{% if usuario and apolices_vencidas and not request.url.path.startswith('/financeiro/apolices/') %}
+<div class="bloqueio" role="alertdialog" aria-modal="true" aria-labelledby="bloqueio-titulo">
+  <div class="bloqueio-caixa">
+    <h2 id="bloqueio-titulo">Apólice vencida sem renovação</h2>
+    <p>{{ apolices_vencidas|length }} apólice(s) chegaram ao fim da vigência e não foram renovadas. Para continuar, renove ou declare, com as suas palavras, que a apólice não será renovada e que o cliente está ciente. A declaração fica gravada com o seu usuário, a data e a hora.</p>
+    {% for a in apolices_vencidas %}
+    <form method="post" action="/apolices/{{ a.id }}/nao-renovacao" class="bloqueio-item">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="voltar" value="{{ request.url.path }}">
+      <div><b>{{ a.numero }}</b> · {{ a.seguradora.rotulo }} · {{ a.cotacao.administradora.nome }} · venceu em {{ a.fim_vigencia.strftime('%d/%m/%Y') }}</div>
+      <label for="frase-{{ a.id }}">Declaração (ex.: “Apólice não será renovada; o cliente foi informado.”)</label>
+      <textarea id="frase-{{ a.id }}" name="frase" rows="2" required minlength="15" maxlength="500"></textarea>
+      <div class="acoes"><button class="btn">Registrar não renovação</button>
+        {% if usuario.perfil != Perfil.CLIENTE %}<a class="btn sec" href="/financeiro/apolices/{{ a.id }}">Renovar esta apólice</a>{% endif %}</div>
+    </form>
+    {% endfor %}
+  </div>
+</div>
 {% endif %}
 <script src="/static/app.js"></script>
 </body>

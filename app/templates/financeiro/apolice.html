@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block conteudo %}
+{% set voltar = "/financeiro/apolices/" ~ a.id %}
+<div class="cab"><h1>Apólice {{ a.numero }} · {{ a.seguradora.rotulo }}
+  <span class="tag {{ 'EM_ANALISE' if a.renovacao_de_id else 'ok' }}">{{ 'Renovação' if a.renovacao_de_id else 'Seguro novo' }}</span></h1>
+  <div class="acoes"><a class="btn sec" href="/cotacoes/{{ a.cotacao_id }}">Cotação {{ a.cotacao.codigo }}</a>
+    <a class="btn sec" href="/financeiro/contas-a-pagar">Contas a pagar</a></div></div>
+<div class="card">
+  <dl class="dl">
+    <dt>Administradora</dt><dd>{{ a.cotacao.administradora.nome }}{% if a.cotacao.administradora.gerente %} · gerente {{ a.cotacao.administradora.gerente.nome }}{% endif %}</dd>
+    <dt>Vigência</dt><dd>{% if a.inicio_vigencia %}{{ a.inicio_vigencia.strftime('%d/%m/%Y') }} a {{ a.fim_vigencia.strftime('%d/%m/%Y') }}{% else %}não informada{% endif %}</dd>
+    <dt>Prêmio total</dt><dd>{{ a.premio_total|moeda }} em {{ a.parcelas_qtd }} parcela(s){{ ' (à vista)' if a.parcelas_qtd == 1 }}</dd>
+    <dt>Prêmio líquido</dt><dd>{{ (a.premio_liquido or a.premio_total)|moeda }} <span class="dica">base de todas as comissões</span></dd>
+    <dt>Comissão da seguradora</dt><dd>{{ a.comissao_seguradora_pct|pct if a.comissao_seguradora_pct is not none else 'não cadastrada' }}
+      {% if a.comissao_quitada_em %}<span class="tag ok">Quitada pela seguradora em {{ a.comissao_quitada_em.strftime('%d/%m/%Y') }}</span>{% endif %}</dd>
+    {% if a.renovacao_de %}<dt>Renovação de</dt><dd><a href="/financeiro/apolices/{{ a.renovacao_de.id }}">{{ a.renovacao_de.numero }}</a></dd>{% endif %}
+    {% if renovacao %}<dt>Renovada por</dt><dd><a href="/financeiro/apolices/{{ renovacao.id }}">{{ renovacao.numero }}</a></dd>{% endif %}
+    {% if a.nao_renovacao %}<dt>Não renovada</dt><dd>“{{ a.nao_renovacao.frase }}” — {{ a.nao_renovacao.usuario_email }}, {{ a.nao_renovacao.criado_em|dt }}</dd>{% endif %}
+    <dt>Registrada em</dt><dd>{{ a.criado_em|dt }}</dd>
+  </dl>
+</div>
+
+<div class="card">
+  <h2>Parcelas e comissões</h2>
+  <p class="dica">Comissão de cada beneficiário = prêmio líquido × percentual, dividida pelas parcelas. A baixa da parcela libera as comissões dela; a quitação pela seguradora libera todas.</p>
+  <table class="grade">
+    <thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th class="num">A receber da seguradora</th><th>Pagamento do cliente</th><th>Comissões a pagar</th></tr></thead>
+    <tbody>{% for p in a.itens %}
+    <tr><td>{{ p.numero }}/{{ a.parcelas_qtd }}</td><td>{{ p.vencimento.strftime('%d/%m/%Y') }}</td><td class="num">{{ p.valor|moeda }}</td>
+      <td class="num">{{ p.comissao_seguradora|moeda }}{% if p.comissao_recebida_em %}<div class="dica">recebida em {{ p.comissao_recebida_em.strftime('%d/%m/%Y') }}</div>{% endif %}</td>
+      <td>{% if p.paga_em %}<span class="tag ok">Paga em {{ p.paga_em.strftime('%d/%m/%Y') }}</span> <span class="dica">{{ p.origem_pagamento|lower }}</span>
+        {% else %}<form method="post" action="/financeiro/parcelas/{{ p.id }}/pagar" class="acoes"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="date" name="data" value="{{ hoje }}" max="{{ hoje }}" style="max-width:150px"><button class="btn peq sec">Dar baixa</button></form>{% endif %}</td>
+      <td>{% for c in p.comissoes %}
+        <div class="acoes" style="margin-bottom:4px">{{ c.beneficiario_nome }} · {{ c.percentual|pct }} · <b>{{ c.valor|moeda }}</b>
+          <span class="tag {{ 'ok' if c.status == 'PAGA' else 'EM_ANALISE' if c.status == 'LIBERADA' else 'inativo' }}">{{ c.status|capitalize }}{% if c.pago_em %} em {{ c.pago_em.strftime('%d/%m/%Y') }}{% endif %}</span>
+          {% if c.status == 'LIBERADA' %}<form method="post" action="/financeiro/comissoes/{{ c.id }}/pagar" class="acoes"><input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="voltar" value="{{ voltar }}">
+            <input type="hidden" name="data" value="{{ hoje }}"><button class="btn peq">Pagar hoje</button></form>{% endif %}</div>
+        {% else %}<span class="dica">sem comissão a repassar</span>{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% if not a.comissao_quitada_em %}
+  <form method="post" action="/financeiro/apolices/{{ a.id }}/quitar" class="filtros" style="margin-top:16px" onsubmit="return confirm('Confirmar que a seguradora quitou toda a comissão desta apólice? Todas as comissões serão liberadas.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div><label>Seguradora quitou toda a comissão em</label><input type="date" name="data" value="{{ hoje }}" max="{{ hoje }}"></div>
+    <div><button class="btn sec">Registrar quitação antecipada</button></div>
+  </form>
+  {% endif %}
+</div>
+
+{% if not renovacao %}
+<div class="card">
+  <h2>Renovar apólice</h2>
+  <p class="dica">Cria a apólice seguinte marcada como <b>renovação</b> desta (não como seguro novo), com as mesmas comissões da cotação.</p>
+  <form method="post" action="/financeiro/apolices/{{ a.id }}/renovar">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="linha">
+      <div class="campo c3"><label>Número da nova apólice</label><input type="text" name="numero"></div>
+      <div class="campo c3"><label>Prêmio total</label><input type="text" name="premio_total" data-mask="moeda" inputmode="decimal" value="{{ a.premio_total }}"></div>
+      <div class="campo c3"><label>Prêmio líquido</label><input type="text" name="premio_liquido" data-mask="moeda" inputmode="decimal" value="{{ a.premio_liquido or a.premio_total }}"></div>
+      <div class="campo c3"><label>Parcelas (1 = à vista)</label><input type="number" name="parcelas" min="1" max="60" value="{{ a.parcelas_qtd }}"></div>
+      <div class="campo c3"><label>1º vencimento</label><input type="date" name="primeiro_vencimento" value="{{ sugestao.inicio if sugestao else hoje }}"></div>
+      <div class="campo c3"><label>Início da vigência</label><input type="date" name="inicio_vigencia" value="{{ sugestao.inicio if sugestao else '' }}"></div>
+      <div class="campo c3"><label>Fim da vigência</label><input type="date" name="fim_vigencia" value="{{ sugestao.fim if sugestao else '' }}"></div>
+      <div class="c3" style="align-self:end"><button class="btn">Renovar apólice</button></div>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

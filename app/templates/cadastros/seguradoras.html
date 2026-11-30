@@ -4,9 +4,11 @@
 <div class="card">
 <p class="dica">Parâmetros de conexão de cada seguradora por ambiente. As credenciais (client ID / segredo) ficam na corretora.</p>
 <table class="grade">
-  <thead><tr><th>Seguradora</th><th>Integração</th>{% for a in ambientes %}<th>{{ a.rotulo }}</th>{% endfor %}<th>Corretoras conectadas</th><th></th></tr></thead>
+  <thead><tr><th>Seguradora</th><th class="num">Comissão</th><th class="num">Desconto</th><th>Integração</th>{% for a in ambientes %}<th>{{ a.rotulo }}</th>{% endfor %}<th>Corretoras conectadas</th><th></th></tr></thead>
   <tbody>{% for l in linhas %}
-  <tr><td>{{ l.seguradora.rotulo }}</td><td class="dica">{{ l.situacao }}</td>
+  <tr><td>{{ l.seguradora.rotulo }}</td>
+    <td class="num">{{ l.comercial.comissao_pct|pct if l.comercial else '—' }}</td><td class="num">{{ l.comercial.desconto_pct|pct if l.comercial else '—' }}</td>
+    <td class="dica">{{ l.situacao }}</td>
     {% for a in ambientes %}{% set amb = l.ambientes.get(a) %}
     <td>{% if amb and amb.base_url %}<span class="tag {{ 'ok' if amb.ativo else 'inativo' }}">{{ 'Ativo' if amb.ativo else 'Inativo' }}</span>
       <div class="dica">{{ amb.base_url }}</div>{% else %}<span class="dica">não cadastrado</span>{% endif %}</td>

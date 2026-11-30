@@ -1,12 +1,58 @@
 {% extends "base.html" %}
 {% block conteudo %}
-<div class="cab"><h1>Olá, {{ usuario.nome.split(' ')[0] }}</h1><a class="btn" href="/cotacoes/nova">+ Nova cotação</a></div>
-<div class="kpis">
-  <div class="card kpi"><div class="valor">{{ total }}</div><div class="rotulo">Cotações{% if usuario.perfil == Perfil.CLIENTE %} da sua administradora{% endif %}</div></div>
-  <div class="card kpi"><div class="valor">{{ aceitas }}</div><div class="rotulo">Com ao menos uma seguradora aceita</div></div>
+<div class="cab"><h1>Olá, {{ usuario.nome.split(' ')[0] }}</h1>
+  <div class="acoes"><a class="btn" href="/cotacoes/nova">+ Nova cotação</a>
+    <a class="btn painel-atualizar" href="/" title="Recarregar o painel{% if aguardando %} — {{ aguardando }} resposta(s) de seguradora em espera{% endif %}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+      Atualizar{% if aguardando %} ({{ aguardando }}){% endif %}</a></div></div>
+
+<div class="painel-cartoes" role="group" aria-label="Filtrar por situação">
+  {% for codigo, rotulo, cor, quantidade in cartoes %}
+  <button type="button" class="painel-cartao" data-situacao="{{ codigo }}" aria-pressed="false">
+    <span class="painel-barra" style="background:{{ cor }}"></span>
+    <span class="painel-rotulo">{{ rotulo }}</span>
+    <span class="painel-numero">{{ quantidade }}</span>
+  </button>
+  {% endfor %}
 </div>
-<div class="card">
-  <h2>Últimas cotações</h2>
-  {% include "cotacoes/_tabela.html" with context %}
+
+<div class="card painel">
+  <div class="painel-topo">
+    <div class="painel-total">Total de registros: <b id="painel-total">{{ linhas|length }}</b>{% if total > limite %} <span class="dica">(as {{ limite }} mais recentes de {{ total }})</span>{% endif %}</div>
+    <div class="painel-busca">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="painel-filtro" placeholder="Filtrar nos resultados..." aria-label="Filtrar nos resultados" autocomplete="off">
+    </div>
+  </div>
+  {% if linhas %}
+  <table class="grade painel-tabela">
+    <thead><tr><th>Pretendente</th><th>Imobiliária</th><th>Status</th><th>Dt. última atualização</th><th>Pendências</th><th>Dias p/ venc.</th><th>Ações</th></tr></thead>
+    <tbody id="painel-linhas">{% for l in linhas %}{% set c = l.c %}
+    <tr data-situacao="{{ l.situacao }}" style="--cor:{{ l.cor }}">
+      <td class="painel-nome"><a href="/cotacoes/{{ c.id }}">{{ c.nome }}</a><div class="dica">{{ c.cpf|rotulo_doc }}: {{ c.cpf|cpf }} · {{ c.codigo }}</div></td>
+      <td>{{ c.administradora.nome }}</td>
+      <td><span class="painel-status" style="color:{{ l.cor }}">{{ l.rotulo }}</span></td>
+      <td>{{ l.atualizada|dt('%d/%m/%Y') }}</td>
+      <td>{% if l.pendencias %}<span class="painel-pend" title="{{ l.pendencias|join(' · ') }}" tabindex="0">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>
+          {{ l.pendencias|length }}</span><div class="dica painel-pend-txt">{{ l.pendencias|join(' · ') }}</div>{% else %}<span class="dica">—</span>{% endif %}</td>
+      <td>{% if l.dias is none %}<span class="dica">—</span>{% elif l.dias < 0 %}<b style="color:var(--erro)">vencido há {{ -l.dias }}</b>{% else %}<b>{{ l.dias }}</b>{% endif %}</td>
+      <td><div class="painel-acoes">
+        <a href="/cotacoes/{{ c.id }}" title="Abrir cotação" aria-label="Abrir cotação">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></a>
+        {% if l.apolice and usuario.perfil != Perfil.CLIENTE %}
+        <a href="/financeiro/apolices/{{ l.apolice.id }}" title="Apólice, parcelas e renovação" aria-label="Apólice, parcelas e renovação">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg></a>
+        {% endif %}
+        {% if l.apolice %}
+        <a href="/sinistros/novo?apolice_id={{ l.apolice.id }}" title="Cadastrar sinistro" aria-label="Cadastrar sinistro">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.2 8.3 8 9 4.800-.7 8-4.5 8-9V6z"/><path d="M12 8v5M12 16.5v.01"/></svg></a>
+        {% endif %}
+      </div></td>
+    </tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="dica" id="painel-vazio" hidden style="padding:16px 20px">Nenhum registro com esse filtro.</p>
+  {% else %}<p class="dica" style="padding:16px 20px">Nenhuma cotação ainda. Comece em “Nova cotação”.</p>{% endif %}
 </div>
 {% endblock %}

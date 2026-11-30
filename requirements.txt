@@ -12,6 +12,7 @@ python-dateutil>=2.9
 python-dotenv>=1.0
 requests>=2.31
 urllib3>=2.0
+openpyxl>=3.1            # importação de cadastros por planilha
 
 # testes
 pytest>=8.0

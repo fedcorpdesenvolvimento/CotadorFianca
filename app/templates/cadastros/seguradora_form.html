@@ -4,6 +4,18 @@
 <div class="cab"><h1>{{ seguradora.rotulo }}</h1><a class="btn sec" href="/cadastros/seguradoras">Voltar</a></div>
 <p class="dica" style="margin-bottom:16px">Integração: {{ situacao }}</p>
 
+<form method="post" action="{{ url }}/comercial">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset><legend>Condições comerciais</legend>
+    <div class="linha">
+      <div class="campo c3"><label>Comissão recebida da seguradora (%)</label><input type="text" name="comissao_pct" inputmode="decimal" placeholder="0,00" value="{{ comercial.comissao_pct if comercial else '' }}"></div>
+      <div class="campo c3"><label>Desconto (%)</label><input type="text" name="desconto_pct" inputmode="decimal" placeholder="0,00" value="{{ comercial.desconto_pct if comercial else '' }}"></div>
+      <div class="c6 dica" style="align-self:end">A comissão é o teto do repasse: se a soma das comissões da administradora e dos corretores passar dela, o sistema alerta.</div>
+    </div>
+  </fieldset>
+  <div class="acoes" style="margin-bottom:24px"><button class="btn">Salvar condições comerciais</button></div>
+</form>
+
 {% for b in blocos %}
 <form method="post" action="{{ url }}/ambientes/{{ b.ambiente.value }}">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">

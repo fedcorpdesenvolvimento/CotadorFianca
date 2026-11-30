@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Apólices a vencer</h1></div>
+<form method="get" class="filtros">
+  <div><label>Vencimento de</label><input type="date" name="de" value="{{ filtros.de }}"></div>
+  <div><label>até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
+  <div><label>Situação</label><select name="situacao">
+    {% for v, t in [('', 'Todas'), ('PENDENTE', 'Pendente'), ('RENOVADA', 'Renovada'), ('NAO_RENOVADA', 'Não será renovada')] %}
+    <option value="{{ v }}" {{ 'selected' if filtros.situacao == v }}>{{ t }}</option>{% endfor %}</select></div>
+  <div><button class="btn">Filtrar</button></div>
+</form>
+<div class="card">
+{% if linhas %}
+<table class="grade">
+  <thead><tr><th>Fim da vigência</th><th>Apólice</th><th>Seguradora</th><th>Administradora</th><th>Gerente</th><th class="num">Prêmio total</th><th>Situação</th></tr></thead>
+  <tbody>{% for l in linhas %}{% set a = l.a %}
+  <tr><td>{{ a.fim_vigencia.strftime('%d/%m/%Y') }}
+      <div class="dica">{% if l.dias > 0 %}em {{ l.dias }} dia(s){% elif l.dias == 0 %}vence hoje{% else %}venceu há {{ -l.dias }} dia(s){% endif %}</div></td>
+    <td><a href="/financeiro/apolices/{{ a.id }}">{{ a.numero }}</a> <span class="dica">{{ 'renovação' if a.renovacao_de_id else 'novo' }}</span></td>
+    <td>{{ a.seguradora.rotulo }}</td><td>{{ a.cotacao.administradora.nome }}</td>
+    <td>{{ a.cotacao.administradora.gerente.nome if a.cotacao.administradora.gerente else '—' }}</td>
+    <td class="num">{{ a.premio_total|moeda }}</td>
+    <td>{% if l.estado == 'RENOVADA' %}<span class="tag ok">Renovada</span> <a href="/financeiro/apolices/{{ l.renovacao.id }}">{{ l.renovacao.numero }}</a>
+      {% elif l.estado == 'NAO_RENOVADA' %}<span class="tag inativo">Não será renovada</span>
+        <div class="dica">“{{ l.declaracao.frase }}” — {{ l.declaracao.usuario_email }}, {{ l.declaracao.criado_em|dt }}</div>
+      {% else %}<span class="tag EM_ANALISE">Pendente</span> <a class="btn peq sec" href="/financeiro/apolices/{{ a.id }}">Renovar</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<p class="dica">{{ linhas|length }} apólice(s) no período.</p>
+{% else %}<p class="dica">Nenhuma apólice com fim de vigência no período.</p>{% endif %}
+</div>
+{% endblock %}

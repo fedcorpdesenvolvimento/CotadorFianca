@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Comissão dos gerentes comerciais</h1></div>
+<form method="get" class="filtros">
+  <div><label>Período de</label><input type="date" name="de" value="{{ filtros.de }}"></div>
+  <div><label>até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
+  <div><button class="btn">Calcular</button></div>
+</form>
+<p class="dica" style="margin-bottom:12px">Para as administradoras de cada gerente: recebido das seguradoras no período, menos comissões pagas no período, vezes o percentual do gerente. Conta o que entrou e o que saiu de fato nas datas escolhidas.</p>
+{% for l in linhas %}
+<div class="card">
+  <h2>{{ l.gerente.nome }} <span class="dica">{{ l.administradoras }} administradora(s) · {{ l.gerente.comissao_pct|pct }}</span></h2>
+  <div class="kpis">
+    <div class="kpi"><div class="valor">{{ l.recebido|moeda }}</div><div class="rotulo">Recebido das seguradoras</div></div>
+    <div class="kpi"><div class="valor">{{ l.pago|moeda }}</div><div class="rotulo">Comissões pagas</div></div>
+    <div class="kpi"><div class="valor">{{ l.resultado|moeda }}</div><div class="rotulo">Resultado</div></div>
+    <div class="kpi"><div class="valor">{{ l.comissao|moeda }}</div><div class="rotulo">Comissão do gerente</div></div>
+  </div>
+  {% if l.detalhe %}
+  <table class="grade">
+    <thead><tr><th>Administradora</th><th class="num">Recebido</th><th class="num">Pago</th><th class="num">Resultado</th></tr></thead>
+    <tbody>{% for d in l.detalhe %}<tr><td>{{ d.administradora }}</td><td class="num">{{ d.recebido|moeda }}</td><td class="num">{{ d.pago|moeda }}</td><td class="num">{{ d.resultado|moeda }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="dica">Sem movimento no período.</p>{% endif %}
+</div>
+{% else %}
+<div class="card"><p class="dica">Nenhum gerente comercial cadastrado.</p></div>
+{% endfor %}
+{% endblock %}

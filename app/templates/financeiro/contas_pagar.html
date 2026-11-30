@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Contas a pagar · comissões</h1></div>
+<div class="kpis">
+  <div class="card kpi"><div class="valor">{{ totais.PREVISTA|moeda }}</div><div class="rotulo">Previstas (cliente ainda não pagou a parcela)</div></div>
+  <div class="card kpi"><div class="valor">{{ totais.LIBERADA|moeda }}</div><div class="rotulo">Liberadas para pagamento</div></div>
+  <div class="card kpi"><div class="valor">{{ totais.PAGA|moeda }}</div><div class="rotulo">Pagas</div></div>
+</div>
+<form method="get" class="filtros">
+  <div><label>Situação</label><select name="status"><option value="">Todas</option>
+    {% for s in ['PREVISTA', 'LIBERADA', 'PAGA'] %}<option value="{{ s }}" {{ 'selected' if filtros.status == s }}>{{ s|capitalize }}</option>{% endfor %}</select></div>
+  <div style="min-width:260px"><label>Beneficiário</label><input type="text" name="beneficiario" value="{{ filtros.beneficiario }}"></div>
+  <div><button class="btn">Filtrar</button></div>
+</form>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Vencimento</th><th>Beneficiário</th><th>Apólice</th><th>Parcela</th><th class="num">%</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for c in itens %}{% set p = c.parcela %}
+  <tr><td>{{ p.vencimento.strftime('%d/%m/%Y') }}</td>
+    <td>{{ c.beneficiario_nome }} <span class="dica">{{ 'administradora' if c.tipo_beneficiario == 'ADMINISTRADORA' else 'corretor' }}</span></td>
+    <td><a href="/financeiro/apolices/{{ p.apolice_id }}">{{ p.apolice.numero }}</a> <span class="dica">{{ p.apolice.seguradora.rotulo }}</span></td>
+    <td>{{ p.numero }}/{{ p.apolice.parcelas_qtd }}</td><td class="num">{{ c.percentual|pct }}</td><td class="num">{{ c.valor|moeda }}</td>
+    <td><span class="tag {{ 'ok' if c.status == 'PAGA' else 'EM_ANALISE' if c.status == 'LIBERADA' else 'inativo' }}">{{ c.status|capitalize }}{% if c.pago_em %} em {{ c.pago_em.strftime('%d/%m/%Y') }}{% endif %}</span></td>
+    <td>{% if c.status == 'LIBERADA' %}<form method="post" action="/financeiro/comissoes/{{ c.id }}/pagar"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="data" value="{{ hoje }}"><button class="btn peq">Pagar hoje</button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<p class="dica">Mostrando até 500 lançamentos. Os totais acima somam o que está na lista.</p>
+{% else %}<p class="dica">Nenhuma comissão lançada. Elas são geradas quando uma apólice é registrada na tela da cotação.</p>{% endif %}
+</div>
+{% endblock %}

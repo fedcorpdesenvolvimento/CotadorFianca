@@ -150,6 +150,41 @@
     }, 60000);
   }
 
+  // Ao escolher um corretor, sugere a comissão padrão dele no campo ao lado.
+  document.querySelectorAll("select[data-comissao-de]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const pct = sel.selectedOptions[0]?.dataset.pct;
+      const campo = sel.closest("form")?.querySelector('input[name="comissao_pct"]');
+      if (campo && pct !== undefined) campo.value = String(pct).replace(".", ",");
+    });
+  });
+
+  // Painel da tela inicial: filtro por texto e pelos cartões de situação (combinados).
+  const linhasPainel = document.querySelectorAll("#painel-linhas tr");
+  if (linhasPainel.length) {
+    const campo = document.getElementById("painel-filtro");
+    const cartoes = document.querySelectorAll(".painel-cartao");
+    const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let situacao = "";
+    const aplicar = () => {
+      const texto = semAcento(campo.value.trim());
+      let visiveis = 0;
+      linhasPainel.forEach((tr) => {
+        const mostra = (!situacao || tr.dataset.situacao === situacao) && (!texto || semAcento(tr.textContent).includes(texto));
+        tr.hidden = !mostra;
+        if (mostra) visiveis += 1;
+      });
+      document.getElementById("painel-total").textContent = visiveis;
+      document.getElementById("painel-vazio").hidden = visiveis > 0;
+    };
+    campo.addEventListener("input", aplicar);
+    cartoes.forEach((b) => b.addEventListener("click", () => {
+      situacao = situacao === b.dataset.situacao ? "" : b.dataset.situacao;
+      cartoes.forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.situacao === situacao)));
+      aplicar();
+    }));
+  }
+
   const form = document.getElementById("form-cotacao");
   if (form) form.addEventListener("submit", () => {
     const b = document.getElementById("btn-enviar");

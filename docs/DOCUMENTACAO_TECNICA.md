@@ -16,7 +16,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | Banco | SQLite local (`fianca.db`); Postgres no Render |
 | Hospedagem de testes | Render (`render.yaml`: serviço web + Postgres, plano free) |
 | Pasta do projeto | `U:\--2021\08-PROJETO FIANCA` |
-| Testes | `pytest -q` (66 testes, todos sem rede) |
+| Testes | `pytest -q` (93 testes, todos sem rede) |
 
 ### Situação das integrações
 
@@ -123,6 +123,62 @@ Regras:
 
 As tabelas são criadas com `create_all` na subida. Isso cria tabelas novas mas **não altera colunas
 de tabelas existentes**; antes de dados reais é preciso adotar migrações (Alembic).
+
+### 4.1 Chaves e integridade (revisão de 30/11/2026)
+
+Regra do projeto: **toda tabela tem chave primária e está ligada a pelo menos outra por chave
+estrangeira; não há tabela solta.** O teste `tests/test_modelo_dados.py` falha se isso deixar de
+valer, e também confere que o banco criado tem exatamente as chaves do modelo.
+
+| Tabela | PK | FKs de saída | Referenciada por |
+| --- | --- | --- | --- |
+| `administradora_corretores` | `id` | `administradora_id` → administradoras, `corretor_id` → corretores | — |
+| `administradoras` | `id` | `corretora_padrao_id` → corretoras, `gerente_id` → gerentes_comerciais | administradora_corretores, comissoes_pagar, consultas_externas, cotacoes, usuarios |
+| `apolice_nao_renovacoes` | `id` | `apolice_id` → apolices, `usuario_id` → usuarios | — |
+| `apolices` | `id` | `cotacao_id` → cotacoes, `renovacao_de_id` → apolices, `seguradora` → seguradoras, `usuario_id` → usuarios | apolice_nao_renovacoes, apolices, parcelas, sinistros |
+| `auditoria` | `id` | `usuario_id` → usuarios | — |
+| `comissoes_pagar` | `id` | `administradora_id` → administradoras, `corretor_id` → corretores, `parcela_id` → parcelas | — |
+| `consultas_externas` | `id` | `administradora_id` → administradoras, `usuario_id` → usuarios | — |
+| `corretoras` | `id` | — | administradoras, cotacoes, credenciais_seguradora |
+| `corretores` | `id` | — | administradora_corretores, comissoes_pagar, cotacao_corretores |
+| `cotacao_corretores` | `id` | `corretor_id` → corretores, `cotacao_id` → cotacoes | — |
+| `cotacao_resultados` | `id` | `cotacao_id` → cotacoes, `seguradora` → seguradoras | — |
+| `cotacoes` | `id` | `administradora_id` → administradoras, `corretora_id` → corretoras, `usuario_id` → usuarios | apolices, cotacao_corretores, cotacao_resultados, documentos, notificacoes |
+| `credenciais_seguradora` | `id` | `corretora_id` → corretoras, `seguradora` → seguradoras | — |
+| `documentos` | `id` | `cotacao_id` → cotacoes, `usuario_id` → usuarios | — |
+| `gerentes_comerciais` | `id` | — | administradoras |
+| `notificacoes` | `id` | `cotacao_id` → cotacoes, `usuario_id` → usuarios | — |
+| `parcelas` | `id` | `apolice_id` → apolices | comissoes_pagar |
+| `seguradora_ambientes` | `id` | `seguradora` → seguradoras | — |
+| `seguradoras` | `codigo` | — | apolices, cotacao_resultados, credenciais_seguradora, seguradora_ambientes, seguradoras_comercial |
+| `seguradoras_comercial` | `id` | `seguradora` → seguradoras | — |
+| `sinistros` | `id` | `apolice_id` → apolices, `usuario_id` → usuarios | — |
+| `usuarios` | `id` | `administradora_id` → administradoras | apolice_nao_renovacoes, apolices, auditoria, consultas_externas, cotacoes, documentos, notificacoes, sinistros |
+
+São 22 tabelas, todas com PK e nenhuma solta. As quatro sem FK de saída (`corretoras`, `corretores`,
+`gerentes_comerciais`, `seguradoras`) são cadastros-base, referenciados por outras.
+
+O que a revisão encontrou e como ficou:
+
+| Achado | Solução |
+| --- | --- |
+| `seguradora_ambientes` e `seguradoras_comercial` estavam soltas: guardavam só o código da seguradora, que não era tabela | Criada a tabela `seguradoras` (chave = código; espelha a lista fixa do sistema, preenchida na subida). As cinco tabelas que guardam uma seguradora apontam para ela |
+| `auditoria` estava solta: `usuario_id` não era FK, para o registro sobreviver à exclusão do usuário | `usuario_id` virou FK com `ON DELETE SET NULL`: o vínculo existe e, se o usuário for excluído, o registro fica, com o e-mail copiado em `usuario_email` |
+| No banco local faltavam as FKs de `administradoras.gerente_id` e `apolices.renovacao_de_id` (colunas acrescentadas depois; o SQLite não aceita FK em tabela pronta) | Tabelas refeitas com `python -m scripts.reconstruir_banco_sqlite` (faz cópia de segurança e mantém os dados). Colunas novas passam a ser criadas já com a referência |
+| O SQLite não conferia as chaves estrangeiras (vem desligado por padrão) | Ligado em toda conexão (`app/database.py`). No Postgres já é o padrão |
+
+Exceções justificadas — colunas terminadas em `_id` que **não** são chave estrangeira:
+
+| Coluna | Por que não é FK |
+| --- | --- |
+| `auditoria.entidade_id` | Referência polimórfica: aponta para tabelas diferentes conforme a coluna `entidade` (cotação, apólice, usuário, parcela...). Uma FK só pode apontar para uma tabela. A auditoria também registra itens já excluídos, que uma FK impediria |
+| `credenciais_seguradora.client_id` | Não é referência a outra tabela: é o identificador de cliente (login) da corretora na API da seguradora |
+
+Tabelas soltas justificadas: **nenhuma**.
+
+Bancos já existentes: o `create_all` cria tabelas novas e `ajustar_banco_existente()` acrescenta
+colunas, mas mudança de chave em tabela SQLite pronta exige o script acima. Antes de dados reais em
+produção, adotar migrações (Alembic).
 
 ## 5. Modelo de conexão com as seguradoras
 
@@ -362,6 +418,90 @@ Os prazos são parâmetros e **precisam ser validados pelo encarregado de dados 
   situação — nenhum dado pessoal.
 - O sino fica no topo com o número de avisos não lidos e se atualiza a cada minuto
   (`GET /api/notificacoes/contagem`). `/notificacoes` lista os avisos e marca todos como lidos.
+
+## 6-D. Comercial, comissões e contas a pagar
+
+**Cadastros** (`routers/comercial.py`; ver: interno, alterar: `ADMIN`)
+
+| Cadastro | Tabela | Observação |
+| --- | --- | --- |
+| Gerente comercial | `gerentes_comerciais` | Toda administradora aponta para um (exigido assim que houver gerente ativo) |
+| Corretor | `corretores` | Quem recebe comissão; CPF ou CNPJ; tem um % padrão. **Não é a `Corretora`** (titular das conexões com as seguradoras, ex.: Peaga) |
+| Corretores da administradora | `administradora_corretores` | 0..N por administradora, cada vínculo com o seu % |
+| Condições da seguradora | `seguradoras_comercial` | % de comissão que a Peaga recebe e % de desconto |
+| Administradora | `administradoras.comissao_pct`, `.gerente_id` | % de comissão da própria administradora |
+
+**Regra do repasse** (`services/comissoes.py`): repasse = % da administradora + soma dos % dos
+corretores. Se passar da comissão recebida de alguma seguradora, o sistema **alerta** (ao salvar a
+administradora, ao vincular corretor e no detalhe da cotação) e não bloqueia. O % de desconto da
+seguradora é só armazenado; ainda não entra em nenhum cálculo.
+
+**Na cotação**: ela nasce com uma cópia dos corretores da administradora (`cotacao_corretores`), que
+a equipe interna pode ajustar até registrar a apólice. Usuários `CLIENTE` não veem comissões.
+
+**Apólice e contas a pagar** (`routers/financeiro.py`)
+
+- "Registrar apólice emitida" no detalhe da cotação (seguradora aceita, número, prêmio líquido,
+  nº de parcelas, 1º vencimento, início e fim da vigência) cria `apolices` e `parcelas` (mensais).
+- **A comissão é sempre sobre o prêmio líquido**: líquido × %, dividido igualmente pelas parcelas
+  (a sobra de centavos fica na última). À vista (1 parcela) sai de uma vez. Cada parcela guarda
+  também o que a Peaga recebe da seguradora (`parcelas.comissao_seguradora`).
+- Situações da comissão: `PREVISTA` → `LIBERADA` → `PAGA`. Libera quando a parcela é baixada
+  (cliente pagou) ou quando a seguradora **antecipa** toda a comissão dela ("Registrar quitação
+  antecipada" na apólice), o que libera todas de uma vez. Tela: Financeiro > Contas a pagar.
+- **Renovação**: "Renovar apólice" na tela da apólice cria a seguinte com `renovacao_de_id`
+  preenchido (vazio = seguro novo), aproveitando as comissões da cotação.
+- **Comissão do gerente** (`gerentes_comerciais.comissao_pct`, Relatórios > Comissão dos gerentes):
+  no período escolhido, (recebido das seguradoras − comissões pagas) das administradoras dele × %.
+  Regime de caixa: conta `parcelas.comissao_recebida_em` e `comissoes_pagar.pago_em`.
+
+**Relatórios** (`routers/relatorios.py`, só equipe interna; cada abertura fica na auditoria)
+
+| Relatório | Filtros | O que mostra |
+| --- | --- | --- |
+| Apólices a vencer | período do fim da vigência, situação | Pendente / Renovada / Não será renovada (com a declaração) |
+| Produção | período do início da vigência, seguradora, administradora, corretor, gerente, tipo | Apólices, prêmio líquido, a receber, repasse e resultado |
+| Comissão dos gerentes | período | Recebido, pago, resultado e comissão por gerente e por administradora |
+
+**Alerta de apólice vencida**: enquanto houver apólice com fim de vigência até hoje, sem renovação
+e sem declaração, um quadro cobre a tela de todos os usuários que a enxergam (interno: todas;
+`CLIENTE`: as da sua administradora). Para liberar, o usuário escreve a declaração de não renovação
+(mínimo de 15 caracteres), gravada em `apolice_nao_renovacoes` com e-mail, data e hora, ou renova
+a apólice. O alerta não aparece na página da própria apólice, para permitir a renovação. É uma
+trava de tela; as rotas do servidor não são bloqueadas.
+- A baixa da parcela é manual. O campo `parcelas.origem_pagamento` já prevê `IMPORTACAO` e `API`,
+  para a importação de arquivo (layout a definir) e a consulta às seguradoras.
+- Resultado simulado só gera apólice com `HOMOLOGACAO=true`.
+
+**Importação por planilha** (`services/importacao.py`): administradoras e corretores, `.xlsx` ou
+`.csv` (até 5 MB e 5.000 linhas), cabeçalho na primeira linha, com planilha modelo para baixar.
+Atualiza quem já existe pelo CPF/CNPJ; linhas com erro não são gravadas e voltam listadas.
+
+**Identidade visual**: cores do padrão cromático (primária `#104D7F`, secundária `#3F92CF`) em
+`static/style.css`; logo e símbolo em `static/img/`. Telas públicas divididas ao meio: marca à
+esquerda, formulário à direita.
+
+## 6-E. Menu, logo da administradora e sinistros
+
+- **Menu lateral** (`templates/partials/menu.html`): grupos com ícone que abrem ao clicar
+  (`<details>`), o grupo da página atual já vem aberto. Grupos: Fiança locatícia, Cadastros,
+  Financeiro, Relatórios, Administrativo e Sinistro; cada perfil vê só os seus. No rodapé do menu
+  fica o logo da Fedcorp e, para usuários de administradora que tenha logo, o logo dela ao lado.
+- **Logo da administradora**: enviado no cadastro (só `ADMIN`), PNG ou JPEG de até 500 KB,
+  reconhecido pelos primeiros bytes do arquivo (SVG é recusado). Fica no banco
+  (`administradoras.logo`, carregado só quando usado) e é servido em
+  `/cadastros/administradoras/{id}/logo` para a equipe interna e para os usuários dela.
+- **Sinistros** (`routers/sinistros.py`, tabela `sinistros`): sempre ligados a uma apólice; tipo,
+  data da ocorrência, valor reclamado e descrição. Qualquer usuário cadastra e consulta (`CLIENTE`
+  só nas apólices da sua administradora); situação e número na seguradora são atualizados pela
+  equipe interna. A descrição é apagada quando a cotação é anonimizada.
+
+**Tela inicial** (`routers/home.py`): painel das 500 cotações mais recentes, uma situação por
+cotação — Orçamento solicitado, Em análise na seguradora, Aprovado, Recusado, Vigente (tem apólice
+dentro da vigência) e Vencido. Os cartões e a caixa de busca filtram a lista no navegador. A lista
+mostra pendências (seguradora com erro ou aguardando resposta, apólice não registrada, apólice
+vencida sem renovação) e os dias até o fim da vigência ou da validade da cotação. Como exibe nomes
+e documentos, tem a mesma proteção das telas de cotação (sem cópia/impressão, com marca d'água).
 
 ## 7. Como adicionar a integração real de uma seguradora
 

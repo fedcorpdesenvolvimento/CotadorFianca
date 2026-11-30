@@ -74,6 +74,20 @@ cria, altera, exclui, exibe ou baixa dado restrito deve chamar `auditoria.regist
 `services/retencao.py` (anonimiza cotações e apaga logs após RETENCAO_*_DIAS, padrão 5 anos); `Cache-Control: no-store`; telas `/cotacoes` com cópia/impressão desabilitadas e marca
 d'água. Colunas novas em banco existente: `ajustar_banco_existente()` em `app/main.py`.
 
+### Comercial e financeiro
+
+Detalhes em `docs/DOCUMENTACAO_TECNICA.md` (seção 6-D). Resumo: gerentes comerciais, corretores (≠ `Corretora`),
+% de comissão/desconto por seguradora, % da administradora e dos corretores vinculados; repasse acima da comissão
+da seguradora só ALERTA; cotação copia os corretores da administradora; registrar apólice gera parcelas e
+`comissoes_pagar` (PREVISTA → LIBERADA → PAGA). COMISSÃO SEMPRE SOBRE O PRÊMIO LÍQUIDO, dividida pelas parcelas;
+antecipação da seguradora libera todas; renovação marcada em `apolices.renovacao_de_id`; comissão do gerente =
+(recebido − pago) × % no período; relatórios em `/relatorios/*`; apólice vencida sem renovação trava a tela até
+a declaração (`apolice_nao_renovacoes`). Baixa manual hoje (importação e API depois); importação de
+administradoras e corretores por planilha. Percentuais sempre `Decimal` (`Pct = Numeric(5,2)`, `parse_pct`).
+
+Menu lateral em `templates/partials/menu.html` (grupos `<details>`; item novo de menu entra lá). Logo da
+administradora no cadastro (PNG/JPEG, no banco). Sinistros em `routers/sinistros.py`, ligados a apólice.
+
 ## 3. Perfis de usuário e permissões
 
 | Perfil | Quem | Pode |
@@ -170,6 +184,11 @@ thread por seguradora (timeout 60 s) → cada resposta vira `CotacaoResultado`
 
 ## 8. Convenções
 
+- **Banco: toda tabela tem PK e ao menos uma FK (de saída ou de entrada); não há tabela solta.** Coluna que
+  guarda uma seguradora aponta para `seguradoras.codigo`. Exceção só com justificativa em
+  `tests/test_modelo_dados.py`, em `docs/DOCUMENTACAO_TECNICA.md` (seção 4.1) e em `docs/MANUAL_DO_SISTEMA.md`.
+  Mudou FK de tabela existente no SQLite: `python -m scripts.reconstruir_banco_sqlite`.
+
 - Python 3.12, código e mensagens em **português**; nomes de domínio em pt-BR.
 - Dinheiro sempre `Decimal` / `Numeric(12,2)`; nunca `float`.
 - CPF/CNPJ/CEP/telefone gravados **só com dígitos**; formatar só na exibição.
@@ -211,7 +230,7 @@ Usuários demo (seed): `admin@demo.local`, `fedcorp@demo.local`, `cliente@demo.l
 
 - [ ] Receber especificações das APIs (Too, Porto, Pottencial, Tokio, Junto, Allianz) e implementar adapters.
 - [ ] Alembic (migrações) no lugar de `create_all` antes de dados reais.
-- [ ] Logo e identidade visual Fedcorp no topo e no PDF.
+- [x] Logo e identidade visual Fedcorp no topo e no login (falta no PDF da cotação).
 - [ ] Processamento assíncrono (fila) se alguma seguradora demorar mais que alguns segundos.
 - [x] Consulta periódica (`reconsultar=True` no adapter → `reconsultar_pendentes`) e sino de novidades
       (`notificacoes`). Detalhes em `docs/DOCUMENTACAO_TECNICA.md`, seção 6-C.

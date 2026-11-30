@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>{{ titulo }}</h1><a class="btn sec" href="/cadastros/{{ tipo }}">Voltar</a></div>
+{% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
+{% if resultado %}
+<div class="flash {{ 'erro' if resultado.erros else 'ok' }}">
+  {{ resultado.criados }} criado(s), {{ resultado.atualizados }} atualizado(s){% if resultado.erros %}, {{ resultado.erros|length }} linha(s) com erro (não gravadas){% endif %}.
+</div>
+{% if resultado.erros %}
+<div class="card">
+  <h2>Linhas com erro</h2>
+  <table class="grade"><thead><tr><th>Linha da planilha</th><th>Problema</th></tr></thead>
+    <tbody>{% for linha, problema in resultado.erros %}<tr><td>{{ linha }}</td><td>{{ problema }}</td></tr>{% endfor %}</tbody></table>
+  <p class="dica">Corrija essas linhas na planilha e importe de novo: quem já foi gravado é apenas atualizado.</p>
+</div>
+{% endif %}
+{% endif %}
+<div class="card">
+  <h2>Como montar a planilha</h2>
+  <ul>
+    <li>Arquivo <b>.xlsx</b> ou <b>.csv</b> (até 5 MB e 5.000 linhas), com o cabeçalho na primeira linha.</li>
+    <li>Colunas aceitas: {% for c in colunas %}<code>{{ c }}</code>{% if c in obrigatorias %}<b>*</b>{% endif %}{{ ', ' if not loop.last }}{% endfor %}. As marcadas com * são obrigatórias.</li>
+    <li>Quem já existe (mesmo CPF/CNPJ) é atualizado; coluna vazia não apaga o que já está cadastrado.</li>
+    {% if tipo == 'administradoras' %}<li>A coluna <code>gerente</code> aceita o nome ou o e-mail de um gerente comercial já cadastrado.</li>{% endif %}
+  </ul>
+  <p><a class="btn sec" href="/cadastros/{{ tipo }}/modelo.xlsx">Baixar planilha modelo</a></p>
+  <form method="post" action="/cadastros/{{ tipo }}/importar" enctype="multipart/form-data" class="filtros" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div style="min-width:320px"><label>Planilha</label><input type="file" name="arquivo" accept=".xlsx,.csv" required></div>
+    <div><button class="btn">Importar</button></div>
+  </form>
+</div>
+{% endblock %}

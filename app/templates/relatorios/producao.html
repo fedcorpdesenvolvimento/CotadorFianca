@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Produção</h1></div>
+<form method="get" class="filtros">
+  <div><label>Início da vigência de</label><input type="date" name="de" value="{{ filtros.de }}"></div>
+  <div><label>até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
+  <div><label>Seguradora</label><select name="seguradora"><option value="">Todas</option>
+    {% for s in seguradoras %}<option value="{{ s.value }}" {{ 'selected' if filtros.seguradora == s.value }}>{{ s.rotulo }}</option>{% endfor %}</select></div>
+  <div><label>Administradora</label><select name="administradora_id"><option value="">Todas</option>
+    {% for x in administradoras %}<option value="{{ x.id }}" {{ 'selected' if filtros.administradora_id == x.id|string }}>{{ x.nome }}</option>{% endfor %}</select></div>
+  <div><label>Corretor</label><select name="corretor_id"><option value="">Todos</option>
+    {% for x in corretores %}<option value="{{ x.id }}" {{ 'selected' if filtros.corretor_id == x.id|string }}>{{ x.nome }}</option>{% endfor %}</select></div>
+  <div><label>Gerente comercial</label><select name="gerente_id"><option value="">Todos</option>
+    {% for x in gerentes %}<option value="{{ x.id }}" {{ 'selected' if filtros.gerente_id == x.id|string }}>{{ x.nome }}</option>{% endfor %}</select></div>
+  <div><label>Tipo</label><select name="tipo">
+    {% for v, t in [('', 'Todos'), ('NOVO', 'Seguro novo'), ('RENOVACAO', 'Renovação')] %}<option value="{{ v }}" {{ 'selected' if filtros.tipo == v }}>{{ t }}</option>{% endfor %}</select></div>
+  <div><button class="btn">Filtrar</button></div>
+</form>
+<div class="kpis">
+  <div class="card kpi"><div class="valor">{{ totais.apolices }}</div><div class="rotulo">Apólices ({{ totais.novas }} novas, {{ totais.renovacoes }} renovações)</div></div>
+  <div class="card kpi"><div class="valor">{{ totais.premio_liquido|moeda }}</div><div class="rotulo">Prêmio líquido (total {{ totais.premio_total|moeda }})</div></div>
+  <div class="card kpi"><div class="valor">{{ totais.receber|moeda }}</div><div class="rotulo">Comissão a receber das seguradoras</div></div>
+  <div class="card kpi"><div class="valor">{{ totais.resultado|moeda }}</div><div class="rotulo">Resultado (repasse de {{ totais.repasse|moeda }})</div></div>
+</div>
+<div class="card">
+{% if linhas %}
+<table class="grade">
+  <thead><tr><th>Início</th><th>Apólice</th><th>Tipo</th><th>Seguradora</th><th>Administradora</th><th>Gerente</th><th>Corretores</th>
+    <th class="num">Prêmio líquido</th><th class="num">A receber</th><th class="num">Repasse</th><th class="num">Resultado</th></tr></thead>
+  <tbody>{% for l in linhas %}{% set a = l.a %}
+  <tr><td>{{ a.inicio_vigencia.strftime('%d/%m/%Y') }}</td><td><a href="/financeiro/apolices/{{ a.id }}">{{ a.numero }}</a></td>
+    <td>{{ 'Renovação' if a.renovacao_de_id else 'Novo' }}</td><td>{{ a.seguradora.rotulo }}</td><td>{{ a.cotacao.administradora.nome }}</td>
+    <td>{{ a.cotacao.administradora.gerente.nome if a.cotacao.administradora.gerente else '—' }}</td><td>{{ l.corretores or '—' }}</td>
+    <td class="num">{{ (a.premio_liquido or a.premio_total)|moeda }}</td><td class="num">{{ l.receber|moeda }}</td>
+    <td class="num">{{ l.repasse|moeda }}</td><td class="num">{{ l.resultado|moeda }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhuma apólice com início de vigência no período e com os filtros escolhidos.</p>{% endif %}
+</div>
+{% endblock %}

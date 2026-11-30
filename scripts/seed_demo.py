@@ -8,6 +8,7 @@ from app.database import Base, SessionLocal, engine
 from app.enums import Perfil
 from app.models import Administradora, Corretora, Usuario
 from app.security import hash_senha
+from app.services.conexoes import garantir_seguradoras
 
 SENHA = "Demo@1234"
 
@@ -15,6 +16,7 @@ SENHA = "Demo@1234"
 def main() -> None:
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
+        garantir_seguradoras(db)
         cor = db.query(Corretora).filter_by(cnpj="11222333000181").first() or Corretora(
             razao_social="Corretora Demo Ltda", nome_fantasia="Corretora Demo", cnpj="11222333000181",
             codigo_susep="202012345", email="contato@corretorademo.com.br", telefone="11999990000")

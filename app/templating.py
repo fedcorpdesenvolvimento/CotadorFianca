@@ -13,7 +13,7 @@ from sqlalchemy.orm import object_session
 from .config import get_settings
 from .models import Notificacao
 from .security import csrf_token
-from .validators import fmt_cnpj, fmt_cpf_cnpj, fmt_moeda, fmt_telefone, rotulo_documento
+from .validators import fmt_cnpj, fmt_cpf_cnpj, fmt_moeda, fmt_pct, fmt_telefone, rotulo_documento
 
 TZ = ZoneInfo("America/Sao_Paulo")
 
@@ -28,7 +28,7 @@ def fmt_data_hora(valor: datetime | None, formato: str = "%d/%m/%Y %H:%M") -> st
 
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-templates.env.filters.update(moeda=fmt_moeda, cpf=fmt_cpf_cnpj, rotulo_doc=rotulo_documento, cnpj=fmt_cnpj, telefone=fmt_telefone,
+templates.env.filters.update(moeda=fmt_moeda, pct=fmt_pct, cpf=fmt_cpf_cnpj, rotulo_doc=rotulo_documento, cnpj=fmt_cnpj, telefone=fmt_telefone,
                              zip=lambda a, b: zip(a, b), dt=fmt_data_hora)
 templates.env.globals.update(
     enums=enums,
@@ -49,6 +49,10 @@ def render(request: Request, template: str, status_code: int = 200, **ctx):
         sessao = object_session(usuario)
         ctx["notificacoes_nao_lidas"] = (
             sessao.query(Notificacao).filter_by(usuario_id=usuario.id, lida_em=None).count() if sessao else 0)
+    if usuario is not None and "apolices_vencidas" not in ctx:
+        from .services.comissoes import apolices_vencidas_pendentes  # import tardio: evita ciclo
+        sessao = object_session(usuario)
+        ctx["apolices_vencidas"] = apolices_vencidas_pendentes(sessao, usuario) if sessao else []
     ctx["flash"] = request.session.pop("flash", None)
     return templates.TemplateResponse(request, template, ctx, status_code=status_code)
 

@@ -16,18 +16,22 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..database import get_db
 from ..enums import UFS, Ambiente, Perfil, Seguradora
-from ..models import Administradora, Corretora, CredencialSeguradora, SeguradoraAmbiente, Usuario, agora
+from ..models import (
+    Administradora, Corretor, Corretora, CredencialSeguradora, GerenteComercial, SeguradoraAmbiente,
+    SeguradoraComercial, Usuario, agora,
+)
 from ..security import (
     criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_interno, hash_senha, validar_csrf,
 )
 from ..seguradoras.too import TooAdapter
 from ..services import auditoria, junto_conector
+from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
 from ..services.junto_conector import CHAVES_INTERNAS
 from ..services.conexoes import (
     TIMEOUT_PADRAO, TOKEN_SKEW_PADRAO, montar_conexao, obter_ambiente, situacao_integracao,
 )
 from ..templating import flash, render
-from ..validators import cnpj_valido, email_valido, so_digitos
+from ..validators import cnpj_valido, email_valido, parse_pct, so_digitos
 
 router = APIRouter(prefix="/cadastros")
 
@@ -37,6 +41,18 @@ def _form_dict(form) -> dict:
 
 
 # =============== ADMINISTRADORAS ===============
+
+def _ctx_adm(db: Session, item: Administradora | None) -> dict:
+    """Listas e alertas da tela de administradora (gerentes, corretores e repasse de comissão)."""
+    repasse = repasse_administradora(item) if item is not None and item.id else None
+    return dict(
+        ufs=UFS,
+        corretoras=db.query(Corretora).filter_by(ativa=True).order_by(Corretora.razao_social).all(),
+        gerentes=db.query(GerenteComercial).filter_by(ativo=True).order_by(GerenteComercial.nome).all(),
+        corretores_ativos=db.query(Corretor).filter_by(ativo=True).order_by(Corretor.nome).all(),
+        repasse=repasse, alertas=alertas_repasse(db, repasse) if repasse else [],
+    )
+
 
 @router.get("/administradoras")
 def adm_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_interno)):
@@ -51,9 +67,10 @@ def adm_form(request: Request, item_id: int | None = None, db: Session = Depends
     item = db.get(Administradora, item_id) if item_id else None
     if item_id and not item:
         raise HTTPException(404)
-    dados = {c.name: getattr(item, c.name) for c in Administradora.__table__.columns} if item else {"ativa": True}
-    return render(request, "cadastros/administradora_form.html", item=item, dados=dados, erros={}, ufs=UFS,
-                  corretoras=db.query(Corretora).filter_by(ativa=True).order_by(Corretora.razao_social).all())
+    dados = ({c.name: getattr(item, c.name) for c in Administradora.__table__.columns if c.name != "logo"}
+             if item else {"ativa": True})
+    return render(request, "cadastros/administradora_form.html", item=item, dados=dados, erros={},
+                  **_ctx_adm(db, item))
 
 
 @router.post("/administradoras/{item_id}", dependencies=[Depends(validar_csrf)])
@@ -71,11 +88,18 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
         erros["cnpj"] = "CNPJ inválido."
     if f.get("email") and not email_valido(f["email"]):
         erros["email"] = "E-mail inválido."
+    try:
+        comissao = parse_pct(f.get("comissao_pct"))
+    except ValueError:
+        comissao, erros["comissao_pct"] = None, "Informe um percentual de 0 a 100."
+    gerente = db.get(GerenteComercial, int(f["gerente_id"])) if f.get("gerente_id", "").isdigit() else None
+    # Toda administradora tem um gerente comercial (exigido assim que houver gerente cadastrado).
+    if gerente is None and db.query(GerenteComercial).filter_by(ativo=True).count():
+        erros["gerente_id"] = "Selecione o gerente comercial."
     item = db.get(Administradora, item_id) if item_id else Administradora()
     if erros:
         return render(request, "cadastros/administradora_form.html", status_code=422, item=item if item_id else None,
-                      dados=f, erros=erros, ufs=UFS,
-                      corretoras=db.query(Corretora).filter_by(ativa=True).all())
+                      dados=f, erros=erros, **_ctx_adm(db, item if item_id else None))
     for campo in ("razao_social", "nome_fantasia", "creci", "email", "logradouro", "numero",
                   "complemento", "bairro", "cidade"):
         setattr(item, campo, f.get(campo) or None)
@@ -86,6 +110,8 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
     item.corretora_padrao_id = int(f["corretora_padrao_id"]) if f.get("corretora_padrao_id", "").isdigit() else None
     item.ativa = f["ativa"]
     item.consulta_automatica = f["consulta_automatica"]
+    item.comissao_pct = comissao
+    item.gerente_id = gerente.id if gerente else None
     db.add(item)
     try:
         db.commit()
@@ -95,7 +121,12 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
         return RedirectResponse(request.url.path, status_code=303)
     auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR,
                         "Administradora", item.id,
-                        f"consulta automática {'liberada' if item.consulta_automatica else 'bloqueada'}")
+                        f"consulta automática {'liberada' if item.consulta_automatica else 'bloqueada'}; "
+                        f"comissão {item.comissao_pct}%; gerente {item.gerente_id}")
+    alertas = alertas_repasse(db, repasse_administradora(item))
+    if alertas:  # alerta, não bloqueia
+        flash(request, "Administradora salva. ATENÇÃO: " + " ".join(alertas), "erro")
+        return RedirectResponse(f"/cadastros/administradoras/{item.id}", status_code=303)
     flash(request, "Administradora salva.")
     return RedirectResponse("/cadastros/administradoras", status_code=303)
 
@@ -354,11 +385,13 @@ def _ambiente_ou_404(codigo: str) -> Ambiente:
 def seg_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
     ambientes = {(a.seguradora, a.ambiente): a for a in db.query(SeguradoraAmbiente).all()}
     creds = db.query(CredencialSeguradora).filter_by(ativa=True).all()
+    condicoes = comerciais(db)
     linhas = [{
         "seguradora": s,
         "situacao": situacao_integracao(s),
         "ambientes": {a: ambientes.get((s, a)) for a in Ambiente},
         "conexoes": len({c.corretora_id for c in creds if c.seguradora == s}),
+        "comercial": condicoes.get(s),
     } for s in Seguradora]
     return render(request, "cadastros/seguradoras.html", linhas=linhas, ambientes=list(Ambiente))
 
@@ -377,7 +410,8 @@ def seg_form(codigo: str, request: Request, db: Session = Depends(get_db),
     junto_conectadas = ({c.id for c in conexoes if junto_conector.conectada(c)}
                         if seguradora == Seguradora.JUNTO else set())
     return render(request, "cadastros/seguradora_form.html", seguradora=seguradora, blocos=blocos,
-                  conexoes=conexoes, situacao=situacao_integracao(seguradora), junto_conectadas=junto_conectadas)
+                  conexoes=conexoes, situacao=situacao_integracao(seguradora), junto_conectadas=junto_conectadas,
+                  comercial=db.query(SeguradoraComercial).filter_by(seguradora=seguradora).first())
 
 
 @router.post("/seguradoras/{codigo}/ambientes/{ambiente}", dependencies=[Depends(validar_csrf)])

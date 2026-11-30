@@ -1,0 +1,83 @@
+{# Menu lateral: grupos com ícone que abrem as opções ao clicar; logos no rodapé.
+   O grupo da página atual já vem aberto. #}
+{% set p = request.url.path %}
+{% set interno = usuario.perfil != Perfil.CLIENTE %}
+{% set admin = usuario.perfil == Perfil.ADMIN %}
+
+{% macro icone(nome) -%}
+<svg class="menu-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if nome == "inicio" %}<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>
+{%- elif nome == "seguro" %}<path d="M12 3 4 6v6c0 4.5 3.2 8.3 8 9 4.8-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>
+{%- elif nome == "cadastro" %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m10 17 5-5 2 2-5 5h-2z"/>
+{%- elif nome == "financeiro" %}<path d="M12 2v20"/><path d="M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>
+{%- elif nome == "relatorio" %}<path d="m3 17 6-6 4 4 8-8"/><path d="m3 21 6-6 4 4 8-8"/>
+{%- elif nome == "sinistro" %}<path d="M12 3 4 6v6c0 4.5 3.2 8.3 8 9 4.8-.7 8-4.5 8-9V6z"/><path d="M12 8v5M12 16.5v.01"/>
+{%- elif nome == "admin" %}<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{% macro grupo(titulo, nome_icone, aberto) -%}
+<details class="menu-grupo"{{ ' open' if aberto }}>
+  <summary>{{ icone(nome_icone) }}<span>{{ titulo }}</span>
+    <svg class="menu-seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+  <div class="menu-itens">{{ caller() }}</div>
+</details>
+{%- endmacro %}
+
+{% macro item(url, texto, ativo) -%}
+<a href="{{ url }}"{% if ativo %} class="ativo" aria-current="page"{% endif %}>{{ texto }}</a>
+{%- endmacro %}
+
+<nav class="menu" aria-label="Menu principal">
+  <div class="menu-topo">
+    <a class="menu-link{{ ' ativo' if p == '/' }}" href="/">{{ icone("inicio") }}<span>Início</span></a>
+
+    {% call grupo("Fiança locatícia", "seguro", p.startswith('/cotacoes') or p.startswith('/documentos') or p.startswith('/notificacoes')) %}
+      {{ item("/cotacoes/nova", "Nova cotação", p == '/cotacoes/nova') }}
+      {{ item("/cotacoes", "Consultar cotações", p.startswith('/cotacoes') and p != '/cotacoes/nova') }}
+      {{ item("/documentos", "Documentos", p.startswith('/documentos')) }}
+      {{ item("/notificacoes", "Novidades", p.startswith('/notificacoes')) }}
+    {% endcall %}
+
+    {% if interno %}
+    {% call grupo("Cadastros", "cadastro", p.startswith('/cadastros')) %}
+      {{ item("/cadastros/administradoras", "Administradoras", p.startswith('/cadastros/administradoras')) }}
+      {{ item("/cadastros/corretoras", "Corretoras", p.startswith('/cadastros/corretoras')) }}
+      {{ item("/cadastros/corretores", "Corretores", p.startswith('/cadastros/corretores')) }}
+      {{ item("/cadastros/gerentes", "Gerentes comerciais", p.startswith('/cadastros/gerentes')) }}
+      {% if admin %}
+      {{ item("/cadastros/seguradoras", "Seguradoras", p.startswith('/cadastros/seguradoras')) }}
+      {{ item("/cadastros/usuarios", "Usuários", p.startswith('/cadastros/usuarios')) }}
+      {% endif %}
+    {% endcall %}
+
+    {% call grupo("Financeiro", "financeiro", p.startswith('/financeiro')) %}
+      {{ item("/financeiro/contas-a-pagar", "Contas a pagar", p.startswith('/financeiro')) }}
+    {% endcall %}
+
+    {% call grupo("Relatórios", "relatorio", p.startswith('/relatorios')) %}
+      {{ item("/relatorios/apolices-a-vencer", "Apólices a vencer", p == '/relatorios/apolices-a-vencer') }}
+      {{ item("/relatorios/producao", "Produção", p == '/relatorios/producao') }}
+      {{ item("/relatorios/gerentes", "Comissão dos gerentes", p == '/relatorios/gerentes') }}
+    {% endcall %}
+    {% endif %}
+
+    {% if admin %}
+    {% call grupo("Administrativo", "admin", p.startswith('/auditoria')) %}
+      {{ item("/auditoria", "Auditoria e LGPD", p.startswith('/auditoria')) }}
+    {% endcall %}
+    {% endif %}
+
+    {% call grupo("Sinistro", "sinistro", p.startswith('/sinistros')) %}
+      {{ item("/sinistros/novo", "Cadastro de sinistro", p == '/sinistros/novo') }}
+      {{ item("/sinistros", "Consultar sinistros", p == '/sinistros') }}
+    {% endcall %}
+  </div>
+
+  <div class="menu-rodape">
+    <img src="/static/img/logo-fedcorp.png" alt="Grupo FedCorp" width="150" height="54">
+    {% if usuario.administradora and usuario.administradora.logo_mime %}
+    <img src="/cadastros/administradoras/{{ usuario.administradora.id }}/logo" alt="{{ usuario.administradora.nome }}" class="menu-logo-adm">
+    {% endif %}
+  </div>
+</nav>

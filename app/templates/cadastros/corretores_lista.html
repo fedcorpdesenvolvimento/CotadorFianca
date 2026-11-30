@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Corretores</h1>
+  {% if usuario.perfil == Perfil.ADMIN %}<div class="acoes"><a class="btn sec" href="/cadastros/corretores/importar">Importar planilha</a>
+    <a class="btn" href="/cadastros/corretores/novo">+ Novo corretor</a></div>{% endif %}</div>
+<p class="dica" style="margin-bottom:12px">Corretores recebem comissão nas cotações. Para a corretora titular das conexões com as seguradoras, use o menu Corretoras.</p>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>SUSEP</th><th>E-mail</th><th class="num">Comissão padrão</th><th>Situação</th><th></th></tr></thead>
+  <tbody>{% for c in itens %}
+  <tr><td>{{ c.nome }}</td><td>{{ c.documento|cpf }}</td><td>{{ c.codigo_susep or '' }}</td><td>{{ c.email or '' }}</td>
+    <td class="num">{{ c.comissao_pct|pct }}</td>
+    <td><span class="tag {{ 'ok' if c.ativo else 'inativo' }}">{{ 'Ativo' if c.ativo else 'Inativo' }}</span></td>
+    <td>{% if usuario.perfil == Perfil.ADMIN %}<a class="btn peq sec" href="/cadastros/corretores/{{ c.id }}">Editar</a>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhum corretor cadastrado.</p>{% endif %}
+</div>
+{% endblock %}

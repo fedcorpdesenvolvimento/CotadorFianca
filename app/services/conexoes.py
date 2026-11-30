@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from ..enums import Ambiente, Seguradora
-from ..models import CredencialSeguradora, SeguradoraAmbiente
+from ..models import CredencialSeguradora, SeguradoraAmbiente, SeguradoraRegistro
 from ..security import descriptografar, descriptografar_json
 from ..seguradoras.base import CredencialConexao
 
@@ -47,6 +47,17 @@ def situacao_integracao(seguradora: Seguradora) -> str:
 
 def obter_ambiente(db: Session, seguradora: Seguradora, ambiente: Ambiente) -> SeguradoraAmbiente | None:
     return db.query(SeguradoraAmbiente).filter_by(seguradora=seguradora, ambiente=ambiente).first()
+
+
+def garantir_seguradoras(db: Session) -> None:
+    """Mantém a tabela `seguradoras` igual ao enum (as demais tabelas apontam para ela)."""
+    existentes = {s.codigo: s for s in db.query(SeguradoraRegistro).all()}
+    for s in Seguradora:
+        if s.value not in existentes:
+            db.add(SeguradoraRegistro(codigo=s.value, nome=s.rotulo))
+        elif existentes[s.value].nome != s.rotulo:
+            existentes[s.value].nome = s.rotulo
+    db.commit()
 
 
 def garantir_ambientes_padrao(db: Session) -> None:

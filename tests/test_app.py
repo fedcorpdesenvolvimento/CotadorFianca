@@ -260,3 +260,19 @@ def test_cotacao_aceita_pretendente_pessoa_juridica(client):
     r = client.post("/cotacoes/nova", data=dict(base, cpf="11.222.333/0001-80",
                                                 csrf_token=csrf(client, "/cotacoes/nova")))
     assert r.status_code == 422 and "CPF ou CNPJ inválido" in r.text
+
+
+def test_anexar_documento_a_cotacao(client):
+    login(client, "fedcorp@demo.local")
+    adm_id, cor_id = _ids()
+    r = client.post("/cotacoes/nova", data=dict(COTACAO_VALIDA, administradora_id=str(adm_id), corretora_id=str(cor_id),
+                                                seguradoras=["TOO"], csrf_token=csrf(client, "/cotacoes/nova")),
+                    follow_redirects=False)
+    pagina = r.headers["location"]
+    r = client.post(f"{pagina}/documentos", data={"tipo": "PROPOSTA", "descricao": "Proposta assinada",
+                                                  "csrf_token": csrf(client, pagina)},
+                    files={"arquivo": ("proposta.pdf", b"%PDF-1.4 teste", "application/pdf")})
+    assert "Documento anexado" in r.text and "proposta.pdf" in r.text
+    r = client.post(f"{pagina}/documentos", data={"csrf_token": csrf(client, pagina)},
+                    files={"arquivo": ("virus.exe", b"MZ", "application/octet-stream")})
+    assert "Arquivo inválido" in r.text

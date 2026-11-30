@@ -18,9 +18,12 @@ from .config import get_settings
 from .database import Base, SessionLocal, engine
 from .enums import Perfil
 from .models import Usuario
-from .routers import auditoria, auth, cadastros, consultas, cotacoes, documentos, home, notificacoes
+from .routers import (
+    auditoria, auth, cadastros, comercial, consultas, cotacoes, documentos, financeiro, home, notificacoes,
+    relatorios, sinistros,
+)
 from .security import NaoAutenticado, hash_senha
-from .services.conexoes import garantir_ambientes_padrao
+from .services.conexoes import garantir_ambientes_padrao, garantir_seguradoras
 from .services.cotacao_service import reconsultar_pendentes
 from .services.retencao import aplicar_retencao
 from .templating import render
@@ -56,6 +59,18 @@ def ajustar_banco_existente() -> None:
         ("usuarios", "tentativas_login", "INTEGER NOT NULL DEFAULT 0"),
         ("usuarios", "bloqueado_ate", data_hora),
         ("cotacoes", "anonimizada_em", data_hora),
+        ("administradoras", "comissao_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
+        ("administradoras", "gerente_id", "INTEGER REFERENCES gerentes_comerciais(id)"),
+        ("administradoras", "logo", "BYTEA" if pg else "BLOB"),
+        ("administradoras", "logo_mime", "VARCHAR(20)"),
+        ("gerentes_comerciais", "comissao_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
+        ("apolices", "premio_liquido", "NUMERIC(12, 2)"),
+        ("apolices", "inicio_vigencia", "DATE"),
+        ("apolices", "fim_vigencia", "DATE"),
+        ("apolices", "renovacao_de_id", "INTEGER REFERENCES apolices(id)"),
+        ("apolices", "comissao_quitada_em", "DATE"),
+        ("parcelas", "comissao_seguradora", "NUMERIC(12, 2) NOT NULL DEFAULT 0"),
+        ("parcelas", "comissao_recebida_em", "DATE"),
         ("cotacao_resultados", "proxima_consulta_em", data_hora),
         ("cotacao_resultados", "consultar_ate", data_hora),
         ("cotacao_resultados", "consultas", "INTEGER NOT NULL DEFAULT 0"),
@@ -117,6 +132,7 @@ async def lifespan(_: FastAPI):
     ajustar_banco_existente()
     criar_admin_inicial()
     with SessionLocal() as db:
+        garantir_seguradoras(db)
         garantir_ambientes_padrao(db)
     tarefas = [asyncio.create_task(_retencao_diaria()), asyncio.create_task(_consulta_periodica())]
     yield
@@ -129,8 +145,9 @@ app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site=
                    https_only=settings.session_https_only, max_age=60 * 60 * 10)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
-for r in (auth.router, home.router, cotacoes.router, documentos.router, cadastros.router, consultas.router,
-          auditoria.router, notificacoes.router):
+for r in (auth.router, home.router, financeiro.router, cotacoes.router, documentos.router, comercial.router,
+          cadastros.router, consultas.router, auditoria.router, notificacoes.router, relatorios.router,
+          sinistros.router):
     app.include_router(r)
 
 

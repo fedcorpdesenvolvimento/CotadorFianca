@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Sinistros</h1><a class="btn" href="/sinistros/novo">+ Cadastrar sinistro</a></div>
+<form method="get" class="filtros">
+  <div><label>Situação</label><select name="situacao"><option value="">Todas</option>
+    {% for v, t in situacoes %}<option value="{{ v }}" {{ 'selected' if filtros.situacao == v }}>{{ t }}</option>{% endfor %}</select></div>
+  <div><button class="btn">Filtrar</button></div>
+</form>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nº</th><th>Ocorrência</th><th>Apólice</th><th>Administradora</th><th>Tipo</th><th class="num">Valor reclamado</th><th>Situação</th>{% if usuario.perfil != Perfil.CLIENTE %}<th>Atualizar</th>{% endif %}</tr></thead>
+  <tbody>{% for s in itens %}
+  <tr><td>{{ s.id }}</td><td>{{ s.data_ocorrencia.strftime('%d/%m/%Y') }}<div class="dica">aviso em {{ s.criado_em|dt('%d/%m/%Y') }}</div></td>
+    <td>{% if usuario.perfil != Perfil.CLIENTE %}<a href="/financeiro/apolices/{{ s.apolice_id }}">{{ s.apolice.numero }}</a>{% else %}{{ s.apolice.numero }}{% endif %}
+      <div class="dica">{{ s.apolice.seguradora.rotulo }}{% if s.numero_seguradora %} · sinistro {{ s.numero_seguradora }}{% endif %}</div></td>
+    <td>{{ s.apolice.cotacao.administradora.nome }}</td>
+    <td>{{ tipos[s.tipo] }}<div class="dica">{{ s.descricao|truncate(90) }}</div></td>
+    <td class="num">{{ s.valor_reclamado|moeda }}</td>
+    <td><span class="tag {{ 'ok' if s.situacao == 'PAGO' else 'inativo' if s.situacao in ('NEGADO', 'ENCERRADO') else 'EM_ANALISE' }}">{{ rotulos[s.situacao] }}</span></td>
+    {% if usuario.perfil != Perfil.CLIENTE %}
+    <td><form method="post" action="/sinistros/{{ s.id }}/situacao" class="acoes"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <select name="situacao" style="max-width:190px">{% for v, t in situacoes %}<option value="{{ v }}" {{ 'selected' if s.situacao == v }}>{{ t }}</option>{% endfor %}</select>
+      <input type="text" name="numero_seguradora" placeholder="Nº na seguradora" value="{{ s.numero_seguradora or '' }}" style="max-width:150px">
+      <button class="btn peq sec">Salvar</button></form></td>
+    {% endif %}</tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhum sinistro cadastrado.</p>{% endif %}
+</div>
+{% endblock %}
