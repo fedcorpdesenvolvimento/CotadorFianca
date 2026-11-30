@@ -53,8 +53,11 @@ def listar(request: Request, cpf: str = "", administradora_id: str = "", status:
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
     elif administradora_id.isdigit():
         q = q.filter(Cotacao.administradora_id == int(administradora_id))
-    if so_digitos(cpf):
-        q = q.filter(Cotacao.cpf.contains(so_digitos(cpf)))
+    doc = so_digitos(cpf)
+    if len(doc) in (11, 14):  # documento completo: igualdade, que usa o índice
+        q = q.filter(Cotacao.cpf == doc)
+    elif doc:
+        q = q.filter(Cotacao.cpf.contains(doc))
     if status in StatusCotacao.__members__:
         q = q.filter(Cotacao.status == StatusCotacao(status))
     try:

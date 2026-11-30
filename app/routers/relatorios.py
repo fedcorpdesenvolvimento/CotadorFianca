@@ -6,12 +6,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
 from ..enums import Seguradora
 from ..models import (
-    Administradora, Apolice, ApoliceNaoRenovacao, Corretor, Cotacao, CotacaoCorretor, GerenteComercial, Usuario,
+    Administradora, Apolice, ApoliceNaoRenovacao, Corretor, Cotacao, CotacaoCorretor, GerenteComercial, Parcela,
+    Usuario,
 )
 from ..security import exigir_interno
 from ..services import auditoria, comissoes
@@ -41,9 +42,12 @@ def apolices_a_vencer(request: Request, de: str = "", ate: str = "", situacao: s
     hoje = date.today()
     inicio, fim = _periodo(de, ate, hoje, hoje + timedelta(days=60))
     apolices = (db.query(Apolice).filter(Apolice.fim_vigencia >= inicio, Apolice.fim_vigencia <= fim)
+                .options(selectinload(Apolice.cotacao).selectinload(Cotacao.administradora)
+                         .selectinload(Administradora.gerente))
                 .order_by(Apolice.fim_vigencia).limit(1000).all())
-    renovadas = {a.renovacao_de_id: a for a in db.query(Apolice).filter(Apolice.renovacao_de_id.is_not(None))}
-    declaradas = {n.apolice_id: n for n in db.query(ApoliceNaoRenovacao)}
+    ids = [a.id for a in apolices]  # só o que diz respeito às apólices exibidas
+    renovadas = {a.renovacao_de_id: a for a in db.query(Apolice).filter(Apolice.renovacao_de_id.in_(ids))}
+    declaradas = {n.apolice_id: n for n in db.query(ApoliceNaoRenovacao).filter(ApoliceNaoRenovacao.apolice_id.in_(ids))}
     linhas = []
     for a in apolices:
         estado = "RENOVADA" if a.id in renovadas else "NAO_RENOVADA" if a.id in declaradas else "PENDENTE"
@@ -64,7 +68,11 @@ def producao(request: Request, de: str = "", ate: str = "", seguradora: str = ""
     hoje = date.today()
     inicio, fim = _periodo(de, ate, hoje.replace(day=1), hoje)
     q = (db.query(Apolice).join(Cotacao).join(Administradora, Cotacao.administradora_id == Administradora.id)
-         .filter(Apolice.inicio_vigencia >= inicio, Apolice.inicio_vigencia <= fim))
+         .filter(Apolice.inicio_vigencia >= inicio, Apolice.inicio_vigencia <= fim)
+         # carrega tudo o que a tela mostra em poucas consultas, em vez de uma por apólice
+         .options(selectinload(Apolice.itens).selectinload(Parcela.comissoes),
+                  selectinload(Apolice.cotacao).selectinload(Cotacao.administradora).selectinload(Administradora.gerente),
+                  selectinload(Apolice.cotacao).selectinload(Cotacao.corretores).selectinload(CotacaoCorretor.corretor)))
     if seguradora in Seguradora.__members__:
         q = q.filter(Apolice.seguradora == Seguradora(seguradora))
     if _id(administradora_id):

@@ -187,7 +187,9 @@ thread por seguradora (timeout 60 s) → cada resposta vira `CotacaoResultado`
 - **Banco: toda tabela tem PK e ao menos uma FK (de saída ou de entrada); não há tabela solta.** Coluna que
   guarda uma seguradora aponta para `seguradoras.codigo`. Exceção só com justificativa em
   `tests/test_modelo_dados.py`, em `docs/DOCUMENTACAO_TECNICA.md` (seção 4.1) e em `docs/MANUAL_DO_SISTEMA.md`.
-  Mudou FK de tabela existente no SQLite: `python -m scripts.reconstruir_banco_sqlite`.
+  Mudou FK ou CHECK de tabela existente no SQLite: `python -m scripts.reconstruir_banco_sqlite`.
+- Toda FK nova leva `index=True` (ou é a 1ª coluna de uma restrição única); relatórios e listas carregam
+  relacionamentos com `selectinload` ou somas agrupadas, nunca uma consulta por linha.
 
 - Python 3.12, código e mensagens em **português**; nomes de domínio em pt-BR.
 - Dinheiro sempre `Decimal` / `Numeric(12,2)`; nunca `float`.

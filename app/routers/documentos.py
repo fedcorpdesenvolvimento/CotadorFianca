@@ -28,8 +28,11 @@ def listar(request: Request, tipo: str = "", cpf: str = "", db: Session = Depend
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
     if tipo in TipoDocumento.__members__:
         q = q.filter(Documento.tipo == TipoDocumento(tipo))
-    if cpf:
-        q = q.filter(Cotacao.cpf.contains("".join(ch for ch in cpf if ch.isdigit())))
+    doc = "".join(ch for ch in cpf if ch.isdigit())
+    if len(doc) in (11, 14):  # documento completo: igualdade, que usa o índice
+        q = q.filter(Cotacao.cpf == doc)
+    elif doc:
+        q = q.filter(Cotacao.cpf.contains(doc))
     docs = q.order_by(Documento.id.desc()).limit(200).all()
     return render(request, "documentos/lista.html", docs=docs, tipos=list(TipoDocumento),
                   filtros=dict(tipo=tipo, cpf=cpf))

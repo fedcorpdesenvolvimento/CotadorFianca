@@ -59,3 +59,93 @@ def test_banco_criado_confere_com_o_modelo_e_faz_valer_as_fks(client):
         with pytest.raises(IntegrityError):
             db.commit()
         db.rollback()
+
+
+# ---------- índices, restrições e número de consultas ----------
+
+def test_toda_chave_estrangeira_tem_indice():
+    """Sem índice na FK, listar os filhos de um registro vira varredura da tabela inteira."""
+    sem_indice = []
+    for t in Base.metadata.tables.values():
+        primeiras = {i.expressions[0].name for i in t.indexes}
+        primeiras |= {list(c.columns)[0].name for c in t.constraints
+                      if type(c).__name__ in ("UniqueConstraint", "PrimaryKeyConstraint") and list(c.columns)}
+        primeiras |= {c.name for c in t.columns if c.unique}
+        sem_indice += [f"{t.name}.{fk.parent.name}" for fk in t.foreign_keys if fk.parent.name not in primeiras]
+    assert not sem_indice, f"chaves estrangeiras sem índice: {sorted(sem_indice)}"
+
+
+def test_indices_existem_no_banco_e_sao_usados(client):
+    insp = inspect(engine)
+    for nome, tabela in Base.metadata.tables.items():
+        assert {i.name for i in tabela.indexes} <= {i["name"] for i in insp.get_indexes(nome)}, nome
+    with SessionLocal() as db:
+        for sql in ("SELECT * FROM cotacoes WHERE administradora_id = 1",
+                    "SELECT * FROM cotacao_resultados WHERE cotacao_id = 1",
+                    "SELECT * FROM documentos WHERE cotacao_id = 1",
+                    "SELECT * FROM parcelas WHERE apolice_id = 1",
+                    "SELECT * FROM comissoes_pagar WHERE parcela_id = 1",
+                    "SELECT * FROM cotacoes WHERE cpf = '52998224725'"):
+            plano = " ".join(str(linha[-1]) for linha in db.execute(text("EXPLAIN QUERY PLAN " + sql)))
+            assert "USING INDEX" in plano.upper() and "SCAN" not in plano.upper(), f"{sql} -> {plano}"
+
+
+def test_banco_recusa_resultado_duplicado_e_comissao_incoerente(client):
+    from datetime import date
+
+    from app.models import Apolice, ComissaoPagar, Cotacao, Parcela
+    with SessionLocal() as db:
+        resultado = db.query(CotacaoResultado).first()
+        db.add(CotacaoResultado(cotacao_id=resultado.cotacao_id, seguradora=resultado.seguradora, status="ERRO"))
+        with pytest.raises(IntegrityError):  # uma resposta por seguradora em cada cotação
+            db.commit()
+        db.rollback()
+
+        cotacao = db.query(Cotacao).first()
+        apolice = Apolice(cotacao_id=cotacao.id, seguradora=Seguradora.TOO, numero="AP-CHECK", premio_total=100,
+                          parcelas_qtd=1)
+        parcela = Parcela(numero=1, vencimento=date.today(), valor=100)
+        apolice.itens.append(parcela)
+        db.add(apolice)
+        db.commit()
+        try:
+            for incoerente in (dict(tipo_beneficiario="CORRETOR", administradora_id=cotacao.administradora_id),
+                               dict(tipo_beneficiario="ADMINISTRADORA"),
+                               dict(tipo_beneficiario="OUTRO", administradora_id=cotacao.administradora_id)):
+                db.add(ComissaoPagar(parcela_id=parcela.id, beneficiario_nome="x", percentual=1, valor=1, **incoerente))
+                with pytest.raises(IntegrityError):
+                    db.commit()
+                db.rollback()
+        finally:
+            db.delete(db.get(Apolice, apolice.id))
+            db.commit()
+
+
+def test_relatorios_fazem_poucas_consultas_qualquer_que_seja_o_volume(client):
+    from datetime import date
+
+    from sqlalchemy import event
+
+    from app.models import GerenteComercial
+    from app.services import comissoes
+
+    def contar(funcao) -> int:
+        consultas = []
+        ouvir = lambda *a: consultas.append(a[2])  # noqa: E731
+        event.listen(engine, "before_cursor_execute", ouvir)
+        try:
+            funcao()
+        finally:
+            event.remove(engine, "before_cursor_execute", ouvir)
+        return len([c for c in consultas if c.lstrip().upper().startswith("SELECT")])
+
+    with SessionLocal() as db:
+        criados = [GerenteComercial(nome=f"Gerente de carga {i}") for i in range(12)]
+        db.add_all(criados)
+        db.commit()
+        try:
+            assert contar(lambda: comissoes.resultado_gerentes(db, date(2020, 1, 1), date(2099, 1, 1))) <= 4
+        finally:
+            for g in criados:
+                db.delete(g)
+            db.commit()

@@ -16,7 +16,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | Banco | SQLite local (`fianca.db`); Postgres no Render |
 | Hospedagem de testes | Render (`render.yaml`: serviço web + Postgres, plano free) |
 | Pasta do projeto | `U:\--2021\08-PROJETO FIANCA` |
-| Testes | `pytest -q` (93 testes, todos sem rede) |
+| Testes | `pytest -q` (97 testes, todos sem rede) |
 
 ### Situação das integrações
 
@@ -175,6 +175,27 @@ Exceções justificadas — colunas terminadas em `_id` que **não** são chave 
 | `credenciais_seguradora.client_id` | Não é referência a outra tabela: é o identificador de cliente (login) da corretora na API da seguradora |
 
 Tabelas soltas justificadas: **nenhuma**.
+
+### 4.2 Índices, restrições e consultas (revisão de desempenho de 30/11/2026)
+
+- **Toda chave estrangeira tem índice** (próprio, ou por ser a primeira coluna de uma restrição
+  única). Nem o SQLite nem o Postgres criam esse índice sozinhos; sem ele, listar os filhos de um
+  registro varre a tabela inteira. Também têm índice as datas usadas como filtro nos relatórios
+  (`apolices.inicio_vigencia`, `apolices.fim_vigencia`, `parcelas.comissao_recebida_em`,
+  `comissoes_pagar.pago_em`). São 40 índices no modelo.
+- **Uma resposta por seguradora em cada cotação**: índice único em
+  `cotacao_resultados (cotacao_id, seguradora)`.
+- **Comissão com exatamente um beneficiário, coerente com o tipo**: regra CHECK
+  `ck_comissoes_pagar_beneficiario` em `comissoes_pagar`.
+- **Busca por documento**: com o CPF/CNPJ completo usa igualdade (aproveita o índice); com parte do
+  número continua sendo "contém", que nenhum índice acelera.
+- **Relatórios**: o de gerentes faz quatro consultas no total (somas agrupadas por administradora),
+  e o de produção e o de apólices a vencer carregam os relacionamentos em bloco, em vez de uma
+  consulta por linha. O painel inicial só busca renovações e declarações das apólices exibidas.
+- `tests/test_modelo_dados.py` confere tudo isso: FK sem índice, índices presentes no banco e
+  usados nos planos de consulta, as duas restrições e o número de consultas do relatório de gerentes.
+- Banco existente: os índices novos são criados na subida (`ajustar_banco_existente`); a regra
+  CHECK em SQLite pronto exige `python -m scripts.reconstruir_banco_sqlite`.
 
 Bancos já existentes: o `create_all` cria tabelas novas e `ajustar_banco_existente()` acrescenta
 colunas, mas mudança de chave em tabela SQLite pronta exige o script acima. Antes de dados reais em

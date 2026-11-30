@@ -54,8 +54,10 @@ def painel(request: Request, db: Session = Depends(get_db), usuario: Usuario = D
     total = q.count()
     cotacoes = q.order_by(Cotacao.id.desc()).limit(LIMITE).all()
 
-    renovadas = {i for (i,) in db.query(Apolice.renovacao_de_id).filter(Apolice.renovacao_de_id.is_not(None))}
-    declaradas = {i for (i,) in db.query(ApoliceNaoRenovacao.apolice_id)}
+    ids = [a.id for c in cotacoes for a in c.apolices]  # só o que diz respeito às cotações exibidas
+    renovadas = {i for (i,) in db.query(Apolice.renovacao_de_id).filter(Apolice.renovacao_de_id.in_(ids))}
+    declaradas = {i for (i,) in db.query(ApoliceNaoRenovacao.apolice_id)
+                  .filter(ApoliceNaoRenovacao.apolice_id.in_(ids))}
     rotulos = {codigo: (rotulo, cor) for codigo, rotulo, cor in SITUACOES}
     contagem = {codigo: 0 for codigo, _, _ in SITUACOES}
     linhas, aguardando = [], 0

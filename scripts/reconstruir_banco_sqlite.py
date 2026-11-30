@@ -1,5 +1,5 @@
-"""Alinha um banco SQLite já existente ao modelo: recria as tabelas cujas chaves estrangeiras
-não conferem (o SQLite não permite acrescentar FK a uma tabela pronta) e mantém todos os dados.
+"""Alinha um banco SQLite já existente ao modelo: recria as tabelas cujas chaves estrangeiras ou
+regras CHECK não conferem (o SQLite não permite acrescentá-las a uma tabela pronta) e mantém os dados.
 
 Uso:  python -m scripts.reconstruir_banco_sqlite
 
@@ -16,6 +16,7 @@ import sqlite3
 import sys
 from datetime import datetime
 
+from sqlalchemy import CheckConstraint
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app import models  # noqa: F401 — registra as tabelas
@@ -47,7 +48,9 @@ def main() -> int:
         refeitas = []
         for tabela in Base.metadata.sorted_tables:
             modelo = {(fk.parent.name, fk.column.table.name) for fk in tabela.foreign_keys}
-            if _fks_do_banco(con, tabela.name) == modelo:
+            sql_atual = con.execute("SELECT sql FROM sqlite_master WHERE name = ?", (tabela.name,)).fetchone()[0]
+            regras = [c.name for c in tabela.constraints if isinstance(c, CheckConstraint) and c.name]
+            if _fks_do_banco(con, tabela.name) == modelo and all(r in sql_atual for r in regras):
                 continue
             nome, novo = tabela.name, f"novo_{tabela.name}"
             antigas = [r[1] for r in con.execute(f'PRAGMA table_info("{nome}")')]

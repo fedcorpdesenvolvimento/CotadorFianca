@@ -24,6 +24,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from dateutil.relativedelta import relativedelta
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..enums import Perfil, Seguradora
@@ -165,30 +166,43 @@ def apolices_vencidas_pendentes(db: Session, usuario: Usuario, hoje: date | None
 
 # ---------------- comissão do gerente comercial ----------------
 
+def _dinheiro(valor) -> Decimal:
+    return Decimal(str(valor or 0)).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+
+
 def resultado_gerentes(db: Session, de: date, ate: date) -> list[dict]:
     """Por gerente, no período: recebido das seguradoras, pago em comissões, resultado e a comissão dele.
 
     Regime de caixa: "recebido" conta a parcela pela data em que a comissão entrou
     (`comissao_recebida_em`); "pago" conta a comissão pela data do repasse (`pago_em`).
+    São quatro consultas no total, qualquer que seja o número de gerentes e administradoras.
     """
+    recebido = {adm_id: _dinheiro(total) for adm_id, total in (
+        db.query(Cotacao.administradora_id, func.sum(Parcela.comissao_seguradora))
+        .join(Apolice, Apolice.cotacao_id == Cotacao.id).join(Parcela, Parcela.apolice_id == Apolice.id)
+        .filter(Parcela.comissao_recebida_em >= de, Parcela.comissao_recebida_em <= ate)
+        .group_by(Cotacao.administradora_id))}
+    pago = {adm_id: _dinheiro(total) for adm_id, total in (
+        db.query(Cotacao.administradora_id, func.sum(ComissaoPagar.valor))
+        .join(Apolice, Apolice.cotacao_id == Cotacao.id).join(Parcela, Parcela.apolice_id == Apolice.id)
+        .join(ComissaoPagar, ComissaoPagar.parcela_id == Parcela.id)
+        .filter(ComissaoPagar.status == PAGA, ComissaoPagar.pago_em >= de, ComissaoPagar.pago_em <= ate)
+        .group_by(Cotacao.administradora_id))}
+    carteira: dict[int, list[Administradora]] = {}
+    for adm in (db.query(Administradora).filter(Administradora.gerente_id.is_not(None))
+                .order_by(Administradora.razao_social)):
+        carteira.setdefault(adm.gerente_id, []).append(adm)
+
     linhas = []
     for g in db.query(GerenteComercial).order_by(GerenteComercial.nome).all():
-        adms = db.query(Administradora).filter_by(gerente_id=g.id).order_by(Administradora.razao_social).all()
-        detalhe = []
-        for adm in adms:
-            base = db.query(Parcela).join(Apolice).join(Cotacao).filter(Cotacao.administradora_id == adm.id)
-            recebido = sum((p.comissao_seguradora or ZERO for p in base.filter(
-                Parcela.comissao_recebida_em >= de, Parcela.comissao_recebida_em <= ate)), ZERO)
-            pago = sum((c.valor for c in db.query(ComissaoPagar).join(Parcela).join(Apolice).join(Cotacao).filter(
-                Cotacao.administradora_id == adm.id, ComissaoPagar.status == PAGA,
-                ComissaoPagar.pago_em >= de, ComissaoPagar.pago_em <= ate)), ZERO)
-            if recebido or pago:
-                detalhe.append({"administradora": adm.nome, "recebido": recebido, "pago": pago,
-                                "resultado": recebido - pago})
-        recebido = sum((d["recebido"] for d in detalhe), ZERO)
-        pago = sum((d["pago"] for d in detalhe), ZERO)
-        resultado = recebido - pago
-        linhas.append({"gerente": g, "administradoras": len(adms), "detalhe": detalhe, "recebido": recebido,
-                       "pago": pago, "resultado": resultado,
+        adms = carteira.get(g.id, [])
+        detalhe = [{"administradora": adm.nome, "recebido": recebido.get(adm.id, ZERO), "pago": pago.get(adm.id, ZERO),
+                    "resultado": recebido.get(adm.id, ZERO) - pago.get(adm.id, ZERO)}
+                   for adm in adms if adm.id in recebido or adm.id in pago]
+        total_recebido = sum((d["recebido"] for d in detalhe), ZERO)
+        total_pago = sum((d["pago"] for d in detalhe), ZERO)
+        resultado = total_recebido - total_pago
+        linhas.append({"gerente": g, "administradoras": len(adms), "detalhe": detalhe, "recebido": total_recebido,
+                       "pago": total_pago, "resultado": resultado,
                        "comissao": _percentual(resultado, g.comissao_pct) if resultado > 0 else ZERO})
     return linhas

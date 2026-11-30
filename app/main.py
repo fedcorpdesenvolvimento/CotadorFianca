@@ -83,6 +83,14 @@ def ajustar_banco_existente() -> None:
                 logger.info("Coluna %s.%s criada.", tabela, coluna)
         if pg:  # o documento do pretendente passou de 11 para 14 dígitos (SQLite não limita o tamanho)
             conn.execute(text("ALTER TABLE cotacoes ALTER COLUMN cpf TYPE VARCHAR(14)"))
+        # create_all não cria índice novo em tabela que já existe
+        inspetor = inspect(conn)
+        for tabela in Base.metadata.sorted_tables:
+            existentes = {i["name"] for i in inspetor.get_indexes(tabela.name)}
+            for indice in tabela.indexes:
+                if indice.name not in existentes:
+                    indice.create(conn)
+                    logger.info("Índice %s criado.", indice.name)
 
 
 def _aplicar_retencao() -> None:

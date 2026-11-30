@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
-    Boolean, Date, DateTime, Enum, ForeignKey, Integer, LargeBinary, Numeric, String, Text,
+    Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text,
     UniqueConstraint, JSON,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -77,7 +77,7 @@ class CredencialSeguradora(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     corretora_id: Mapped[int] = mapped_column(ForeignKey("corretoras.id"))
-    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA), index=True)
     ambiente: Mapped[Ambiente] = mapped_column(_enum(Ambiente), default=Ambiente.HOMOLOGACAO)
     base_url: Mapped[str | None] = mapped_column(String(300))
     client_id: Mapped[str | None] = mapped_column(String(300))
@@ -130,12 +130,12 @@ class Administradora(Base):
     cidade: Mapped[str | None] = mapped_column(String(100))
     uf: Mapped[str | None] = mapped_column(String(2))
     # Corretora usada quando um usuário CLIENTE desta administradora faz cotação
-    corretora_padrao_id: Mapped[int | None] = mapped_column(ForeignKey("corretoras.id"))
+    corretora_padrao_id: Mapped[int | None] = mapped_column(ForeignKey("corretoras.id"), index=True)
     # Libera as consultas automáticas pagas (BigData) no formulário de cotação desta administradora
     consulta_automatica: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Comercial: % de comissão da administradora e o gerente comercial responsável
     comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")
-    gerente_id: Mapped[int | None] = mapped_column(ForeignKey("gerentes_comerciais.id"))
+    gerente_id: Mapped[int | None] = mapped_column(ForeignKey("gerentes_comerciais.id"), index=True)
     # Logo exibido no menu dos usuários desta administradora (PNG ou JPEG; `deferred` = só carrega quando usado)
     logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     logo_mime: Mapped[str | None] = mapped_column(String(20))
@@ -161,7 +161,7 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(200))
     perfil: Mapped[Perfil] = mapped_column(_enum(Perfil))
     # Obrigatório para perfil CLIENTE
-    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"))
+    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"), index=True)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     ultimo_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -179,7 +179,7 @@ class ConsultaExterna(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
-    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"))
+    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"), index=True)
     tipo: Mapped[str] = mapped_column(String(20))        # PESSOA | EMPRESA | CEP
     referencia: Mapped[str] = mapped_column(String(20))  # documento MASCARADO ou CEP
     resultado: Mapped[str] = mapped_column(String(20))   # OK | NAO_ENCONTRADO | ERRO
@@ -208,9 +208,9 @@ class Cotacao(Base):
     __tablename__ = "cotacoes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    administradora_id: Mapped[int] = mapped_column(ForeignKey("administradoras.id"))
-    corretora_id: Mapped[int] = mapped_column(ForeignKey("corretoras.id"))
-    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    administradora_id: Mapped[int] = mapped_column(ForeignKey("administradoras.id"), index=True)
+    corretora_id: Mapped[int] = mapped_column(ForeignKey("corretoras.id"), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
     status: Mapped[StatusCotacao] = mapped_column(_enum(StatusCotacao), default=StatusCotacao.PROCESSANDO)
 
     # Pretendente (locatário)
@@ -290,10 +290,12 @@ class CotacaoResultado(Base):
     """Resposta de UMA seguradora para uma cotação."""
 
     __tablename__ = "cotacao_resultados"
+    # Uma resposta por seguradora em cada cotação (índice único: também serve às buscas por cotação)
+    __table_args__ = (Index("uq_cotacao_resultados_cotacao_seguradora", "cotacao_id", "seguradora", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
-    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
+    seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA), index=True)
     status: Mapped[StatusResultado] = mapped_column(_enum(StatusResultado))
     protocolo: Mapped[str | None] = mapped_column(String(100))
     premio_mensal: Mapped[Decimal | None] = mapped_column(Money)
@@ -321,7 +323,7 @@ class Notificacao(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
-    cotacao_id: Mapped[int | None] = mapped_column(ForeignKey("cotacoes.id"))
+    cotacao_id: Mapped[int | None] = mapped_column(ForeignKey("cotacoes.id"), index=True)
     mensagem: Mapped[str] = mapped_column(String(300))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     lida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -333,13 +335,13 @@ class Documento(Base):
     __tablename__ = "documentos"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
+    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"), index=True)
     tipo: Mapped[TipoDocumento] = mapped_column(_enum(TipoDocumento))
     nome_arquivo: Mapped[str] = mapped_column(String(200))
     mime: Mapped[str] = mapped_column(String(100), default="application/pdf")
     conteudo: Mapped[bytes] = mapped_column(LargeBinary)
     descricao: Mapped[str | None] = mapped_column(String(300))
-    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
     cotacao: Mapped[Cotacao] = relationship(back_populates="documentos")
@@ -389,7 +391,7 @@ class AdministradoraCorretor(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     administradora_id: Mapped[int] = mapped_column(ForeignKey("administradoras.id"))
-    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"))
+    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"), index=True)
     comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
 
     administradora: Mapped[Administradora] = relationship(back_populates="corretores")
@@ -414,7 +416,7 @@ class CotacaoCorretor(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
-    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"))
+    corretor_id: Mapped[int] = mapped_column(ForeignKey("corretores.id"), index=True)
     comissao_pct: Mapped[Decimal] = mapped_column(Pct, default=0)
 
     cotacao: Mapped[Cotacao] = relationship(back_populates="corretores")
@@ -428,19 +430,19 @@ class Apolice(Base):
     __table_args__ = (UniqueConstraint("seguradora", "numero"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"))
+    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"), index=True)
     seguradora: Mapped[Seguradora] = mapped_column(_enum(Seguradora), ForeignKey(FK_SEGURADORA))
     numero: Mapped[str] = mapped_column(String(60))
     premio_total: Mapped[Decimal] = mapped_column(Money)
     premio_liquido: Mapped[Decimal | None] = mapped_column(Money)  # base de TODAS as comissões
     parcelas_qtd: Mapped[int] = mapped_column(Integer)  # 1 = à vista
-    inicio_vigencia: Mapped[date | None] = mapped_column(Date)
+    inicio_vigencia: Mapped[date | None] = mapped_column(Date, index=True)
     fim_vigencia: Mapped[date | None] = mapped_column(Date, index=True)
     # Preenchido quando esta apólice é RENOVAÇÃO de outra (vazio = seguro novo)
-    renovacao_de_id: Mapped[int | None] = mapped_column(ForeignKey("apolices.id"))
+    renovacao_de_id: Mapped[int | None] = mapped_column(ForeignKey("apolices.id"), index=True)
     comissao_seguradora_pct: Mapped[Decimal | None] = mapped_column(Pct)  # o que a Peaga recebia na data do registro
     comissao_quitada_em: Mapped[date | None] = mapped_column(Date)  # seguradora antecipou toda a comissão
-    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
     cotacao: Mapped[Cotacao] = relationship(back_populates="apolices")
@@ -458,7 +460,7 @@ class ApoliceNaoRenovacao(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"), unique=True)
-    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
     usuario_email: Mapped[str] = mapped_column(String(200))  # cópia: prova de quem declarou
     frase: Mapped[str] = mapped_column(String(500))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
@@ -472,7 +474,7 @@ class Parcela(Base):
     __tablename__ = "parcelas"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"))
+    apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"), index=True)
     numero: Mapped[int] = mapped_column(Integer)
     vencimento: Mapped[date] = mapped_column(Date)
     valor: Mapped[Decimal] = mapped_column(Money)
@@ -480,7 +482,7 @@ class Parcela(Base):
     origem_pagamento: Mapped[str | None] = mapped_column(String(20))  # MANUAL | IMPORTACAO | API
     # Comissão que a Peaga recebe da seguradora por esta parcela e quando entrou
     comissao_seguradora: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")
-    comissao_recebida_em: Mapped[date | None] = mapped_column(Date)
+    comissao_recebida_em: Mapped[date | None] = mapped_column(Date, index=True)
 
     apolice: Mapped[Apolice] = relationship(back_populates="itens")
     comissoes: Mapped[list["ComissaoPagar"]] = relationship(
@@ -491,17 +493,22 @@ class ComissaoPagar(Base):
     """Contas a pagar: comissão devida a uma administradora ou corretor por uma parcela."""
 
     __tablename__ = "comissoes_pagar"
+    # Exatamente um beneficiário, coerente com o tipo
+    __table_args__ = (CheckConstraint(
+        "(tipo_beneficiario = 'ADMINISTRADORA' AND administradora_id IS NOT NULL AND corretor_id IS NULL) OR "
+        "(tipo_beneficiario = 'CORRETOR' AND corretor_id IS NOT NULL AND administradora_id IS NULL)",
+        name="ck_comissoes_pagar_beneficiario"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    parcela_id: Mapped[int] = mapped_column(ForeignKey("parcelas.id"))
+    parcela_id: Mapped[int] = mapped_column(ForeignKey("parcelas.id"), index=True)
     tipo_beneficiario: Mapped[str] = mapped_column(String(20))  # ADMINISTRADORA | CORRETOR
-    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"))
-    corretor_id: Mapped[int | None] = mapped_column(ForeignKey("corretores.id"))
+    administradora_id: Mapped[int | None] = mapped_column(ForeignKey("administradoras.id"), index=True)
+    corretor_id: Mapped[int | None] = mapped_column(ForeignKey("corretores.id"), index=True)
     beneficiario_nome: Mapped[str] = mapped_column(String(200))  # cópia do nome na data do registro
     percentual: Mapped[Decimal] = mapped_column(Pct)
     valor: Mapped[Decimal] = mapped_column(Money)
     status: Mapped[str] = mapped_column(String(12), default="PREVISTA", index=True)  # PREVISTA | LIBERADA | PAGA
-    pago_em: Mapped[date | None] = mapped_column(Date)
+    pago_em: Mapped[date | None] = mapped_column(Date, index=True)
 
     parcela: Mapped[Parcela] = relationship(back_populates="comissoes")
 
@@ -513,7 +520,7 @@ class Sinistro(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     apolice_id: Mapped[int] = mapped_column(ForeignKey("apolices.id"), index=True)
-    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
     tipo: Mapped[str] = mapped_column(String(20))          # ALUGUEL | DANOS | MULTA | PINTURA | OUTRO
     data_ocorrencia: Mapped[date] = mapped_column(Date)
     valor_reclamado: Mapped[Decimal | None] = mapped_column(Money)
