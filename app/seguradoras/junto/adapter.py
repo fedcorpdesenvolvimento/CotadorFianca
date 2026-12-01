@@ -14,7 +14,7 @@ atende pessoa física (enums.SEGURADORAS_SOMENTE_PJ). O que o formulário do por
 - `meses_importancia_segurada` (opcional): importância segurada = total mensal × este número.
   Sem ele, usa a vigência do contrato em meses.
 
-Passo a passo (o mesmo de `junto_garantia.py`, na raiz, feito pelas operações do conector):
+Passo a passo (o mesmo de `referencia/junto_garantia.py`, feito pelas operações do conector):
   1. tomador: consulta e, se preciso, cadastra (`policyholders_get` / `policyholders_create`);
   2. limite e taxa na modalidade (`policyholders_rates`); sem limite, vai para análise;
   3. cotação (`traditional_create`).
@@ -32,10 +32,10 @@ from decimal import Decimal, InvalidOperation
 
 from dateutil.relativedelta import relativedelta
 
-from ..enums import Seguradora, StatusResultado
-from ..validators import fmt_moeda
-from .base import Cobertura, CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
-from .clients.junto_mcp import JuntoMcpClient, JuntoMcpError
+from ...enums import Seguradora, StatusResultado
+from ...validators import fmt_moeda
+from ..base import Cobertura, CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
+from .mcp import JuntoMcpClient, JuntoMcpError
 
 FERRAMENTA_COTACAO = "guarantee_v2_traditional_create"
 FERRAMENTA_CONSULTA_TOMADOR = "guarantee_v2_policyholders_get"

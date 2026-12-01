@@ -6,9 +6,9 @@ Quando chegar, implementar `_montar_payload` e `_interpretar_resposta`.
 
 from __future__ import annotations
 
-from ..enums import Seguradora
-from .base import CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
-from .clients.too_seguros import TooSegurosClient, TooSegurosConfig
+from ...enums import Seguradora
+from ..base import CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
+from .cliente import TooSegurosClient, TooSegurosConfig
 
 UAT_URL = "https://openapi-uat.tooseguros.com.br"
 COTACAO_PATH = None  # TODO: preencher quando a Too enviar a especificação

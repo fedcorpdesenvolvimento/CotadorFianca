@@ -58,6 +58,11 @@ Mostra as cotações mais recentes, cada uma com a sua situação.
 - **Pendências** indica o que falta resolver; passe o mouse ou leia o texto abaixo do número.
 - **Dias p/ venc.** são os dias até o fim da vigência da apólice ou até a cotação perder a validade.
 - Os ícones à direita abrem a cotação, a apólice e o cadastro de sinistro.
+- O ícone de **prancheta** abre "Visualizar proposta", uma janela com todos os dados: situação, imobiliária,
+  resposta de cada seguradora, vigência, apólice, coberturas, imóvel, pretendente e, quando há apólice,
+  o pagamento. O percentual de comissão só aparece para quem tem a área Financeiro.
+- Em **opções** ficam os Anexos (documentos da cotação) e as Observações, que podem ser lidas e alteradas
+  ali mesmo.
 
 O **sino** no alto da tela avisa quando uma seguradora responde depois (por exemplo, após analisar
 o cadastro do cliente).
@@ -71,7 +76,11 @@ o cadastro do cliente).
    o nome é preenchido sozinho e aparece a situação do documento na Receita.
 3. Digite o CEP: logradouro, bairro, cidade e UF são preenchidos; complete número e complemento.
 4. Informe vigência, início, índice de reajuste e os valores mensais.
-5. Marque as coberturas opcionais e as seguradoras a consultar, e envie.
+5. Em "Garantia e condições comerciais", escolha o múltiplo da garantia (quantas vezes o valor mensal
+   fica garantido; o padrão é 30) e, se for o caso, o percentual de desconto ou de agravo. Só um dos
+   dois pode ser preenchido; em branco, vale o desconto cadastrado para cada seguradora. Marque também
+   se o locatário já ocupa o imóvel.
+6. Marque as coberturas opcionais e as seguradoras a consultar, e envie.
 
 A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
 
@@ -79,6 +88,17 @@ A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
 
 Na tela da cotação aparecem as respostas de cada seguradora. Marque as aceitas que devem entrar no
 PDF e clique em "Gerar PDF". Os PDFs e anexos ficam em "Documentos".
+
+### Contratação
+
+Depois de escolher a seguradora, clique em **Contratar** na linha dela (tela da cotação). A segunda tela
+mostra a seguradora e os valores escolhidos e pede os dados do proprietário do imóvel (locador), todos
+obrigatórios: CPF ou CNPJ, nome, data de nascimento (só para pessoa física), e-mail, telefone e endereço
+completo. O estado civil é opcional. Ao confirmar, a equipe de fiança recebe um e-mail com os dados da
+contratação (seguradora, valores, contrato, pretendente e proprietário); se a contratação for alterada,
+recebe outro. Enquanto a apólice não for registrada, a contratação pode ser alterada, inclusive para trocar de
+seguradora. No painel, a cotação passa a mostrar a pendência "Contratação solicitada: falta registrar a
+apólice". Os dados do proprietário aparecem na cotação e em "Visualizar proposta".
 
 ### Telas protegidas
 

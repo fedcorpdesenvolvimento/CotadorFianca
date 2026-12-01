@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -9,19 +10,24 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..enums import (
-    COBERTURAS_OPCIONAIS, COMPONENTES_LOCACAO, UFS, FinalidadeImovel, IndiceReajuste, Perfil,
+    COBERTURAS_OPCIONAIS, COMPONENTES_LOCACAO, ESTADOS_CIVIS, MULTIPLO_GARANTIA_PADRAO, MULTIPLOS_GARANTIA, UFS, FinalidadeImovel, IndiceReajuste, Perfil,
     PERFIS_CADASTROS, PERFIS_FINANCEIRO, SEGURADORAS_SOMENTE_PJ, Seguradora, StatusCotacao, StatusResultado,
     TipoDocumento,
 )
 from ..models import (
-    Administradora, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
+    Administradora, Contratacao, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
 )
 from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
-from ..services import auditoria, comissoes, retencao
+from ..config import get_settings
+from ..services import acesso, auditoria, comissoes, email, retencao
 from ..services.cotacao_service import processar_cotacao
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
 from ..templating import flash, render
-from ..validators import cpf_cnpj_valido, email_valido, parse_moeda, so_digitos, telefone_valido
+from .home import SITUACOES, situacao_da_cotacao
+from ..validators import (
+    cpf_cnpj_valido, email_valido, fmt_cpf_cnpj, fmt_moeda, fmt_telefone, parse_moeda, parse_pct, rotulo_documento,
+    so_digitos, telefone_valido,
+)
 
 router = APIRouter(prefix="/cotacoes")
 
@@ -40,6 +46,7 @@ def _ctx_form(db: Session, usuario: Usuario) -> dict:
         if usuario.perfil != Perfil.CLIENTE else [],
         indices=list(IndiceReajuste), finalidades=list(FinalidadeImovel), ufs=UFS,
         componentes=COMPONENTES_LOCACAO, opcionais=COBERTURAS_OPCIONAIS, seguradoras=list(Seguradora),
+        multiplos=MULTIPLOS_GARANTIA, multiplo_padrao=MULTIPLO_GARANTIA_PADRAO,
     )
 
 
@@ -143,6 +150,17 @@ def _validar(form, usuario: Usuario, db: Session) -> tuple[dict, dict]:
     if "valor_aluguel" not in e and parse_moeda(f.get("valor_aluguel")) <= 0:
         e["valor_aluguel"] = "Informe o valor do aluguel."
 
+    f["multiplo_garantia"] = f.get("multiplo_garantia") or str(MULTIPLO_GARANTIA_PADRAO)
+    if f["multiplo_garantia"] not in [str(m) for m in MULTIPLOS_GARANTIA]:
+        e["multiplo_garantia"] = "Selecione o múltiplo da garantia."
+    for campo, rotulo in [("desconto_pct", "Desconto"), ("agravo_pct", "Agravo")]:
+        try:
+            parse_pct(f.get(campo))
+        except ValueError:
+            e[campo] = f"{rotulo}: informe um percentual de 0 a 100."
+    if not {"desconto_pct", "agravo_pct"} & e.keys() and parse_pct(f.get("desconto_pct")) and parse_pct(f.get("agravo_pct")):
+        e["agravo_pct"] = "Informe desconto ou agravo, nunca os dois."
+
     validas = [s for s in f["seguradoras"] if s in Seguradora.__members__]
     # Pretendente pessoa física: seguradoras que só trabalham com pessoa jurídica ficam de fora.
     f["fora_por_pf"] = []
@@ -173,6 +191,8 @@ async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario
         indice_reajuste=IndiceReajuste(f["indice_reajuste"]), observacoes=f.get("observacoes") or None,
         **{campo: parse_moeda(f.get(campo)) for campo, _ in COMPONENTES_LOCACAO},
         **{campo: campo in form for campo, _ in COBERTURAS_OPCIONAIS},
+        multiplo_garantia=int(f["multiplo_garantia"]), imovel_habitado="imovel_habitado" in form,
+        desconto_pct=parse_pct(f.get("desconto_pct")), agravo_pct=parse_pct(f.get("agravo_pct")),
     )
     db.add(c)
     db.commit()
@@ -240,6 +260,245 @@ async def gerar_pdf(cotacao_id: int, request: Request, db: Session = Depends(get
     auditoria.registrar(db, request, usuario, auditoria.GERAR_PDF, "Cotacao", c.id, f"documento {doc.id}")
     flash(request, f"PDF gerado com {len(escolhidos)} seguradora(s).")
     return RedirectResponse(f"/documentos/{doc.id}/download", status_code=303)
+
+
+# ---------------- contratação: seguradora escolhida + proprietário ----------------
+
+CAMPOS_ENDERECO = [("logradouro", "Logradouro"), ("numero", "Número"), ("bairro", "Bairro"), ("cidade", "Cidade")]
+
+
+def _resultado_para_contratar(c: Cotacao, resultado_id: str) -> CotacaoResultado:
+    """A seguradora escolhida precisa ter ACEITADO esta cotação; sem escolha, vale a já contratada ou a única aceita."""
+    if c.anonimizada_em:
+        raise HTTPException(409, "Cotação com os dados pessoais excluídos: não pode ser contratada.")
+    if c.apolices:
+        raise HTTPException(409, "Esta cotação já tem apólice registrada.")
+    aceitos = c.resultados_aceitos
+    if str(resultado_id).isdigit():
+        escolhido = next((r for r in aceitos if r.id == int(resultado_id)), None)
+    elif c.contratacao:
+        escolhido = next((r for r in aceitos if r.id == c.contratacao.resultado_id), None)
+    else:
+        escolhido = aceitos[0] if len(aceitos) == 1 else None
+    if escolhido is None:
+        raise HTTPException(400, "Escolha, na cotação, uma seguradora que tenha aceitado.")
+    return escolhido
+
+
+def _validar_proprietario(form) -> tuple[dict, dict]:
+    f = {k: str(v).strip() for k, v in form.items()}
+    e: dict[str, str] = {}
+    doc = so_digitos(f.get("documento"))
+    if not cpf_cnpj_valido(doc):
+        e["documento"] = "CPF ou CNPJ inválido."
+    if len(f.get("nome", "")) < 3:
+        e["nome"] = "Informe o nome completo."
+    f["_nascimento"] = None
+    if len(doc) == 14:
+        f["nascimento"] = ""  # pessoa jurídica não tem data de nascimento
+    else:
+        try:
+            nascimento = date.fromisoformat(f.get("nascimento", ""))
+            if not date(1900, 1, 1) <= nascimento <= date.today():
+                raise ValueError
+            f["_nascimento"] = nascimento
+        except ValueError:
+            e["nascimento"] = "Informe a data de nascimento."
+    if f.get("estado_civil") and f["estado_civil"] not in ESTADOS_CIVIS:
+        e["estado_civil"] = "Selecione um estado civil da lista."
+    if not email_valido(f.get("email", "")):
+        e["email"] = "E-mail inválido."
+    if not telefone_valido(f.get("telefone", "")):
+        e["telefone"] = "Telefone com DDD (10 ou 11 dígitos)."
+    if len(so_digitos(f.get("cep"))) != 8:
+        e["cep"] = "CEP com 8 dígitos."
+    for campo, rotulo in CAMPOS_ENDERECO:
+        if not f.get(campo):
+            e[campo] = f"{rotulo} obrigatório."
+    if f.get("uf") not in UFS:
+        e["uf"] = "Selecione a UF."
+    return f, e
+
+
+def _tela_contratar(request: Request, c: Cotacao, r: CotacaoResultado, dados: dict, erros: dict, status: int = 200):
+    return render(request, "cotacoes/contratar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
+                  ufs=UFS, aceitos=c.resultados_aceitos, estados_civis=ESTADOS_CIVIS)
+
+
+def _avisar_contratacao(db: Session, request: Request, c: Cotacao, r: CotacaoResultado, k: Contratacao,
+                        usuario: Usuario, nova: bool) -> None:
+    """E-mail à equipe de fiança com os dados da contratação (EMAIL_CONTRATACAO; vazio = não avisa).
+
+    Leva dados pessoais: vai marcado como sensível, e o conteúdo é apagado da fila depois do envio.
+    """
+    destino = get_settings().email_contratacao
+    if not destino:
+        return
+    base = acesso.url_do_portal(request)
+    fim = c.inicio_vigencia + relativedelta(months=c.vigencia_meses)
+    nascimento = k.proprietario_nascimento.strftime("%d/%m/%Y") if k.proprietario_nascimento else ""
+    blocos = [
+        ("Contratação", [("Cotação", c.codigo), ("Seguradora escolhida", r.seguradora.rotulo),
+                         ("Prêmio total", fmt_moeda(r.premio_total)), ("Prêmio mensal", fmt_moeda(r.premio_mensal)),
+                         ("Protocolo na seguradora", r.protocolo or ""),
+                         ("Valores simulados", "Sim" if r.simulado else "Não"),
+                         ("Imobiliária", c.administradora.nome), ("Solicitada por", f"{usuario.nome} ({usuario.email})")]),
+        ("Contrato", [("Vigência", f"{c.inicio_vigencia:%d/%m/%Y} a {fim:%d/%m/%Y} ({c.vigencia_meses} meses)"),
+                      ("Total mensal", fmt_moeda(c.total_mensal)), ("Imóvel", c.endereco_completo)]),
+        ("Pretendente (locatário)", [("Nome", c.nome), (rotulo_documento(c.cpf), fmt_cpf_cnpj(c.cpf)),
+                                     ("E-mail", c.email), ("Telefone", fmt_telefone(c.telefone))]),
+        ("Proprietário (locador)", [("Nome", k.proprietario_nome),
+                                    (rotulo_documento(k.proprietario_documento), fmt_cpf_cnpj(k.proprietario_documento)),
+                                    ("Data de nascimento", nascimento), ("Estado civil", k.proprietario_estado_civil or ""),
+                                    ("E-mail", k.proprietario_email), ("Telefone", fmt_telefone(k.proprietario_telefone)),
+                                    ("Endereço", k.endereco_completo)]),
+    ]
+    titulo = f"Contratação {'confirmada' if nova else 'alterada'}: {c.codigo} · {r.seguradora.rotulo}"
+    email.enfileirar(db, destino, titulo, email.email_contratacao(titulo, blocos, f"{base}/cotacoes/{c.id}", base),
+                     usuario.id, sensivel=True)
+
+
+@router.get("/{cotacao_id}/contratar")
+def contratar_form(cotacao_id: int, request: Request, resultado_id: str = "", db: Session = Depends(get_db),
+                   usuario: Usuario = Depends(exigir_operacao)):
+    """Segunda tela: depois de escolher a seguradora, os dados do proprietário para finalizar o seguro."""
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    r = _resultado_para_contratar(c, resultado_id)
+    dados, k = {}, c.contratacao
+    if k:
+        auditoria.registrar(db, request, usuario, auditoria.VISUALIZAR, "Contratacao", k.id)
+        dados = dict(documento=fmt_cpf_cnpj(k.proprietario_documento), nome=k.proprietario_nome,
+                     nascimento=k.proprietario_nascimento.isoformat() if k.proprietario_nascimento else "",
+                     email=k.proprietario_email, telefone=k.proprietario_telefone, cep=k.cep,
+                     estado_civil=k.proprietario_estado_civil or "",
+                     logradouro=k.logradouro, numero=k.numero, complemento=k.complemento or "", bairro=k.bairro,
+                     cidade=k.cidade, uf=k.uf)
+    return _tela_contratar(request, c, r, dados, {})
+
+
+@router.post("/{cotacao_id}/contratar", dependencies=[Depends(validar_csrf)])
+async def contratar(cotacao_id: int, request: Request, db: Session = Depends(get_db),
+                    usuario: Usuario = Depends(exigir_operacao)):
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    form = await request.form()
+    r = _resultado_para_contratar(c, str(form.get("resultado_id") or ""))
+    f, erros = _validar_proprietario(form)
+    if erros:
+        return _tela_contratar(request, c, r, f, erros, 422)
+    nova = c.contratacao is None
+    k = c.contratacao or Contratacao(cotacao_id=c.id)
+    k.resultado_id, k.usuario_id = r.id, usuario.id
+    k.proprietario_nome, k.proprietario_documento = f["nome"], so_digitos(f["documento"])
+    k.proprietario_nascimento, k.proprietario_email = f["_nascimento"], f["email"].lower()
+    k.proprietario_telefone, k.cep = so_digitos(f["telefone"]), so_digitos(f["cep"])
+    k.logradouro, k.numero, k.complemento = f["logradouro"], f["numero"], f.get("complemento") or None
+    k.bairro, k.cidade, k.uf = f["bairro"], f["cidade"], f["uf"]
+    k.proprietario_estado_civil = f.get("estado_civil") or None
+    if nova:
+        c.contratacao = k
+    db.flush()
+    _avisar_contratacao(db, request, c, r, k, usuario, nova)  # na mesma transação da contratação
+    # A trilha registra a seguradora escolhida, nunca os dados do proprietário.
+    auditoria.registrar(db, request, usuario, auditoria.CRIAR if nova else auditoria.ALTERAR, "Contratacao", k.id,
+                        f"cotação {c.id}; {r.seguradora.value}")
+    db.commit()
+    flash(request, f"Contratação da cotação {c.codigo} com a {r.seguradora.rotulo} "
+                   f"{'solicitada' if nova else 'atualizada'}. Falta registrar a apólice emitida.")
+    return RedirectResponse(f"/cotacoes/{c.id}", status_code=303)
+
+
+# ---------------- proposta (consulta completa) e observações ----------------
+
+ROTULOS_RESULTADO = {StatusResultado.ACEITA: "Pré-aprovado", StatusResultado.RECUSADA: "Recusado",
+                     StatusResultado.EM_ANALISE: "Em análise", StatusResultado.ERRO: "Erro na consulta"}
+
+
+def _janela(request: Request, parcial: str, titulo: str, **ctx):
+    """O painel pede só o miolo (cabeçalho X-Requested-With) e mostra em janela; aberto direto, vira página."""
+    if request.headers.get("x-requested-with") == "fetch":
+        return render(request, parcial, **ctx)
+    return render(request, "cotacoes/janela.html", parcial=parcial, titulo=titulo, **ctx)
+
+
+def dados_proposta(c: Cotacao, usuario: Usuario, hoje: date) -> dict:
+    """Tudo o que a consulta da proposta mostra, já calculado."""
+    situacao = situacao_da_cotacao(c, hoje)
+    rotulo, cor = next((r, cor) for codigo, r, cor in SITUACOES if codigo == situacao)
+    apolice = c.apolices[-1] if c.apolices else None
+    seguradoras = []
+    for r in c.resultados:
+        da_seguradora = next((a for a in reversed(c.apolices) if a.seguradora == r.seguradora), None)
+        status = ROTULOS_RESULTADO[r.status]
+        if da_seguradora:
+            fim = da_seguradora.fim_vigencia
+            status = "Vigente" if fim is None or fim >= hoje else "Vencido"
+        elif c.contratacao and c.contratacao.resultado_id == r.id:
+            status = "Contratação solicitada"
+        elif (r.status == StatusResultado.ACEITA and r.validade_dias
+              and c.criado_em.date() + timedelta(days=r.validade_dias) < hoje):
+            status = "Expirado"
+        parcelas = None
+        if da_seguradora is None and r.premio_total and r.parcelas_max:
+            parcela = (r.premio_total / r.parcelas_max).quantize(Decimal("0.01"))
+            parcelas = f"até {r.parcelas_max} x R$ {parcela:.2f}".replace(".", ",")
+        seguradoras.append(dict(
+            nome=r.seguradora.rotulo, status=status, protocolo=r.protocolo, simulado=r.simulado, lmi=r.lmi_total,
+            valor_total=da_seguradora.premio_total if da_seguradora else r.premio_total, parcelas=parcelas,
+            apolice=da_seguradora.numero if da_seguradora else None,
+            mensagem=r.mensagem if r.status != StatusResultado.ACEITA else None))
+    resultado_contratado = next((r for r in c.resultados if apolice and r.seguradora == apolice.seguradora), None)
+    itens = apolice.itens if apolice else []
+    abertas = [i.vencimento for i in itens if not i.paga_em]
+    return dict(
+        c=c, situacao=situacao, rotulo=rotulo, cor=cor, apolice=apolice, seguradoras=seguradoras,
+        tipo="RENOVAÇÃO" if apolice and apolice.renovacao_de_id else "NOVO",
+        inicio=(apolice.inicio_vigencia if apolice and apolice.inicio_vigencia else c.inicio_vigencia),
+        fim=(apolice.fim_vigencia if apolice and apolice.fim_vigencia
+             else c.inicio_vigencia + relativedelta(months=c.vigencia_meses)),
+        protocolo=resultado_contratado.protocolo if resultado_contratado else None,
+        valor_parcela=itens[0].valor if itens else None, pagas=sum(1 for i in itens if i.paga_em),
+        proximo=min(abertas) if abertas else None,
+        contratacao=c.contratacao,
+        # comissão: só para quem tem a área Financeiro
+        comissao_pct=(apolice.comissao_seguradora_pct if apolice and usuario.perfil in PERFIS_FINANCEIRO else None),
+    )
+
+
+@router.get("/{cotacao_id}/proposta")
+def proposta(cotacao_id: int, request: Request, db: Session = Depends(get_db),
+             usuario: Usuario = Depends(exigir_operacao)):
+    """Consulta com todos os dados da proposta: seguradoras, seguro, coberturas, pretendente e pagamento."""
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    auditoria.registrar(db, request, usuario, auditoria.VISUALIZAR, "Cotacao", c.id, "proposta")
+    return _janela(request, "cotacoes/_proposta.html", f"Visualizar proposta {c.codigo}",
+                   prop=dados_proposta(c, usuario, date.today()),
+                   componentes=COMPONENTES_LOCACAO, opcionais=COBERTURAS_OPCIONAIS)
+
+
+@router.get("/{cotacao_id}/observacoes")
+def observacoes_form(cotacao_id: int, request: Request, voltar: str = "/", db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(exigir_operacao)):
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    auditoria.registrar(db, request, usuario, auditoria.VISUALIZAR, "Cotacao", c.id, "observações")
+    return _janela(request, "cotacoes/_observacoes.html", f"Observações da cotação {c.codigo}", c=c, voltar=voltar)
+
+
+@router.post("/{cotacao_id}/observacoes", dependencies=[Depends(validar_csrf)])
+async def observacoes_salvar(cotacao_id: int, request: Request, db: Session = Depends(get_db),
+                             usuario: Usuario = Depends(exigir_operacao)):
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    f = await request.form()
+    voltar = str(f.get("voltar") or "/")
+    destino = RedirectResponse(voltar if voltar.startswith("/") and not voltar.startswith("//") else "/",
+                               status_code=303)
+    if c.anonimizada_em:
+        flash(request, "Cotação com os dados pessoais excluídos: as observações não podem ser alteradas.", "erro")
+        return destino
+    c.observacoes = str(f.get("observacoes") or "").strip()[:2000] or None
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "Cotacao", c.id, "observações")
+    db.commit()
+    flash(request, f"Observações da cotação {c.codigo} salvas.")
+    return destino
 
 
 @router.post("/{cotacao_id}/reprocessar", dependencies=[Depends(validar_csrf)])

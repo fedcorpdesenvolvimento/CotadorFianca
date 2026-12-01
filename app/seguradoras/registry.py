@@ -6,8 +6,11 @@ from ..config import get_settings
 from ..enums import Seguradora
 from .base import SeguradoraAdapter
 from .mock import MockAdapter
+from .allianz import AllianzAdapter
 from .junto import JuntoAdapter
-from .pendentes import AllianzAdapter, PortoAdapter, PottencialAdapter, TokioAdapter
+from .porto import PortoAdapter
+from .pottencial import PottencialAdapter
+from .tokio import TokioAdapter
 from .too import TooAdapter
 
 ADAPTERS_REAIS: dict[Seguradora, type[SeguradoraAdapter]] = {

@@ -3,6 +3,9 @@
 Cada seguradora implementa um adapter que recebe `PedidoCotacao` (formato interno,
 igual para todas) e devolve `RespostaCotacao`. Toda a tradução de/para o formato
 da API da seguradora fica DENTRO do adapter.
+
+Cada seguradora tem a própria pasta (too/, junto/, pottencial/, porto/, tokio/, allianz/), com o
+adapter, o client HTTP e o material de referência daquele relacionamento.
 """
 
 from __future__ import annotations
@@ -66,6 +69,12 @@ class PedidoCotacao:
     # corretora / administradora
     corretora_cnpj: str
     administradora_cnpj: str
+    # condições da garantia e comerciais (percentuais de 0 a 100)
+    multiplo_garantia: int = 30          # garantia de cada verba = valor mensal x este múltiplo
+    imovel_habitado: bool = False        # o locatário já ocupa o imóvel
+    desconto_pct: Decimal = Decimal(0)   # desconto pedido no prêmio (exclui o agravo)
+    agravo_pct: Decimal = Decimal(0)     # agravo comercial pedido no prêmio (exclui o desconto)
+    comissao_pct: Decimal = Decimal(0)   # comissão da corretora NESTA seguradora (cadastro comercial)
 
     @property
     def encargos_mensais(self) -> Decimal:
@@ -110,3 +119,20 @@ class SeguradoraAdapter(ABC):
         """Envia a cotação à seguradora. Não deve levantar exceção por recusa de negócio:
         recusa vira status RECUSADA. Falhas técnicas podem levantar exceção — o serviço
         converte em status ERRO."""
+
+    def consultar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
+                  protocolo: str | None) -> RespostaCotacao:
+        """Consulta periódica de uma cotação que ficou pendente. `protocolo` é o que a seguradora
+        devolveu na primeira chamada. Padrão: cotar de novo; quem tem operação de consulta sobrescreve
+        (para não criar outra cotação na seguradora)."""
+        return self.cotar(pedido, credencial)
+
+
+class AdapterPendente(SeguradoraAdapter):
+    """Seguradora cuja integração real ainda não existe: responde com um erro claro."""
+
+    def cotar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None) -> RespostaCotacao:
+        raise NotImplementedError(
+            f"Integração real com {self.seguradora.rotulo} ainda não implementada "
+            "(aguardando documentação da API)."
+        )

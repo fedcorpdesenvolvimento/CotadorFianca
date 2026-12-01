@@ -27,7 +27,7 @@ Grupo Fedcorp e as administradoras (imobiliárias) clientes.
 | --- | --- | --- |
 | `PORTO` | Porto Seguro | Pendente — aguardando documentação da API |
 | `TOO` | Too Seguros | **Autenticação pronta** (OAuth2 client_credentials); endpoint de cotação pendente |
-| `POTTENCIAL` | Pottencial | Pendente |
+| `POTTENCIAL` | Pottencial | **Cotação e consulta programadas** (API REST, homologação); aguardando client_id e client_secret |
 | `TOKIO` | Tokio Marine | Pendente |
 | `JUNTO` | Junto Seguros | **Conexão com o conector MCP pronta** (login OAuth, listar/chamar ferramentas); cotação a mapear |
 | `ALLIANZ` | Allianz | Pendente |
@@ -43,7 +43,7 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
 - Header `Authorization: Basic base64(clientId:clientSecret)`, corpo form `grant_type=client_credentials`.
 - Resposta traz `expiresIn`=36000 **e** `expires_in`=18000 (divergentes) → usamos o **menor**, renovando 5 min antes.
 - O diagrama da Too fala em "URL de callback": não se aplica a client_credentials.
-- Client em `app/seguradoras/clients/too_seguros/` (cache de token thread-safe, retry em 429/5xx,
+- Client em `app/seguradoras/too/cliente/` (cache de token thread-safe, retry em 429/5xx,
   renovação em 401, POST nunca repetido automaticamente).
 - Pendências com a Too: URL de produção, especificação dos endpoints de fiança, rate limit,
   allowlist de IP, idempotência em POST.
@@ -56,12 +56,25 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
   "Conectar" (por conexão de corretora) → login na Junto → `/cadastros/junto/callback`.
 - Tokens e registro ficam em `extras_enc` da conexão (chaves `mcp` / `mcp_pendente`), criptografados;
   o access token é renovado sozinho pelo refresh token.
-- Código: `app/seguradoras/clients/junto_mcp.py` (OAuth + client MCP) e `app/services/junto_conector.py`.
+- Código: `app/seguradoras/junto/` (`mcp.py` = OAuth + client MCP; `adapter.py` = cotação) e `app/services/junto_conector.py`.
 - **Bloqueio (30/11/2026):** a modalidade 123 Fiança Locatícia existe na Junto, mas no grupo Financeiro;
   `guarantee_v2_traditional_create` responde "Domínio não permitido para esta modalidade" e o conector não
   tem operação de cotação para esse grupo (só Tradicional, Judicial e Fiscal). Falta a Junto indicar a API.
 - Pendências antigas: ver as ferramentas reais do conector (tela "Ferramentas") para mapear a cotação no
   adapter; confirmar se o endereço é produção, se há homologação e se o produto cobre fiança locatícia.
+
+### Pottencial (API REST de Fiança Locatícia)
+
+- Portal: `https://developers.pottencial.com.br`; especificação em `app/seguradoras/pottencial/referencia/`.
+- Homologação `https://api-hml.pottencial.com.br`; produção `https://api.pottencial.com.br` (ambiente
+  cadastrado DESATIVADO até a homologação terminar).
+- Token: `POST /oauth/v3/access-token` com Basic `client_id:client_secret` (resposta 201); as chamadas levam
+  os cabeçalhos `client_id` e `access_token`.
+- Cotação: `POST /insurance/v1/fianca-locaticia/quotes`, sempre no plano `Traditional` (regra da Pottencial);
+  consulta periódica por `GET .../quotes/{quote_id}` (o `quoteId` fica em `protocolo`).
+- Desconto e agravo são mutuamente exclusivos e vão em pontos percentuais; comissão vai em fração.
+- Pendências: receber as credenciais de homologação; etapas seguintes do fluxo (atualizar cotação com
+  locador e plano, biometria, proposta, emissão). Detalhes na seção 6.4 da documentação técnica.
 
 ### BigData, LGPD e segurança — Consultas automáticas (BigData) e proteção de dados
 
@@ -144,10 +157,21 @@ com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
   complemento, bairro, cidade, UF, finalidade (residencial/comercial).
 - **Contrato**: vigência **1 a 60 meses**, início da vigência, **índice de reajuste**:
   IGP-M, IGP-DI, IPC, IPCA, INPC, ICV, SALMIN, TJSP, IVAR, INCC, IPC-FGV.
+- **Garantia e condições comerciais**: múltiplo da garantia (12, 15, 18, 24, 30 ou 45 vezes o valor mensal;
+  padrão 30), **% de desconto** ou **% de agravo** (nunca os dois; em branco vale o desconto cadastrado para
+  cada seguradora) e se o locatário já ocupa o imóvel.
 - **Valores mensais da locação**: aluguel (obrigatório), água, condomínio, gás canalizado, IPTU, energia.
 - **Coberturas opcionais**: danos ao imóvel, multa contratual, pintura interna
   (a cobertura básica de aluguel e encargos é sempre incluída).
 - **Seguradoras a consultar** (checkbox, padrão todas) e observações.
+
+**Contratação** (segunda tela, `GET/POST /cotacoes/{id}/contratar`, tabela `contratacoes`, uma por cotação):
+depois de escolher uma seguradora que ACEITOU, o usuário informa o proprietário (locador), tudo obrigatório:
+CPF/CNPJ, nome, data de nascimento (só PF), e-mail, telefone e endereço completo; estado civil é opcional.
+Ao confirmar ou alterar, enfileira um e-mail com os dados para `EMAIL_CONTRATACAO` (padrão
+segurofianca@grupofedcorp.com.br; vazio = não avisa), marcado como sensível. Pode ser alterada até a
+apólice ser registrada; é apagada junto com os dados pessoais da cotação (retenção). A consulta completa
+fica em `GET /cotacoes/{id}/proposta` (janela "Visualizar proposta" do painel).
 
 ## 6. Arquitetura
 
@@ -171,9 +195,8 @@ app/
     base.py             contrato: PedidoCotacao -> RespostaCotacao (formato interno único)
     registry.py         escolhe mock ou real
     mock.py             simulador
-    too.py              adapter Too (auth real; cotação pendente)
-    pendentes.py        stubs das demais
-    clients/too_seguros client HTTP de baixo nível da Too
+    <seguradora>/       UMA PASTA POR SEGURADORA (too, junto, pottencial, porto, tokio, allianz):
+                        adapter.py, client HTTP, referencia/ (especificações, protótipos) e README.md
   templates/, static/   frontend simples (CSS próprio, JS sem dependências)
 scripts/                gerar_chave.py, seed_demo.py
 tests/                  pytest (app + client Too)
@@ -186,14 +209,18 @@ thread por seguradora (timeout 60 s) → cada resposta vira `CotacaoResultado`
 
 ## 7. Como adicionar a integração real de uma seguradora
 
-1. Criar `app/seguradoras/clients/<seguradora>/` com autenticação/sessão (modelo: `too_seguros`).
-2. Criar `app/seguradoras/<seguradora>.py` com uma classe `SeguradoraAdapter`:
+Tudo da seguradora fica na pasta dela, `app/seguradoras/<seguradora>/` (modelo completo: `pottencial/`).
+
+1. Client HTTP com autenticação/sessão na pasta (`cliente.py` ou `cliente/`).
+2. `adapter.py` com uma classe `SeguradoraAdapter`, exportada no `__init__.py` da pasta:
    - traduzir `PedidoCotacao` → payload da API (índice, coberturas, valores, vigência);
    - traduzir a resposta → `RespostaCotacao` (recusa de negócio = `RECUSADA`, não exceção);
    - guardar o JSON original em `resposta_bruta` para auditoria.
 3. Registrar em `ADAPTERS_REAIS` (`registry.py`) e, se possível, implementar o "Testar conexão"
    em `routers/cadastros.py`.
 4. Testes com `responses` (sem rede), cobrindo aceita, recusa, erro HTTP e timeout.
+   Se a seguradora tiver operação de consulta, sobrescrever `consultar(pedido, credencial, protocolo)`:
+   a consulta periódica usa esse método para não criar outra cotação.
 5. Mapear o índice de reajuste e as coberturas para os códigos da seguradora num dicionário
    no próprio adapter — nunca espalhar códigos de seguradora pelo resto do sistema.
 
@@ -251,7 +278,8 @@ Usuários demo (seed): `admin@demo.local`, `fedcorp@demo.local`, `financeiro@dem
 - [ ] Processamento assíncrono (fila) se alguma seguradora demorar mais que alguns segundos.
 - [x] Consulta periódica (`reconsultar=True` no adapter → `reconsultar_pendentes`) e sino de novidades
       (`notificacoes`). Detalhes em `docs/DOCUMENTACAO_TECNICA.md`, seção 6-C.
-- [ ] Fluxo pós-cotação: proposta → emissão → apólice (download automático dos documentos).
+- [ ] Fluxo pós-cotação: proposta → emissão → apólice (download automático dos documentos). Já existe a
+      contratação com os dados do proprietário; falta enviá-la à seguradora (na Pottencial: atualizar cotação).
 - [x] Trilha de auditoria e política de retenção LGPD (prazos a validar com o DPO).
 - [x] Recuperação de senha por e-mail e bloqueio após tentativas de login (falta configurar o SMTP).
 - [ ] API JSON (`/api/...`) para integração com o projeto maior.

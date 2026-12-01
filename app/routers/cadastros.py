@@ -23,6 +23,7 @@ from ..models import (
 from ..security import (
     criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, marca_da_sessao, hash_senha, validar_csrf,
 )
+from ..seguradoras.pottencial import PottencialAdapter
 from ..seguradoras.too import TooAdapter
 from ..services import acesso, auditoria, junto_conector
 from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
@@ -264,6 +265,8 @@ async def cred_testar(cred_id: int, request: Request, db: Session = Depends(get_
         if cred.seguradora == Seguradora.TOO:
             msg = TooAdapter().testar_conexao(conexao)
             flash(request, f"Too Seguros: conexão OK. {msg}")
+        elif cred.seguradora == Seguradora.POTTENCIAL:
+            flash(request, f"Pottencial: conexão OK. {PottencialAdapter().testar_conexao(conexao)}")
         elif cred.seguradora == Seguradora.JUNTO:
             nomes = [f.get("name", "?") for f in junto_conector.listar_ferramentas(db, cred)]
             flash(request, f"Junto Seguros: conexão OK. {len(nomes)} ferramenta(s) no conector: "

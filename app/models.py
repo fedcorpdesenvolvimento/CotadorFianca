@@ -249,6 +249,12 @@ class Cotacao(Base):
     cob_multa_contratual: Mapped[bool] = mapped_column(Boolean, default=False)
     cob_pintura_interna: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # Condições da garantia e comerciais pedidas às seguradoras
+    multiplo_garantia: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    imovel_habitado: Mapped[bool] = mapped_column(Boolean, default=False)
+    desconto_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")  # exclui o agravo
+    agravo_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")    # exclui o desconto
+
     observacoes: Mapped[str | None] = mapped_column(Text)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     # Preenchido quando os dados pessoais foram removidos (retenção vencida ou pedido do titular)
@@ -267,6 +273,9 @@ class Cotacao(Base):
     corretores: Mapped[list["CotacaoCorretor"]] = relationship(
         back_populates="cotacao", cascade="all, delete-orphan", order_by="CotacaoCorretor.id")
     apolices: Mapped[list["Apolice"]] = relationship(back_populates="cotacao", order_by="Apolice.id")
+    # Pedido de contratação: seguradora escolhida e dados do proprietário (uma por cotação)
+    contratacao: Mapped["Contratacao | None"] = relationship(
+        back_populates="cotacao", uselist=False, cascade="all, delete-orphan")
 
     @property
     def codigo(self) -> str:
@@ -329,6 +338,46 @@ class Notificacao(Base):
     mensagem: Mapped[str] = mapped_column(String(300))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
     lida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Contratacao(Base):
+    """Pedido de contratação de uma cotação: a seguradora escolhida e o proprietário do imóvel (locador).
+
+    Fica entre a cotação aceita e o registro da apólice. Guarda dados pessoais do proprietário:
+    é apagada junto com os dados pessoais da cotação (services/retencao.py).
+    """
+
+    __tablename__ = "contratacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"), unique=True)
+    resultado_id: Mapped[int] = mapped_column(ForeignKey("cotacao_resultados.id"), index=True)  # seguradora escolhida
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    # Proprietário (locador)
+    proprietario_nome: Mapped[str] = mapped_column(String(200))
+    proprietario_documento: Mapped[str] = mapped_column(String(14))  # CPF (11) ou CNPJ (14), só dígitos
+    proprietario_nascimento: Mapped[date | None] = mapped_column(Date)  # só pessoa física
+    proprietario_estado_civil: Mapped[str | None] = mapped_column(String(20))  # opcional
+    proprietario_email: Mapped[str] = mapped_column(String(200))
+    proprietario_telefone: Mapped[str] = mapped_column(String(20))
+    cep: Mapped[str] = mapped_column(String(8))
+    logradouro: Mapped[str] = mapped_column(String(200))
+    numero: Mapped[str] = mapped_column(String(20))
+    complemento: Mapped[str | None] = mapped_column(String(100))
+    bairro: Mapped[str] = mapped_column(String(100))
+    cidade: Mapped[str] = mapped_column(String(100))
+    uf: Mapped[str] = mapped_column(String(2))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, onupdate=agora)
+
+    cotacao: Mapped[Cotacao] = relationship(back_populates="contratacao")
+    resultado: Mapped["CotacaoResultado"] = relationship()
+
+    @property
+    def endereco_completo(self) -> str:
+        comp = f", {self.complemento}" if self.complemento else ""
+        return (f"{self.logradouro}, {self.numero}{comp} - {self.bairro}, "
+                f"{self.cidade}/{self.uf} - CEP {self.cep[:5]}-{self.cep[5:]}")
 
 
 class Documento(Base):

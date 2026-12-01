@@ -1,0 +1,14 @@
+{# Observações da cotação: usado na janela do painel e na página própria. #}
+<form method="post" action="/cotacoes/{{ c.id }}/observacoes" class="prop">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  <p class="dica">{{ c.codigo }} · {{ c.nome }}</p>
+  {% if c.anonimizada_em %}
+  <p class="dica">Cotação com os dados pessoais excluídos: as observações não podem mais ser alteradas.</p>
+  {% else %}
+  <div class="campo"><label for="observacoes">Observações</label>
+    <textarea id="observacoes" name="observacoes" rows="7" maxlength="2000">{{ c.observacoes or '' }}</textarea></div>
+  <p class="dica">Não registre aqui senhas nem documentos; para arquivos use os anexos da cotação.</p>
+  <div class="acoes prop-rodape"><button class="btn">Salvar observações</button></div>
+  {% endif %}
+</form>

@@ -49,6 +49,8 @@ services:
       # No Render gratuito as portas de SMTP são bloqueadas: use a Brevo (API HTTPS).
       - key: MAIL_FROM              # remetente: "Fedcorp Fiança <email@grupofedcorp.com.br>"
         sync: false
+      - key: EMAIL_CONTRATACAO      # recebe o aviso de cada contratação confirmada
+        value: segurofianca@grupofedcorp.com.br
       - key: BREVO_API_KEY          # tem prioridade sobre o SMTP
         sync: false
       - key: SMTP_HOST              # só se não usar a Brevo

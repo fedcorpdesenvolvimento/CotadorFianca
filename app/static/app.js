@@ -185,6 +185,31 @@
     }));
   }
 
+  // Janela do painel: links com data-janela trazem só o miolo da página e mostram por cima da lista.
+  const janela = document.getElementById("janela");
+  if (janela && typeof janela.showModal === "function") {
+    const corpo = document.getElementById("janela-corpo");
+    document.querySelectorAll("a[data-janela]").forEach((a) => a.addEventListener("click", async (e) => {
+      e.preventDefault();
+      document.querySelectorAll(".painel-opcoes[open]").forEach((d) => d.removeAttribute("open"));
+      document.getElementById("janela-titulo").textContent = a.dataset.janela;
+      corpo.textContent = "Carregando...";
+      janela.showModal();
+      try {
+        const r = await fetch(a.href, { headers: { "X-Requested-With": "fetch" }, credentials: "same-origin" });
+        if (!r.ok || r.redirected) throw new Error("falha");
+        corpo.innerHTML = await r.text();  // HTML gerado pelo próprio portal, já com escape
+      } catch (erro) {
+        window.location.href = a.href;  // sessão vencida ou falha de rede: abre a página normal
+      }
+    }));
+    document.getElementById("janela-fechar").addEventListener("click", () => janela.close());
+    janela.addEventListener("click", (e) => { if (e.target === janela) janela.close(); });
+    document.addEventListener("click", (e) => {
+      document.querySelectorAll(".painel-opcoes[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+    });
+  }
+
   const form = document.getElementById("form-cotacao");
   if (form) form.addEventListener("submit", () => {
     const b = document.getElementById("btn-enviar");

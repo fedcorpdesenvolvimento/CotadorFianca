@@ -160,7 +160,8 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .painel-barra { width: 38px; height: 5px; border-radius: 3px; }
 .painel-rotulo { font-size: 13.5px; letter-spacing: .02em; }
 .painel-numero { font-size: 18px; font-weight: 700; color: var(--cinza); }
-.card.painel { padding: 0; overflow: hidden; }
+.card.painel { padding: 0; overflow: visible; }
+.painel-topo { border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .painel-topo { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 14px 20px; background: #f1f3f6; border-bottom: 1px solid var(--borda); }
 .painel-total { font-size: 14px; letter-spacing: .04em; }
 .painel-busca { flex: 1; min-width: 240px; max-width: 720px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #8c96a3;
@@ -188,3 +189,39 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .aviso-banco { background: var(--erro); color: #fff; font-weight: 700; text-align: center; padding: 10px 16px; }
+
+/* Consulta da proposta (janela do painel e página própria) */
+.janela { width: min(1100px, 94vw); max-height: 90vh; padding: 0; border: 0; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.janela::backdrop { background: rgba(20, 28, 38, .55); }
+.janela-topo { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px 8px; position: sticky; top: 0; background: #fff; z-index: 1; }
+.janela-topo h2 { margin: 0; font-size: 20px; color: var(--texto); }
+.janela-fechar { border: 0; background: transparent; font-size: 30px; line-height: 1; cursor: pointer; color: #3a4350; padding: 0 6px; border-radius: 6px; }
+.janela-fechar:hover, .janela-fechar:focus-visible { background: var(--azul-claro); color: var(--azul); }
+.janela-corpo { padding: 0 24px 24px; -webkit-user-select: none; user-select: none; }
+.janela-corpo textarea { -webkit-user-select: text; user-select: text; width: 100%; }
+.prop-sec { margin: 20px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); color: var(--azul2); font-size: 16px; }
+.prop-sec:first-child { margin-top: 4px; }
+.prop-grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; margin: 0; }
+.prop-grade dt, .prop-cartao dt { color: var(--cinza); font-size: 13px; }
+.prop-grade dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.prop-larga { grid-column: span 2; }
+.prop-aviso { background: #dbe7fb; color: #0b3f8f; font-weight: 600; font-size: 13.5px; padding: 12px 14px; border-radius: 8px; margin: 0 0 14px; }
+.prop-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.prop-cartao { border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(16, 40, 66, .10); background: #fff; }
+.prop-seguradora { text-align: right; font-weight: 700; color: var(--azul); font-size: 16px; margin-bottom: 8px; }
+.prop-cartao dl { margin: 0; }
+.prop-cartao dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--borda); }
+.prop-cartao dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.prop-obs { white-space: pre-wrap; margin: 0; }
+.prop-rodape { margin-top: 20px; }
+.painel-acoes { align-items: center; }
+.painel-opcoes { position: relative; }
+.painel-opcoes > summary { list-style: none; cursor: pointer; display: grid; justify-items: center; color: #2a3340; font-size: 10px; line-height: 1; padding: 3px; border-radius: 6px; }
+.painel-opcoes > summary::-webkit-details-marker { display: none; }
+.painel-opcoes > summary:hover, .painel-opcoes[open] > summary { color: var(--azul2); background: var(--azul-claro); }
+.painel-opcoes-lista { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 170px; background: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(16, 40, 66, .25); padding: 6px; display: grid; }
+.painel-opcoes-lista a { display: block; padding: 10px 12px; border-radius: 6px; text-decoration: none; color: var(--texto); }
+.painel-opcoes-lista a:hover { background: var(--azul-claro); color: var(--azul); }
+@media (max-width: 900px) { .prop-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .prop-grade { grid-template-columns: 1fr; } .prop-larga { grid-column: auto; } }
+.btn.pequeno { padding: 3px 10px; font-size: 12.5px; margin-top: 4px; }

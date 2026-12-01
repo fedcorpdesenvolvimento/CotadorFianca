@@ -6,7 +6,7 @@
   {% if simulacao %}
   <div class="flash erro">Nenhum provedor de e-mail está configurado: as mensagens abaixo são apenas simuladas e <b>não chegam a ninguém</b>. Configure BREVO_API_KEY (recomendado no Render) ou SMTP_HOST, e MAIL_FROM.</div>
   {% endif %}
-  <p class="dica">As mensagens saem em lotes, a cada poucos segundos. Em caso de falha o sistema tenta de novo até {{ maximo }} vezes, com intervalos cada vez maiores; depois disso a mensagem fica parada e pode ser reenviada aqui. O conteúdo das mensagens com link de acesso é apagado após o envio.</p>
+  <p class="dica">As mensagens saem em lotes, a cada poucos segundos. Em caso de falha o sistema tenta de novo até {{ maximo }} vezes, com intervalos cada vez maiores; depois disso a mensagem fica parada e pode ser reenviada aqui. O conteúdo das mensagens com link de acesso ou dados pessoais é apagado após o envio.</p>
 </div>
 <div class="card">
 {% if itens %}

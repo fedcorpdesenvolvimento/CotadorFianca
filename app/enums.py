@@ -114,5 +114,11 @@ COBERTURAS_OPCIONAIS: list[tuple[str, str]] = [
     ("cob_pintura_interna", "Pintura interna"),
 ]
 
+ESTADOS_CIVIS: tuple[str, ...] = ("Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)")
+
+# Múltiplos do valor mensal que formam a garantia (LMI) de cada verba; o padrão é 30.
+MULTIPLOS_GARANTIA: tuple[int, ...] = (12, 15, 18, 24, 30, 45)
+MULTIPLO_GARANTIA_PADRAO = 30
+
 UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB",
        "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"]

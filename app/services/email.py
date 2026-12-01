@@ -37,7 +37,7 @@ MAX_TENTATIVAS = 8
 LOTE = 20
 TIMEOUT = 20
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
-CORPO_REMOVIDO = "<p>[conteúdo removido após o envio: continha um link de acesso]</p>"
+CORPO_REMOVIDO = "<p>[conteúdo removido após o envio: continha um link de acesso ou dados pessoais]</p>"
 
 BREVO, SMTP, SIMULACAO = "Brevo", "SMTP", "Simulação"
 
@@ -97,6 +97,21 @@ def email_boas_vindas(nome: str, login: str, link_senha: str, base_url: str, hor
 
 
 # ---------------- fila ----------------
+
+def email_contratacao(titulo: str, blocos: list[tuple[str, list[tuple[str, str]]]], link: str, base_url: str) -> str:
+    """Aviso de contratação: blocos de (título, [(rótulo, valor)]) e o botão para abrir a cotação."""
+    partes = []
+    for nome, linhas in blocos:
+        celulas = "".join(
+            f'<tr><td style="padding:4px 12px 4px 0;color:#6b7280;font-size:13px;vertical-align:top;white-space:nowrap">'
+            f'{esc(rotulo)}</td><td style="padding:4px 0;font-size:14px">{esc(valor) or "—"}</td></tr>'
+            for rotulo, valor in linhas)
+        partes.append(f'<h3 style="margin:18px 0 6px;font-size:15px;color:#3F92CF">{esc(nome)}</h3>'
+                      f'<table cellpadding="0" cellspacing="0">{celulas}</table>')
+    return layout(titulo, "".join(partes) + _botao(link, "Abrir a cotação no portal")
+                  + '<p style="font-size:12px;color:#6b7280">Contém dados pessoais: não encaminhe fora da equipe.</p>',
+                  base_url)
+
 
 def enfileirar(db: Session, para: str, assunto: str, corpo_html: str, usuario_id: int | None = None,
                sensivel: bool = False) -> EmailFila:

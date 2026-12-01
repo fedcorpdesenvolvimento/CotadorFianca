@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{# Página própria do que o painel abre em janela (endereço aberto direto ou navegador sem JavaScript). #}
+{% block conteudo %}
+<div class="cab"><h1>{{ titulo }}</h1><div class="acoes"><a class="btn sec" href="/">Voltar ao painel</a></div></div>
+<div class="card">{% include parcial with context %}</div>
+{% endblock %}

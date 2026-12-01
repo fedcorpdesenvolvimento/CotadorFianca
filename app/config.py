@@ -46,6 +46,8 @@ class Settings:
     brevo_api_key: str = ""    # se preenchida, envia pela API HTTPS da Brevo e ignora o SMTP
     mail_from: str = ""        # remetente: "Nome <email@dominio>"
     email_worker_segundos: int = 10  # intervalo do worker da fila; 0 desliga (testes)
+    # Quem recebe o aviso de cada contratação confirmada (vazio = não avisa)
+    email_contratacao: str = "segurofianca@grupofedcorp.com.br"
     # Endereço público do portal, usado nos links enviados por e-mail (ex.: https://fianca.exemplo.com.br)
     app_base_url: str = ""
     # LGPD: prazos de retenção em dias (validar com o encarregado de dados)
@@ -93,6 +95,7 @@ def get_settings() -> Settings:
         brevo_api_key=os.getenv("BREVO_API_KEY", "").strip(),
         mail_from=(os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM", "")).strip(),
         email_worker_segundos=int(os.getenv("EMAIL_WORKER_SEGUNDOS", "10") or 0),
+        email_contratacao=os.getenv("EMAIL_CONTRATACAO", "segurofianca@grupofedcorp.com.br").strip(),
         # APP_URL é o nome usado no Sistema de Sinistros; aqui valem os dois
         app_base_url=(os.getenv("APP_BASE_URL") or os.getenv("APP_URL", "")).strip(),
         retencao_cotacoes_dias=int(os.getenv("RETENCAO_COTACOES_DIAS", "1825") or 1825),

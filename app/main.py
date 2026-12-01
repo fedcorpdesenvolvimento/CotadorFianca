@@ -76,6 +76,11 @@ def ajustar_banco_existente() -> None:
         ("cotacao_resultados", "proxima_consulta_em", data_hora),
         ("cotacao_resultados", "consultar_ate", data_hora),
         ("cotacao_resultados", "consultas", "INTEGER NOT NULL DEFAULT 0"),
+        ("cotacoes", "multiplo_garantia", "INTEGER NOT NULL DEFAULT 30"),
+        ("contratacoes", "proprietario_estado_civil", "VARCHAR(20)"),
+        ("cotacoes", "imovel_habitado", f"BOOLEAN NOT NULL DEFAULT {falso}"),
+        ("cotacoes", "desconto_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
+        ("cotacoes", "agravo_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
     ]
     with engine.begin() as conn:
         inspetor = inspect(conn)

@@ -50,7 +50,7 @@ def painel(request: Request, db: Session = Depends(get_db), usuario: Usuario = D
         return RedirectResponse("/financeiro/contas-a-pagar", status_code=303)
     hoje = date.today()
     q = (db.query(Cotacao).filter(Cotacao.anonimizada_em.is_(None))
-         .options(selectinload(Cotacao.resultados), selectinload(Cotacao.apolices),
+         .options(selectinload(Cotacao.resultados), selectinload(Cotacao.apolices), selectinload(Cotacao.contratacao),
                   selectinload(Cotacao.administradora)))
     if usuario.perfil == Perfil.CLIENTE:
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
@@ -76,7 +76,9 @@ def painel(request: Request, db: Session = Depends(get_db), usuario: Usuario = D
                 aguardando += 1
             elif r.status == StatusResultado.ERRO:
                 pendencias.append(f"{r.seguradora.rotulo}: erro na consulta")
-        if situacao == "APROVADO":
+        if situacao == "APROVADO" and c.contratacao:
+            pendencias.append("Contratação solicitada: falta registrar a apólice")
+        elif situacao == "APROVADO":
             pendencias.append("Apólice ainda não registrada")
         if (apolice and apolice.fim_vigencia and apolice.fim_vigencia <= hoje
                 and apolice.id not in renovadas and apolice.id not in declaradas):

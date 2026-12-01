@@ -7,5 +7,8 @@
   <td>{{ ('até ' ~ r.parcelas_max ~ 'x') if r.parcelas_max else '-' }}</td>
   <td class="num">{{ r.lmi_total|moeda }}</td>
   <td class="dica">{% if r.protocolo %}{{ r.protocolo }}<br>{% endif %}{{ r.mensagem or '' }}
+    {% if r.status == StatusResultado.ACEITA and not c.apolices and not c.anonimizada_em %}<br>
+      {% if c.contratacao and c.contratacao.resultado_id == r.id %}<b>Contratação solicitada</b> · <a href="/cotacoes/{{ c.id }}/contratar">alterar dados</a>
+      {% else %}<a class="btn pequeno" href="/cotacoes/{{ c.id }}/contratar?resultado_id={{ r.id }}">Contratar</a>{% endif %}{% endif %}
     {% if r.proxima_consulta_em %}<br><b>Próxima consulta automática: {{ r.proxima_consulta_em|dt }}</b>{% if r.consultas %} ({{ r.consultas }} já feita(s)){% endif %}{% endif %}</td>
 </tr>

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto, selecao %}
+{% block conteudo %}
+<div class="cab"><h1>Contratação · {{ c.codigo }}</h1>
+  <div class="acoes"><a class="btn sec" href="/cotacoes/{{ c.id }}">Voltar à cotação</a></div></div>
+{% if erros %}<div class="flash erro">Corrija os campos destacados ({{ erros|length }}).</div>{% endif %}
+
+<div class="card">
+  <h2>Seguradora e cotação escolhidas</h2>
+  <dl class="prop-grade">
+    <div><dt>Seguradora</dt><dd><b>{{ r.seguradora.rotulo }}</b></dd></div>
+    <div><dt>Prêmio total</dt><dd>{{ r.premio_total|moeda }}</dd></div>
+    <div><dt>Prêmio mensal</dt><dd>{{ r.premio_mensal|moeda }}</dd></div>
+    <div><dt>Garantia total (LMI)</dt><dd>{{ r.lmi_total|moeda }}</dd></div>
+    <div><dt>Pretendente</dt><dd>{{ c.nome }}</dd></div>
+    <div><dt>{{ c.cpf|rotulo_doc }}</dt><dd>{{ c.cpf|cpf }}</dd></div>
+    <div class="prop-larga"><dt>Imóvel</dt><dd>{{ c.endereco_completo }}</dd></div>
+  </dl>
+  {% if r.simulado %}<p class="dica" style="margin-top:10px">Valores simulados: servem só para testar o fluxo.</p>{% endif %}
+  {% if aceitos|length > 1 %}
+  <p class="dica" style="margin-top:10px">Outra seguradora:
+    {% for o in aceitos if o.id != r.id %}<a href="/cotacoes/{{ c.id }}/contratar?resultado_id={{ o.id }}">{{ o.seguradora.rotulo }} ({{ o.premio_total|moeda }})</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</div>
+
+<form method="post" action="/cotacoes/{{ c.id }}/contratar" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="resultado_id" value="{{ r.id }}">
+
+  <fieldset>
+    <legend>Proprietário do imóvel (locador)</legend>
+    <p class="dica">Todos os campos são obrigatórios para finalizar o seguro, exceto o estado civil e o complemento.</p>
+    <div class="linha">
+      {{ texto("documento", "CPF ou CNPJ *", dados, erros, "c3", extra='data-mask="cpfcnpj" inputmode="numeric" placeholder="CPF ou CNPJ" autofocus autocomplete="off"') }}
+      {{ texto("nome", "Nome completo / razão social *", dados, erros, "c6") }}
+      {{ texto("nascimento", "Data de nascimento *", dados, erros, "c3", "date") }}
+      {{ texto("email", "E-mail *", dados, erros, "c6", "email") }}
+      {{ texto("telefone", "Telefone *", dados, erros, "c3", extra='data-mask="tel" inputmode="numeric" placeholder="(00) 00000-0000"') }}
+      {{ selecao("estado_civil", "Estado civil", estados_civis|zip(estados_civis)|list, dados, erros, "c3", vazio="Não informado") }}
+    </div>
+    <p class="dica">Para proprietário pessoa jurídica (CNPJ), a data de nascimento fica em branco.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Endereço do proprietário</legend>
+    <div class="linha">
+      {{ texto("cep", "CEP *", dados, erros, "c2", extra='data-mask="cep" data-cep="1" inputmode="numeric" placeholder="00000-000" autocomplete="off"') }}
+      {{ texto("logradouro", "Logradouro *", dados, erros, "c6") }}
+      {{ texto("numero", "Número *", dados, erros, "c2") }}
+      {{ texto("complemento", "Complemento", dados, erros, "c2") }}
+      {{ texto("bairro", "Bairro *", dados, erros, "c4") }}
+      {{ texto("cidade", "Cidade *", dados, erros, "c4") }}
+      {{ selecao("uf", "UF *", ufs|zip(ufs)|list, dados, erros, "c2") }}
+    </div>
+  </fieldset>
+
+  <div class="acoes">
+    <button class="btn">{{ 'Salvar contratação' if c.contratacao else 'Solicitar contratação' }}</button>
+    <a class="btn sec" href="/cotacoes/{{ c.id }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

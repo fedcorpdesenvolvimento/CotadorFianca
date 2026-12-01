@@ -5,7 +5,7 @@ from urllib.parse import parse_qs
 import pytest
 import responses
 
-from app.seguradoras.clients.too_seguros import (
+from app.seguradoras.too.cliente import (
     ApiError,
     AuthenticationError,
     ConfigError,
@@ -14,7 +14,7 @@ from app.seguradoras.clients.too_seguros import (
     TooSegurosConfig,
     build_basic_auth_header,
 )
-from app.seguradoras.clients.too_seguros.auth import parse_ttl
+from app.seguradoras.too.cliente.auth import parse_ttl
 
 BASE = "https://openapi-uat.tooseguros.com.br"
 TOKEN_URL = BASE + "/authentication"

@@ -38,6 +38,8 @@
           {{ l.pendencias|length }}</span><div class="dica painel-pend-txt">{{ l.pendencias|join(' · ') }}</div>{% else %}<span class="dica">—</span>{% endif %}</td>
       <td>{% if l.dias is none %}<span class="dica">—</span>{% elif l.dias < 0 %}<b style="color:var(--erro)">vencido há {{ -l.dias }}</b>{% else %}<b>{{ l.dias }}</b>{% endif %}</td>
       <td><div class="painel-acoes">
+        <a href="/cotacoes/{{ c.id }}/proposta" data-janela="Visualizar proposta" title="Visualizar proposta" aria-label="Visualizar proposta">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 4h6v3H9z"/></svg></a>
         <a href="/cotacoes/{{ c.id }}" title="Abrir cotação" aria-label="Abrir cotação">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></a>
         {% if l.apolice and usuario.perfil in enums.PERFIS_FINANCEIRO %}
@@ -48,6 +50,15 @@
         <a href="/sinistros/novo?apolice_id={{ l.apolice.id }}" title="Cadastrar sinistro" aria-label="Cadastrar sinistro">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.2 8.3 8 9 4.800-.7 8-4.5 8-9V6z"/><path d="M12 8v5M12 16.5v.01"/></svg></a>
         {% endif %}
+        <details class="painel-opcoes">
+          <summary title="Opções" aria-label="Opções">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            <span>opções</span></summary>
+          <div class="painel-opcoes-lista">
+            <a href="/cotacoes/{{ c.id }}#documentos">Anexos</a>
+            <a href="/cotacoes/{{ c.id }}/observacoes" data-janela="Observações">Observações</a>
+          </div>
+        </details>
       </div></td>
     </tr>
     {% endfor %}</tbody>
@@ -55,4 +66,10 @@
   <p class="dica" id="painel-vazio" hidden style="padding:16px 20px">Nenhum registro com esse filtro.</p>
   {% else %}<p class="dica" style="padding:16px 20px">Nenhuma cotação ainda. Comece em “Nova cotação”.</p>{% endif %}
 </div>
+
+<dialog id="janela" class="janela" aria-labelledby="janela-titulo">
+  <div class="janela-topo"><h2 id="janela-titulo"></h2>
+    <button type="button" class="janela-fechar" id="janela-fechar" aria-label="Fechar">&times;</button></div>
+  <div class="janela-corpo" id="janela-corpo"></div>
+</dialog>
 {% endblock %}

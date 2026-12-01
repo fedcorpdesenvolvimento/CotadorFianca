@@ -6,7 +6,7 @@ Atualizado em 01/12/2026. Marque com `[x]` o que for concluído e registre a dat
 
 | # | Seguradora | Situação | Próximo passo |
 | --- | --- | --- | --- |
-| 1.1 | Pottencial | Aguardando a comunicação da seguradora | Cobrar a documentação da API de fiança. O acesso do portal do corretor já está guardado na conexão da Peaga |
+| 1.1 | Pottencial | Documentação recebida em 01/12/2026; cotação e consulta já programadas | Receber client_id e client_secret de homologação e fazer a primeira cotação real |
 | 1.2 | Too Seguros | Aguardando a comunicação da seguradora | Receber a especificação dos endpoints de fiança e o endereço de produção. A autenticação em homologação já funciona no portal |
 | 1.3 | Porto Seguro | Aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor |
 | 1.4 | Tokio Marine | Sistema de API fora do ar | Continuar testando. Falta também o caminho do serviço de fiança (só o de condomínio é conhecido) |
@@ -17,6 +17,16 @@ Atualizado em 01/12/2026. Marque com `[x]` o que for concluído e registre a dat
 - [ ] 1.3 Porto Seguro
 - [ ] 1.4 Tokio Marine
 - [ ] 1.5 Junto Seguros
+
+Passos da Pottencial (1.1) quando as credenciais chegarem:
+
+- [ ] Em Cadastros > Corretoras > Peaga, criar a conexão Pottencial / Homologação com client_id e client_secret.
+- [ ] Em Cadastros > Seguradoras, usar "Testar" na conexão (pede o token e lista os planos).
+- [ ] Ligar a Pottencial real (`SEGURADORAS_REAIS=POTTENCIAL`) e fazer uma cotação de teste.
+- [ ] Confirmar com a Pottencial: unidade dos percentuais de desconto, agravo e comissão; validade do token;
+      se o endereço do locatário pode ser o do imóvel.
+- [ ] Programar as etapas seguintes: atualizar cotação (locador, plano e pagamento), biometria facial,
+      carta de aprovação ou recusa, reanálise, proposta e emissão.
 
 Observações sobre a Junto (1.5), dos testes de 30/11/2026:
 
@@ -58,4 +68,3 @@ Levantadas durante o desenvolvimento; não fazem parte da lista acima.
 - [ ] No Render: conferir `DATABASE_URL` (Postgres), `SESSION_HTTPS_ONLY=true` e `APP_BASE_URL`, e cadastrar
       de novo corretora, administradoras, usuários, conexões das seguradoras e a chave de sinistros
       (o banco de lá começa vazio e a `FERNET_KEY` é outra).
-- [ ] Enviar ao GitHub as alterações feitas desde o último push (entrada no sistema de sinistros e perfis).

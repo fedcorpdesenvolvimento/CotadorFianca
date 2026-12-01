@@ -27,7 +27,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | `TOKIO` | Tokio Marine | A definir | Nada | Caminho e layout da API de fiança |
 | `ALLIANZ` | Allianz | A definir | Nada | Caminho e layout da API de fiança |
 | `PORTO` | Porto Seguro | A definir | Nada | Documentação de API (só há documentos comerciais) |
-| `POTTENCIAL` | Pottencial | A definir | Nada | Documentação de API |
+| `POTTENCIAL` | Pottencial | API REST; token por client_id + client_secret | Cotação e consulta programadas e testadas sem rede | Credenciais de homologação; etapas seguintes (locador, plano, biometria, proposta, emissão) |
 
 Enquanto `SEGURADORAS_MODO=mock` (padrão), todas as respostas são **simuladas** e determinísticas
 (mesmo CPF, mesmo resultado; CPF terminado em `00` é recusado por todas).
@@ -54,14 +54,13 @@ app/
     base.py               contrato único: PedidoCotacao -> RespostaCotacao
     registry.py           escolhe mock ou adapter real
     mock.py               simulador
-    too.py                adapter Too (autenticação pronta; cotação pendente)
-    pendentes.py          stubs das demais
-    clients/too_seguros/  client HTTP da Too (token em cache, retry)
-    clients/junto_mcp.py  OAuth + client MCP da Junto
+    too/                  adapter.py, cliente/ (token em cache, retry) e referencia/ (protótipo original)
+    junto/                adapter.py, mcp.py (OAuth + client MCP) e referencia/ (roteiro original)
+    pottencial/           adapter.py, cliente.py e referencia/ (especificação da API)
+    porto/, tokio/, allianz/   adapter.py que avisa "ainda não implementada"
   templates/, static/     telas (CSS próprio, JS sem dependências)
 scripts/                  gerar_chave.py, seed_demo.py
 tests/                    pytest
-too-seguros-client/       protótipo original do client da Too (idêntico ao que está em app/; fora dos testes)
 ```
 
 ### Fluxo de uma cotação
@@ -138,6 +137,7 @@ Regras:
 | `credenciais_seguradora` | Conexão de uma corretora com uma seguradora num ambiente (seção 5.1) |
 | `cotacoes` | Pedido: pretendente, imóvel, contrato, valores, coberturas |
 | `cotacao_resultados` | Resposta de cada seguradora, com o JSON original em `resposta_bruta` |
+| `contratacoes` | Pedido de contratação: seguradora escolhida e dados do proprietário (uma por cotação) |
 | `documentos` | PDFs gerados e anexos (conteúdo binário no banco) |
 
 As tabelas são criadas com `create_all` na subida. Isso cria tabelas novas mas **não altera colunas
@@ -164,6 +164,7 @@ valer, e também confere que o banco criado tem exatamente as chaves do modelo.
 | `cotacao_resultados` | `id` | `cotacao_id` → cotacoes, `seguradora` → seguradoras | — |
 | `cotacoes` | `id` | `administradora_id` → administradoras, `corretora_id` → corretoras, `usuario_id` → usuarios | apolices, cotacao_corretores, cotacao_resultados, documentos, notificacoes |
 | `credenciais_seguradora` | `id` | `corretora_id` → corretoras, `seguradora` → seguradoras | — |
+| `contratacoes` | `id` | `cotacao_id` → cotacoes (única), `resultado_id` → cotacao_resultados, `usuario_id` → usuarios | — |
 | `documentos` | `id` | `cotacao_id` → cotacoes, `usuario_id` → usuarios | — |
 | `gerentes_comerciais` | `id` | — | administradoras |
 | `notificacoes` | `id` | `cotacao_id` → cotacoes, `usuario_id` → usuarios | — |
@@ -287,7 +288,7 @@ homologação ativas, **produção tem preferência**.
 | Corpo | formulário `grant_type=client_credentials` |
 | Chamadas seguintes | `Authorization: Bearer <token>`, `Accept: application/json`, `X-Correlation-Id` |
 
-Comportamento do client (`app/seguradoras/clients/too_seguros/`):
+Comportamento do client (`app/seguradoras/too/cliente/`):
 
 - A resposta traz `expiresIn` (36000) e `expires_in` (18000), divergentes; usa-se o **menor**.
 - Token em cache na memória, renovado `token_skew_segundos` antes de expirar; em 401 renova e repete uma vez.
@@ -358,7 +359,69 @@ e confirmar se os mesmos códigos valem para esse produto.
 
 ### 6.4 Pottencial
 
-Sem informação de API até o momento.
+Fonte: portal do desenvolvedor (`https://developers.pottencial.com.br`, API "Fiança Locatícia (Aluguel)").
+A especificação pública está guardada em `app/seguradoras/pottencial/referencia/`.
+
+| Item | Valor |
+| --- | --- |
+| Homologação | `https://api-hml.pottencial.com.br` |
+| Produção | `https://api.pottencial.com.br` (ambiente cadastrado **desativado** até a homologação terminar) |
+| Token | `POST /oauth/v3/access-token`, `Authorization: Basic base64(client_id:client_secret)`, resposta 201 com `access_token` |
+| Chamadas seguintes | cabeçalhos `client_id` e `access_token` |
+| Solicitar cotação | `POST /insurance/v1/fianca-locaticia/quotes` |
+| Consultar cotação | `GET /insurance/v1/fianca-locaticia/quotes/{quote_id}` |
+| Consultar planos | `GET /riskobject/v1/products/fianca-locaticia/plans` (usado em "Testar") |
+
+Onde informar as credenciais: Cadastros > Corretoras > conexão **Pottencial / Homologação**, campos
+client_id e client_secret (o segredo fica criptografado). Se a Pottencial entregar um token fixo em vez
+do segredo, ele vai nos Extras: `{"access_token": "..."}`.
+
+Como o pedido do portal vira o pedido da Pottencial (`montar_payload`):
+
+| Portal | Pottencial |
+| --- | --- |
+| Pretendente (CPF ou CNPJ, nome, e-mail, telefone) | `participants` com `role = PolicyHolder` e `tenantDocumentNumber` |
+| Endereço do imóvel | `riskLocation.address` e também o endereço do tomador (o portal não tem outro) |
+| Finalidade | `occupation` (`Residencial` / `Commercial`) e tipo do endereço (`Residential` / `Business`) |
+| Início e meses de vigência | `policyPeriodStart/End` e `startLeaseContract/endLeaseContract` |
+| Aluguel, condomínio, IPTU, água, energia, gás | `expenses` e uma cobertura por verba (`basica`, `condominio`, `iptu`, `agua`, `luz`, `gas`), com importância segurada = valor x múltiplo |
+| Danos, multa, pintura | coberturas `danos` (6 x aluguel), `multa-rescisao` (3 x) e `pintura` (3 x) |
+| Múltiplo da garantia | `multiple` |
+| Locatário já ocupa o imóvel | `inhabited` |
+| % de desconto / % de agravo | `discountPercentage` / `commercialLoadingFee`, em pontos percentuais; só um dos dois |
+| Corretora da cotação e a comissão dela na Pottencial (cadastro comercial) | `commissionedAgents` com `role = Broker`; comissão em fração (10% = 0.1) |
+| Número da cotação no portal | `externalControlNumber` |
+
+Regras da Pottencial respeitadas: a cotação sempre começa no plano `Traditional`; os planos básico e
+completo só podem ser escolhidos depois, entre os que a resposta trouxer em `availableplans`. Segurado
+e beneficiário (o locador) entram na atualização da cotação, antes da proposta.
+
+Extras opcionais da conexão: `forma_pagamento` (`Boleto`, `Invoice` ou `AutomaticDebit`; padrão `Boleto`),
+`parcelas` (padrão 1), `multiplo_danos`, `multiplo_multa`, `multiplo_pintura`, `cobertura_nacional`.
+
+Situação devolvida pela Pottencial e como aparece no portal:
+
+| Pottencial | Portal |
+| --- | --- |
+| `Approved`, `ApprovedBiometry`, `Performed` | Aceita |
+| `PendingBiometry` | Aceita, com o aviso de que falta a biometria facial do locatário |
+| `Refused`, `Denied`, `RefusedBiometry`, `Expired` | Recusada |
+| `UnderAnalysis`, `Pending`, `Creating` | Em análise; entra na consulta periódica (seção 6-C) |
+
+O prêmio total do portal é o `grossPremium` (com IOF); o mensal é o total dividido pelos meses de
+vigência. O identificador `quoteId` fica no protocolo do resultado e é ele que a consulta periódica usa,
+sem criar outra cotação.
+
+Comportamento do client (`cliente.py`): token em memória por endereço + client_id, renovado antes de
+vencer; em 401 renova o token e repete uma vez; GET é repetido em 429/502/503/504; POST e PUT nunca são
+repetidos sozinhos; o log registra só método, caminho e status.
+
+A confirmar no primeiro teste real: unidade dos percentuais, validade do token, se o endereço do
+locatário pode ser o do imóvel e se a autenticação exige corpo na chamada. O ambiente de sandbox
+(`api-sandbox`) respondeu 401 sem credenciais em 01/12/2026.
+
+Ainda não programado: atualizar cotação, biometria, carta de aprovação ou recusa, reanálise, minuta,
+simulador de pagamento, proposta, emissão e renovação.
 
 ## 6-A. Consultas automáticas (BigData) e proteção de dados
 
@@ -597,13 +660,18 @@ Implementa, do lado deste portal, a seção 3 de `docs/API-INTEGRACAO.md` do pro
 
 ## 7. Como adicionar a integração real de uma seguradora
 
-1. Client de baixo nível em `app/seguradoras/clients/` (modelos: `too_seguros/`, `junto_mcp.py`).
-2. Adapter em `app/seguradoras/<seguradora>.py`: traduz `PedidoCotacao` para o formato da
+Cada seguradora tem a própria pasta em `app/seguradoras/` (modelo completo: `pottencial/`), com um
+`README.md` curto e o material de referência em `referencia/`.
+
+1. Client de baixo nível na pasta da seguradora (`cliente.py`).
+2. Adapter em `app/seguradoras/<seguradora>/adapter.py`: traduz `PedidoCotacao` para o formato da
    seguradora e a resposta para `RespostaCotacao`. Recusa de negócio é `RECUSADA`, não exceção.
    O JSON original vai em `resposta_bruta`.
 3. Registrar em `ADAPTERS_REAIS` (`registry.py`) e incluir o teste de conexão em `routers/cadastros.py`.
 4. Se o endereço já for conhecido, acrescentar em `AMBIENTES_PADRAO` (`services/conexoes.py`).
 5. Códigos de índice de reajuste e de coberturas ficam num dicionário dentro do adapter.
+6. Se a seguradora tiver operação de consulta, sobrescrever `consultar(pedido, credencial, protocolo)`:
+   a consulta periódica chama esse método quando o resultado já tem protocolo.
 6. Testes com `responses` (sem rede): aceita, recusa, erro HTTP e tempo esgotado.
 
 ## 8. Rodar e publicar

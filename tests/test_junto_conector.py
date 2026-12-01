@@ -10,7 +10,7 @@ from app.database import SessionLocal
 from app.enums import Ambiente, Seguradora
 from app.models import Corretora, CredencialSeguradora
 from app.security import criptografar_json, descriptografar_json
-from app.seguradoras.clients.junto_mcp import JuntoMcpClient
+from app.seguradoras.junto.mcp import JuntoMcpClient
 from app.services import junto_conector
 
 from .conftest import csrf, login

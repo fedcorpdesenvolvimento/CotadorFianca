@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
-from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, agora
+from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, SeguradoraComercial, agora
 from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
 from .conexoes import ambiente_ativo, montar_conexao
 
@@ -31,7 +33,27 @@ def montar_pedido(c: Cotacao) -> PedidoCotacao:
         cob_danos_imovel=c.cob_danos_imovel, cob_multa_contratual=c.cob_multa_contratual,
         cob_pintura_interna=c.cob_pintura_interna,
         corretora_cnpj=c.corretora.cnpj, administradora_cnpj=c.administradora.cnpj,
+        multiplo_garantia=c.multiplo_garantia or 30, imovel_habitado=bool(c.imovel_habitado),
+        desconto_pct=c.desconto_pct or Decimal(0), agravo_pct=c.agravo_pct or Decimal(0),
     )
+
+
+def pedido_da_seguradora(pedido: PedidoCotacao, comercial: SeguradoraComercial | None) -> PedidoCotacao:
+    """Pedido com as condições comerciais cadastradas para UMA seguradora: a comissão da corretora e,
+    se a cotação não pediu desconto nem agravo, o desconto padrão daquela seguradora."""
+    if comercial is None:
+        return pedido
+    desconto = pedido.desconto_pct
+    if not desconto and not pedido.agravo_pct:
+        desconto = comercial.desconto_pct or Decimal(0)
+    return replace(pedido, comissao_pct=comercial.comissao_pct or Decimal(0), desconto_pct=desconto)
+
+
+def _comerciais(db: Session, seguradoras) -> dict[Seguradora, SeguradoraComercial]:
+    lista = list(seguradoras)
+    if not lista:
+        return {}
+    return {c.seguradora: c for c in db.query(SeguradoraComercial).filter(SeguradoraComercial.seguradora.in_(lista))}
 
 
 def carregar_credencial(db: Session, corretora_id: int, seguradora: Seguradora,
@@ -48,10 +70,12 @@ def carregar_credencial(db: Session, corretora_id: int, seguradora: Seguradora,
     return montar_conexao(db, creds[0])
 
 
-def _executar(seguradora: Seguradora, pedido: PedidoCotacao,
-              cred: CredencialConexao | None) -> RespostaCotacao:
+def _executar(seguradora: Seguradora, pedido: PedidoCotacao, cred: CredencialConexao | None,
+              protocolo: str | None = None) -> RespostaCotacao:
+    """Primeira chamada: cotar. Com `protocolo` (consulta periódica): consultar a cotação que já existe."""
     try:
-        return get_adapter(seguradora).cotar(pedido, cred)
+        adapter = get_adapter(seguradora)
+        return adapter.consultar(pedido, cred, protocolo) if protocolo else adapter.cotar(pedido, cred)
     except Exception as exc:  # falha técnica vira ERRO, não derruba as outras seguradoras
         # Só o tipo do erro: a mensagem e o traceback podem conter dados do pedido (LGPD).
         logger.error("Erro na cotação %s / %s (%s)", pedido.cotacao_id, seguradora.value, type(exc).__name__)
@@ -87,9 +111,11 @@ def _atualizar_status(cotacao: Cotacao) -> None:
 def processar_cotacao(db: Session, cotacao: Cotacao, seguradoras: list[Seguradora]) -> Cotacao:
     pedido = montar_pedido(cotacao)
     creds = {s: carregar_credencial(db, cotacao.corretora_id, s) for s in seguradoras}
+    comerciais = _comerciais(db, seguradoras)
 
     with ThreadPoolExecutor(max_workers=len(seguradoras) or 1) as pool:
-        futuros = {s: pool.submit(_executar, s, pedido, creds[s]) for s in seguradoras}
+        futuros = {s: pool.submit(_executar, s, pedido_da_seguradora(pedido, comerciais.get(s)), creds[s])
+                   for s in seguradoras}
         respostas = []
         for s, fut in futuros.items():
             try:
@@ -139,7 +165,9 @@ def reconsultar_pendentes(db: Session) -> int:
         else:
             antes = resultado.status
             cred = carregar_credencial(db, cotacao.corretora_id, resultado.seguradora)
-            resposta = _executar(resultado.seguradora, montar_pedido(cotacao), cred)
+            comercial = _comerciais(db, [resultado.seguradora]).get(resultado.seguradora)
+            resposta = _executar(resultado.seguradora, pedido_da_seguradora(montar_pedido(cotacao), comercial),
+                                 cred, resultado.protocolo)
             _aplicar(resultado, resposta)
             resultado.consultas = (resultado.consultas or 0) + 1
             if resultado.status != antes or not resposta.reconsultar:

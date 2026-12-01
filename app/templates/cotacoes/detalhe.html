@@ -11,10 +11,29 @@
     <form method="post" action="/cotacoes/{{ c.id }}/anonimizar" onsubmit="return confirm('Excluir os dados pessoais e os documentos desta cotação? Não pode ser desfeito.')"><input type="hidden" name="csrf_token" value="{{ csrf }}">
       <button class="btn perigo">Excluir dados pessoais</button></form>
     {% endif %}
+    <a class="btn sec" href="/cotacoes/{{ c.id }}/proposta">Visualizar proposta</a>
     <a class="btn sec" href="/cotacoes">Voltar</a>
   </div>
 </div>
 {% if c.anonimizada_em %}<div class="flash erro">Dados pessoais excluídos em {{ c.anonimizada_em|dt }} (LGPD). Restam apenas valores e resultados.</div>{% endif %}
+
+{% if c.contratacao %}{% set k = c.contratacao %}
+<div class="card">
+  <h2>Contratação solicitada · {{ k.resultado.seguradora.rotulo }}</h2>
+  <dl class="prop-grade">
+    <div><dt>Proprietário</dt><dd>{{ k.proprietario_nome }}</dd></div>
+    <div><dt>{{ k.proprietario_documento|rotulo_doc }}</dt><dd>{{ k.proprietario_documento|cpf }}</dd></div>
+    <div><dt>Data de nascimento</dt><dd>{{ k.proprietario_nascimento.strftime('%d/%m/%Y') if k.proprietario_nascimento else '—' }}</dd></div>
+    <div><dt>Estado civil</dt><dd>{{ k.proprietario_estado_civil or '—' }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ k.proprietario_telefone|telefone }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ k.proprietario_email }}</dd></div>
+    <div class="prop-larga"><dt>Endereço</dt><dd>{{ k.endereco_completo }}</dd></div>
+    <div><dt>Solicitada em</dt><dd>{{ k.criado_em|dt('%d/%m/%Y %H:%M') }}</dd></div>
+  </dl>
+  {% if not c.apolices %}<p class="dica" style="margin-top:10px">Falta registrar a apólice emitida pela seguradora.
+    <a href="/cotacoes/{{ c.id }}/contratar">Alterar dados da contratação</a></p>{% endif %}
+</div>
+{% endif %}
 
 <div class="card">
   <h2>Respostas das seguradoras</h2>
@@ -65,6 +84,9 @@
       <dt>Reajuste</dt><dd>{{ c.indice_reajuste.value }}</dd>
       {% for campo, rotulo in componentes %}{% if c[campo] %}<dt>{{ rotulo }}</dt><dd>{{ c[campo]|moeda }}</dd>{% endif %}{% endfor %}
       <dt>Total mensal</dt><dd><b>{{ c.total_mensal|moeda }}</b></dd>
+      <dt>Garantia</dt><dd>{{ c.multiplo_garantia }} vezes o valor mensal{{ ' · imóvel já ocupado pelo locatário' if c.imovel_habitado }}</dd>
+      {% if c.desconto_pct %}<dt>Desconto pedido</dt><dd>{{ c.desconto_pct|pct }}</dd>{% endif %}
+      {% if c.agravo_pct %}<dt>Agravo pedido</dt><dd>{{ c.agravo_pct|pct }}</dd>{% endif %}
       <dt>Opcionais</dt><dd>{% set ops = [] %}{% for campo, rotulo in opcionais %}{% if c[campo] %}{% set _ = ops.append(rotulo) %}{% endif %}{% endfor %}{{ ops|join(', ') or 'Nenhum' }}</dd>
       {% if c.observacoes %}<dt>Observações</dt><dd>{{ c.observacoes }}</dd>{% endif %}
     </dl>
@@ -123,7 +145,7 @@
 {% endif %}
 
 <div class="card">
-  <h2>Documentos</h2>
+  <h2 id="documentos">Documentos</h2>
   {% if c.documentos %}
   <table class="grade">
     <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Arquivo</th></tr></thead>

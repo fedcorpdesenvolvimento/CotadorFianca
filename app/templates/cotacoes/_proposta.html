@@ -1,0 +1,119 @@
+{# Conteúdo de "Visualizar proposta": usado na janela do painel e na página própria. #}
+{% set c = prop.c %}
+<div class="prop">
+  <h3 class="prop-sec">Seguro fiança {{ 'comercial' if c.finalidade.value == 'COMERCIAL' else 'residencial' }}</h3>
+  <dl class="prop-grade">
+    <div><dt>Cód. fiança</dt><dd>{{ c.codigo }}</dd></div>
+    <div><dt>Status</dt><dd><b style="color:{{ prop.cor }}">{{ prop.rotulo|upper }}</b></dd></div>
+    <div><dt>Tipo de seguro</dt><dd>{{ prop.tipo }}</dd></div>
+    <div><dt>Data de cadastro</dt><dd>{{ c.criado_em|dt('%d/%m/%Y %H:%M') }}</dd></div>
+  </dl>
+
+  <h3 class="prop-sec">Dados da imobiliária</h3>
+  <dl class="prop-grade">
+    <div><dt>Nome</dt><dd>{{ c.administradora.nome }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ c.administradora.telefone|telefone if c.administradora.telefone else '—' }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ c.administradora.email or '—' }}</dd></div>
+    <div><dt>Corretora</dt><dd>{{ c.corretora.nome_fantasia or c.corretora.razao_social }}</dd></div>
+  </dl>
+
+  <h3 class="prop-sec">Seguradora(s)</h3>
+  {% if prop.seguradoras %}
+  <p class="prop-aviso">O parcelamento exibido é apenas uma estimativa informada pela seguradora. As opções finais
+    de parcelamento são definidas na emissão da apólice.</p>
+  <div class="prop-cartoes">
+    {% for s in prop.seguradoras %}
+    <div class="prop-cartao">
+      <div class="prop-seguradora">{{ s.nome }}</div>
+      <dl>
+        <div><dt>Status</dt><dd><b>{{ s.status|upper }}</b></dd></div>
+        {% if s.valor_total is not none %}<div><dt>Valor total</dt><dd>{{ s.valor_total|moeda }}</dd></div>{% endif %}
+        {% if s.parcelas %}<div><dt>Parcelas</dt><dd>{{ s.parcelas }}</dd></div>{% endif %}
+        {% if s.lmi is not none %}<div><dt>Garantia total (LMI)</dt><dd>{{ s.lmi|moeda }}</dd></div>{% endif %}
+        {% if s.protocolo %}<div><dt>Protocolo</dt><dd>{{ s.protocolo }}</dd></div>{% endif %}
+        {% if s.apolice %}<div><dt>Nº da apólice</dt><dd>{{ s.apolice }}</dd></div>{% endif %}
+      </dl>
+      {% if s.simulado %}<div class="dica">Valores simulados.</div>{% endif %}
+      {% if s.mensagem %}<div class="dica">{{ s.mensagem }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="dica">Nenhuma seguradora respondeu ainda.</p>{% endif %}
+
+  <h3 class="prop-sec">Dados do seguro</h3>
+  <dl class="prop-grade">
+    <div><dt>Início da vigência</dt><dd>{{ prop.inicio.strftime('%d/%m/%Y') }}</dd></div>
+    <div><dt>Fim da vigência</dt><dd>{{ prop.fim.strftime('%d/%m/%Y') }}</dd></div>
+    <div><dt>Vigência do contrato</dt><dd>{{ c.vigencia_meses }} meses</dd></div>
+    <div><dt>Índice de reajuste</dt><dd>{{ c.indice_reajuste.value }}</dd></div>
+    <div><dt>Seguradora contratada</dt><dd>{{ prop.apolice.seguradora.rotulo if prop.apolice else '—' }}</dd></div>
+    <div><dt>Código da proposta</dt><dd>{{ prop.protocolo or '—' }}</dd></div>
+    <div><dt>Código da apólice</dt><dd>{{ prop.apolice.numero if prop.apolice else '—' }}</dd></div>
+    <div><dt>Múltiplo da garantia</dt><dd>{{ c.multiplo_garantia }} vezes o valor mensal</dd></div>
+  </dl>
+
+  <h3 class="prop-sec">Coberturas</h3>
+  <dl class="prop-grade">
+    {% for campo, rotulo in componentes %}<div><dt>Valor {{ rotulo|lower }}</dt><dd>{{ c[campo]|moeda }}</dd></div>{% endfor %}
+    <div><dt>Total mensal</dt><dd><b>{{ c.total_mensal|moeda }}</b></dd></div>
+    {% for campo, rotulo in opcionais %}<div><dt>{{ rotulo }}</dt><dd>{{ 'Sim' if c[campo] else 'Não' }}</dd></div>{% endfor %}
+    {% if c.desconto_pct %}<div><dt>Desconto pedido</dt><dd>{{ c.desconto_pct|pct }}</dd></div>{% endif %}
+    {% if c.agravo_pct %}<div><dt>Agravo pedido</dt><dd>{{ c.agravo_pct|pct }}</dd></div>{% endif %}
+  </dl>
+
+  <h3 class="prop-sec">Imóvel</h3>
+  <dl class="prop-grade">
+    <div class="prop-larga"><dt>Endereço</dt><dd>{{ c.endereco_completo }}</dd></div>
+    <div><dt>Finalidade</dt><dd>{{ c.finalidade.value|capitalize }}</dd></div>
+    <div><dt>Ocupação</dt><dd>{{ 'Locatário já ocupa o imóvel' if c.imovel_habitado else 'Imóvel ainda não ocupado' }}</dd></div>
+  </dl>
+
+  <h3 class="prop-sec">Dados do pretendente</h3>
+  {% if c.anonimizada_em %}<p class="dica">Dados pessoais excluídos em {{ c.anonimizada_em|dt('%d/%m/%Y') }}.</p>{% else %}
+  <dl class="prop-grade">
+    <div><dt>Nome completo</dt><dd>{{ c.nome|upper }}</dd></div>
+    <div><dt>{{ c.cpf|rotulo_doc }}</dt><dd>{{ c.cpf|cpf }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ c.email }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ c.telefone|telefone }}</dd></div>
+  </dl>
+  {% endif %}
+
+  <h3 class="prop-sec">Dados do proprietário</h3>
+  {% if prop.contratacao %}{% set k = prop.contratacao %}
+  <dl class="prop-grade">
+    <div><dt>Nome</dt><dd>{{ k.proprietario_nome|upper }}</dd></div>
+    <div><dt>{{ k.proprietario_documento|rotulo_doc }}</dt><dd>{{ k.proprietario_documento|cpf }}</dd></div>
+    <div><dt>Data de nascimento</dt><dd>{{ k.proprietario_nascimento.strftime('%d/%m/%Y') if k.proprietario_nascimento else '—' }}</dd></div>
+    <div><dt>Estado civil</dt><dd>{{ k.proprietario_estado_civil or '—' }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ k.proprietario_telefone|telefone }}</dd></div>
+    <div><dt>E-mail</dt><dd>{{ k.proprietario_email }}</dd></div>
+    <div class="prop-larga"><dt>Endereço</dt><dd>{{ k.endereco_completo }}</dd></div>
+  </dl>
+  {% elif c.anonimizada_em %}<p class="dica">Dados pessoais excluídos.</p>
+  {% else %}<p class="dica">Ainda não informados: entram na contratação, depois da escolha da seguradora.
+    {% if c.resultados_aceitos and not c.apolices %}<a href="/cotacoes/{{ c.id }}/contratar">Contratar</a>{% endif %}</p>
+  {% endif %}
+
+  {% if prop.apolice %}
+  <h3 class="prop-sec">Dados do pagamento</h3>
+  <dl class="prop-grade">
+    {% if prop.comissao_pct is not none %}<div><dt>Percentual de comissão</dt><dd>{{ prop.comissao_pct|pct }}</dd></div>{% endif %}
+    <div><dt>Quantidade de parcelas</dt><dd>{{ prop.apolice.parcelas_qtd }}</dd></div>
+    <div><dt>Valor da parcela</dt><dd>{{ prop.valor_parcela|moeda if prop.valor_parcela is not none else '—' }}</dd></div>
+    <div><dt>Valor total</dt><dd>{{ prop.apolice.premio_total|moeda }}</dd></div>
+    <div><dt>Parcelas pagas</dt><dd>{{ prop.pagas }} de {{ prop.apolice.parcelas_qtd }}</dd></div>
+    <div><dt>Aguardando pagamento</dt><dd>{{ 'Sim' if prop.pagas < prop.apolice.parcelas_qtd else 'Não' }}</dd></div>
+    {% if prop.proximo %}<div><dt>Próximo vencimento</dt><dd>{{ prop.proximo.strftime('%d/%m/%Y') }}</dd></div>{% endif %}
+  </dl>
+  {% endif %}
+
+  {% if c.observacoes %}
+  <h3 class="prop-sec">Observações</h3>
+  <p class="prop-obs">{{ c.observacoes }}</p>
+  {% endif %}
+
+  <div class="acoes prop-rodape">
+    <a class="btn" href="/cotacoes/{{ c.id }}">Abrir cotação completa</a>
+    <a class="btn sec" href="/cotacoes/{{ c.id }}#documentos">Anexos ({{ c.documentos|length }})</a>
+  </div>
+</div>

@@ -31,11 +31,30 @@ AMBIENTES_PADRAO: dict[tuple[Seguradora, Ambiente], dict] = {
         "observacoes": "Conector MCP (OAuth com login no navegador). Confirmar com a Junto se este "
                        "endereço é produção e se existe um de homologação.",
     },
+    (Seguradora.POTTENCIAL, Ambiente.HOMOLOGACAO): {
+        "base_url": "https://api-hml.pottencial.com.br",
+        "token_path": "/oauth/v3/access-token",
+        "timeout_segundos": TIMEOUT_PADRAO,
+        "token_skew_segundos": TOKEN_SKEW_PADRAO,
+        "observacoes": "Homologação. Token por client_id + client_secret (Basic); as chamadas levam os "
+                       "cabeçalhos client_id e access_token. Credenciais pedidas pelo formulário da Pottencial.",
+    },
+    # Produção fica desligada até a homologação terminar: a conexão antiga da corretora guarda o
+    # acesso do portal do corretor, que não serve para a API.
+    (Seguradora.POTTENCIAL, Ambiente.PRODUCAO): {
+        "base_url": "https://api.pottencial.com.br",
+        "token_path": "/oauth/v3/access-token",
+        "timeout_segundos": TIMEOUT_PADRAO,
+        "token_skew_segundos": TOKEN_SKEW_PADRAO,
+        "ativo": False,
+        "observacoes": "Desativado até a homologação terminar. As credenciais de produção são outras.",
+    },
 }
 
 # O que cada integração real já faz (exibido no cadastro de seguradoras).
 SITUACAO_INTEGRACAO: dict[Seguradora, str] = {
     Seguradora.TOO: "Autenticação pronta (teste de conexão); cotação aguardando especificação",
+    Seguradora.POTTENCIAL: "Cotação e consulta programadas (homologação); aguardando client_id e client_secret",
     Seguradora.JUNTO: "Conector MCP conectado, mas sem operação para Fiança Locatícia (grupo Financeiro); aguardando a Junto",
 }
 SITUACAO_PENDENTE = "Pendente — aguardando documentação da API"

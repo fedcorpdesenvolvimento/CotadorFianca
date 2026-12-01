@@ -59,6 +59,27 @@
   </fieldset>
 
   <fieldset>
+    <legend>Garantia e condições comerciais</legend>
+    <div class="linha">
+      <div class="campo c3 {{ 'invalido' if erros.get('multiplo_garantia') }}">
+        <label for="multiplo_garantia">Múltiplo da garantia</label>
+        <select id="multiplo_garantia" name="multiplo_garantia">
+          {% for m in multiplos %}
+          <option value="{{ m }}" {{ 'selected' if (dados.get('multiplo_garantia') or multiplo_padrao)|string == m|string }}>{{ m }} vezes o valor mensal</option>
+          {% endfor %}
+        </select>
+        {% if erros.get('multiplo_garantia') %}<div class="msg-erro">{{ erros['multiplo_garantia'] }}</div>{% endif %}
+      </div>
+      {{ texto("desconto_pct", "Desconto (%)", dados, erros, "c3", extra='inputmode="decimal" placeholder="0,00"') }}
+      {{ texto("agravo_pct", "Agravo (%)", dados, erros, "c3", extra='inputmode="decimal" placeholder="0,00"') }}
+    </div>
+    <p class="dica">Informe desconto ou agravo, nunca os dois. Em branco, vale o desconto cadastrado para cada seguradora.</p>
+    <div class="checks">
+      <label class="check"><input type="checkbox" name="imovel_habitado" {{ 'checked' if dados.get('imovel_habitado') }}> O locatário já ocupa o imóvel</label>
+    </div>
+  </fieldset>
+
+  <fieldset>
     <legend>Valores mensais da locação</legend>
     <div class="linha">
       {% for campo, rotulo in componentes %}

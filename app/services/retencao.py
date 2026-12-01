@@ -39,6 +39,7 @@ def anonimizar_cotacao(db: Session, c: Cotacao, usuario: Usuario | None, motivo:
     c.nome, c.cpf, c.telefone, c.email = ANONIMO, "0" * 11, "", ""
     c.cep, c.logradouro, c.numero, c.complemento, c.bairro = "0" * 8, ANONIMO, "", None, ""
     c.observacoes = None  # texto livre pode conter dado pessoal
+    c.contratacao = None  # dados pessoais do proprietário (cascade apaga do banco)
     for r in c.resultados:
         r.resposta_bruta = None  # traz o documento enviado à seguradora
         r.protocolo = None

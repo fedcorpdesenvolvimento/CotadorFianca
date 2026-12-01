@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from ..enums import Seguradora
 from ..models import CredencialSeguradora
 from ..security import criptografar_json, descriptografar_json
-from ..seguradoras.clients import junto_mcp
-from ..seguradoras.clients.junto_mcp import JuntoMcpClient, JuntoMcpError
+from ..seguradoras.junto import mcp as junto_mcp
+from ..seguradoras.junto.mcp import JuntoMcpClient, JuntoMcpError
 from ..seguradoras.junto import ler_resultado
 from .conexoes import obter_ambiente
 
