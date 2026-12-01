@@ -16,10 +16,13 @@
       {{ selecao("perfil", "Perfil *", perfis|map(attribute='value')|zip(perfis|map(attribute='rotulo'))|list, dados, erros, "c4", vazio=None) }}
       {{ selecao("administradora_id", "Administradora (obrigatória para Cliente)", administradoras|map(attribute='id')|zip(administradoras|map(attribute='nome'))|list, dados, erros, "c8", vazio="—") }}
       {% endif %}
-      {{ texto("senha", ("Nova senha (vazio = manter)" if item else "Senha *"), {}, erros, "c6", "password", 'autocomplete="new-password"') }}
+      {{ texto("senha", ("Nova senha (vazio = manter)" if item else "Senha (vazio = o usuário define pelo link do e-mail)"), {}, erros, "c6", "password", 'autocomplete="new-password"') }}
       <div class="c6"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if dados.get('ativo') }}> Usuário ativo</label></div>
     </div>
   </fieldset>
+  {% if not item %}
+  <p><label class="check"><input type="checkbox" name="enviar_email" checked> Enviar e-mail de acesso ao usuário, com o endereço do portal, o login e o link para ele definir a senha</label></p>
+  {% endif %}
   <div class="acoes"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/usuarios">Cancelar</a></div>
 </form>
 {% endblock %}

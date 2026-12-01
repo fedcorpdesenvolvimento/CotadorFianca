@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 
@@ -88,12 +89,21 @@ class NaoAutenticado(Exception):
     """Capturada em main.py para redirecionar ao login."""
 
 
+def marca_da_sessao(usuario: Usuario) -> str:
+    """Impressão digital da senha atual, guardada na sessão no login.
+
+    A sessão é um cookie assinado, sem registro no servidor; comparar esta marca a cada requisição é o
+    que derruba os logins antigos quando a senha é trocada ou redefinida.
+    """
+    return hashlib.sha256(usuario.senha_hash.encode()).hexdigest()[:16]
+
+
 def usuario_atual(request: Request, db: Session = Depends(get_db)) -> Usuario:
     uid = request.session.get("uid")
     if not uid:
         raise NaoAutenticado()
     usuario = db.get(Usuario, uid)
-    if not usuario or not usuario.ativo:
+    if not usuario or not usuario.ativo or request.session.get("sv") != marca_da_sessao(usuario):
         request.session.clear()
         raise NaoAutenticado()
     _ = usuario.administradora  # carrega já: páginas de erro renderizam após a sessão fechar

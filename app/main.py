@@ -14,17 +14,18 @@ from sqlalchemy import inspect, text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from .config import get_settings
+from .config import banco_temporario, get_settings
 from .database import Base, SessionLocal, engine
 from .enums import Perfil
 from .models import Usuario
 from .routers import (
     auditoria, auth, cadastros, comercial, consultas, cotacoes, documentos, financeiro, home, notificacoes,
-    relatorios, sinistros,
+    emails, relatorios, sinistros,
 )
 from .security import NaoAutenticado, hash_senha
 from .services.conexoes import garantir_ambientes_padrao, garantir_seguradoras
 from .services.cotacao_service import reconsultar_pendentes
+from .services import email
 from .services.retencao import aplicar_retencao
 from .templating import render
 
@@ -111,6 +112,21 @@ async def _retencao_diaria() -> None:
         await asyncio.sleep(24 * 60 * 60)
 
 
+def _processar_fila_de_email() -> None:
+    with SessionLocal() as db:
+        email.processar_fila(db)
+
+
+async def _worker_email(intervalo: int) -> None:
+    """Envia os e-mails da fila. Um ciclo por vez: o próximo só começa depois que o anterior termina."""
+    while True:
+        try:
+            await asyncio.to_thread(_processar_fila_de_email)
+        except Exception:  # noqa: BLE001 — o worker não pode morrer por uma falha pontual
+            logger.exception("Erro no worker de e-mail.")
+        await asyncio.sleep(intervalo)
+
+
 MINUTOS_ENTRE_VARREDURAS = 5
 
 
@@ -137,6 +153,10 @@ async def _consulta_periodica() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # TODO: trocar por migrações Alembic antes de ir para produção.
+    if banco_temporario(settings.database_url):
+        logger.error("BANCO TEMPORÁRIO: DATABASE_URL não aponta para um Postgres. Os dados gravados neste "
+                     "serviço serão APAGADOS a cada publicação ou reinício.")
+    logger.info("Banco de dados: %s", engine.dialect.name)
     Base.metadata.create_all(engine)
     ajustar_banco_existente()
     criar_admin_inicial()
@@ -144,6 +164,9 @@ async def lifespan(_: FastAPI):
         garantir_seguradoras(db)
         garantir_ambientes_padrao(db)
     tarefas = [asyncio.create_task(_retencao_diaria()), asyncio.create_task(_consulta_periodica())]
+    if settings.email_worker_segundos > 0:
+        logger.info("E-mail: provedor %s; worker a cada %s s.", email.provedor(), settings.email_worker_segundos)
+        tarefas.append(asyncio.create_task(_worker_email(settings.email_worker_segundos)))
     yield
     for tarefa in tarefas:
         tarefa.cancel()
@@ -156,7 +179,7 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 
 for r in (auth.router, home.router, financeiro.router, cotacoes.router, documentos.router, comercial.router,
           cadastros.router, consultas.router, auditoria.router, notificacoes.router, relatorios.router,
-          sinistros.router):
+          sinistros.router, emails.router):
     app.include_router(r)
 
 

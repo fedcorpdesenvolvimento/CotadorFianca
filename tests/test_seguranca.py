@@ -66,3 +66,10 @@ def test_telas_de_cotacao_sao_marcadas_como_protegidas(client):
         html = client.get(url).text
         assert 'class="protegido"' in html and f'data-marca="{EMAIL}"' in html, url
     assert 'class="protegido"' not in client.get("/notificacoes").text
+
+
+def test_aviso_de_banco_temporario_quando_hospedado_sem_postgres():
+    from app.config import banco_temporario
+    assert banco_temporario("sqlite:///./fianca.db", {"RENDER": "true"})
+    assert not banco_temporario("postgresql+psycopg://u:p@h/db", {"RENDER": "true"})
+    assert not banco_temporario("sqlite:///./fianca.db", {})  # desenvolvimento local

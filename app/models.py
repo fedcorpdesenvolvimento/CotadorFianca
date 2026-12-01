@@ -532,3 +532,51 @@ class Sinistro(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
     apolice: Mapped[Apolice] = relationship()
+
+
+# =============== E-mail: fila de envio, links de acesso e limitador ===============
+
+class EmailFila(Base):
+    """Fila de e-mails (outbox): as rotas gravam aqui e o worker envia. Ver services/email.py."""
+
+    __tablename__ = "email_fila"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Destinatário, quando é um usuário do portal; se ele for excluído, a mensagem fica para auditoria
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), index=True)
+    para: Mapped[str] = mapped_column(String(200))
+    assunto: Mapped[str] = mapped_column(String(200))
+    html: Mapped[str] = mapped_column(Text)
+    sensivel: Mapped[bool] = mapped_column(Boolean, default=False)  # traz link de acesso: corpo apagado após o envio
+    tentativas: Mapped[int] = mapped_column(Integer, default=0)
+    enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    erro: Mapped[str | None] = mapped_column(String(500))
+    proxima_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora, index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class ResetSenha(Base):
+    """Link de acesso enviado por e-mail (redefinição de senha ou boas-vindas). Só o hash do token fica aqui."""
+
+    __tablename__ = "reset_senha"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 do token
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20), default="RESET")  # RESET | BOAS_VINDAS
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    usado: Mapped[bool] = mapped_column(Boolean, default=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class Limite(Base):
+    """Contador do limitador de requisições (janela fixa por chave). Ver services/limites.py.
+
+    Tabela técnica sem FK de propósito: a chave é um texto livre (IP ou e-mail informado na tela,
+    que pode nem ser de um usuário cadastrado). Exceção registrada em tests/test_modelo_dados.py.
+    """
+
+    __tablename__ = "limites"
+
+    chave: Mapped[str] = mapped_column(String(200), primary_key=True)
+    contagem: Mapped[int] = mapped_column(Integer)
+    janela_fim: Mapped[datetime] = mapped_column(DateTime(timezone=True))

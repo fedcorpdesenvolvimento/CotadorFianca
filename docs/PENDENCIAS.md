@@ -45,7 +45,8 @@ programado (entrada sem novo login, seção 6-F da documentação técnica); fal
 
 Levantadas durante o desenvolvimento; não fazem parte da lista acima.
 
-- [ ] Configurar o envio de e-mail (SMTP e `APP_BASE_URL`) para a redefinição de senha funcionar.
+- [ ] Configurar o provedor de e-mail: `MAIL_FROM` e `BREVO_API_KEY` (no Render) ou `SMTP_*`, mais `APP_BASE_URL`.
+      Sem isso os e-mails ficam em simulação. Conferir SPF/DKIM/DMARC do domínio remetente.
 - [ ] Validar com o encarregado de dados os prazos de retenção (hoje 5 anos).
 - [ ] Adotar migrações de banco (Alembic) antes de entrarem dados reais.
 - [ ] Definir o layout do arquivo de baixa de parcelas e a consulta de pagamentos nas seguradoras

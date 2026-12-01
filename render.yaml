@@ -45,8 +45,13 @@ services:
       - key: SINISTROS_BASE_URL     # ex.: https://sinistros.grupofedcorp.com.br (a chave fica no cadastro da administradora)
         sync: false
 
-      # ---------- e-mail para redefinição de senha (sem SMTP_HOST e SMTP_FROM nenhum e-mail é enviado) ----------
-      - key: SMTP_HOST
+      # ---------- e-mail (redefinição de senha e boas-vindas) ----------
+      # No Render gratuito as portas de SMTP são bloqueadas: use a Brevo (API HTTPS).
+      - key: MAIL_FROM              # remetente: "Fedcorp Fiança <email@grupofedcorp.com.br>"
+        sync: false
+      - key: BREVO_API_KEY          # tem prioridade sobre o SMTP
+        sync: false
+      - key: SMTP_HOST              # só se não usar a Brevo
         sync: false
       - key: SMTP_PORT              # 587 = STARTTLS; 465 = SSL
         value: "587"
@@ -54,10 +59,6 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
-      - key: SMTP_FROM              # remetente, ex.: nao-responda@grupofedcorp.com.br
-        sync: false
-      - key: SMTP_TLS
-        value: "true"
 
       # ---------- prazos (os padrões do sistema são estes) ----------
       - key: RETENCAO_COTACOES_DIAS

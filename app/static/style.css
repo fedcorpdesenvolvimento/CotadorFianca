@@ -186,3 +186,5 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .topo-esq { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .topo-adm { color: #fff; text-transform: uppercase; font-weight: 700; font-size: 15px; letter-spacing: .04em;
   padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.aviso-banco { background: var(--erro); color: #fff; font-weight: 700; text-align: center; padding: 10px 16px; }

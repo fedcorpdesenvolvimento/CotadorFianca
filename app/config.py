@@ -41,8 +41,11 @@ class Settings:
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = ""
-    smtp_tls: bool = True
+    smtp_tls: bool = True      # STARTTLS (porta 587)
+    smtp_secure: bool = False  # SSL direto (porta 465)
+    brevo_api_key: str = ""    # se preenchida, envia pela API HTTPS da Brevo e ignora o SMTP
+    mail_from: str = ""        # remetente: "Nome <email@dominio>"
+    email_worker_segundos: int = 10  # intervalo do worker da fila; 0 desliga (testes)
     # Endereço público do portal, usado nos links enviados por e-mail (ex.: https://fianca.exemplo.com.br)
     app_base_url: str = ""
     # LGPD: prazos de retenção em dias (validar com o encarregado de dados)
@@ -60,6 +63,16 @@ class Settings:
     homologacao: bool = True
 
 
+def banco_temporario(database_url: str, ambiente: dict | None = None) -> bool:
+    """True quando o sistema roda hospedado (Render) gravando em arquivo SQLite.
+
+    O disco do Render é apagado a cada publicação ou reinício: sem DATABASE_URL apontando para um
+    Postgres, todos os dados se perdem. O Render define a variável RENDER em todo serviço.
+    """
+    ambiente = os.environ if ambiente is None else ambiente
+    return database_url.startswith("sqlite") and bool(ambiente.get("RENDER"))
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
@@ -74,10 +87,14 @@ def get_settings() -> Settings:
         smtp_host=os.getenv("SMTP_HOST", "").strip(),
         smtp_port=int(os.getenv("SMTP_PORT", "587") or 587),
         smtp_user=os.getenv("SMTP_USER", "").strip(),
-        smtp_password=os.getenv("SMTP_PASSWORD", ""),
-        smtp_from=os.getenv("SMTP_FROM", "").strip(),
+        smtp_password=os.getenv("SMTP_PASSWORD") or os.getenv("SMTP_PASS", ""),
         smtp_tls=os.getenv("SMTP_TLS", "true").lower() == "true",
-        app_base_url=os.getenv("APP_BASE_URL", "").strip(),
+        smtp_secure=(os.getenv("SMTP_SECURE", "").lower() == "true") or os.getenv("SMTP_PORT", "") == "465",
+        brevo_api_key=os.getenv("BREVO_API_KEY", "").strip(),
+        mail_from=(os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM", "")).strip(),
+        email_worker_segundos=int(os.getenv("EMAIL_WORKER_SEGUNDOS", "10") or 0),
+        # APP_URL é o nome usado no Sistema de Sinistros; aqui valem os dois
+        app_base_url=(os.getenv("APP_BASE_URL") or os.getenv("APP_URL", "")).strip(),
         retencao_cotacoes_dias=int(os.getenv("RETENCAO_COTACOES_DIAS", "1825") or 1825),
         retencao_logs_dias=int(os.getenv("RETENCAO_LOGS_DIAS", "1825") or 1825),
         consulta_periodica_minutos=max(1, int(os.getenv("CONSULTA_PERIODICA_MINUTOS", "30") or 30)),

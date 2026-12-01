@@ -68,7 +68,9 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
 Detalhes em `docs/DOCUMENTACAO_TECNICA.md` (seção 6-A). Resumo: consultas BigData (CPF, CNPJ, CEP) só com a
 flag `consulta_automatica` da administradora; rotas `POST /api/consultas/*` com CSRF e documento no corpo;
 registro em `consultas_externas` com documento mascarado; limite de 60/h por usuário; login bloqueia após
-3 erros por 10 min; redefinição de senha por e-mail (SMTP_*, APP_BASE_URL; link assinado, 30 min, uso único);
+3 erros por 10 min; e-mails por fila no banco (`email_fila` + worker; Brevo ou SMTP; seção 6-B da documentação):
+toda rota que manda e-mail usa `email.enfileirar(db, ...)` na mesma transação, nunca envia direto; recuperação de
+senha com token de uso único (1 h, só o hash no banco) e boas-vindas com link para definir a senha;
 trilha de auditoria (`services/auditoria.py`, tela `/auditoria`, nunca grava dado pessoal) — TODA rota nova que
 cria, altera, exclui, exibe ou baixa dado restrito deve chamar `auditoria.registrar`; retenção em
 `services/retencao.py` (anonimiza cotações e apaga logs após RETENCAO_*_DIAS, padrão 5 anos); `Cache-Control: no-store`; telas `/cotacoes` com cópia/impressão desabilitadas e marca

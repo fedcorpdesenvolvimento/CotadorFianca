@@ -22,10 +22,13 @@ from fastapi import Request
 from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
-from ..models import Auditoria, ConsultaExterna, Cotacao, Notificacao, Sinistro, Usuario, agora
+from ..models import (
+    Auditoria, ConsultaExterna, Cotacao, EmailFila, Limite, Notificacao, ResetSenha, Sinistro, Usuario, agora,
+)
 from . import auditoria
 
 ANONIMO = "[anonimizado]"
+DIAS_FILA_EMAIL = 90
 
 
 def anonimizar_cotacao(db: Session, c: Cotacao, usuario: Usuario | None, motivo: str,
@@ -66,6 +69,10 @@ def aplicar_retencao(db: Session, usuario: Usuario | None = None, request: Reque
     logs = db.query(Auditoria).filter(Auditoria.criado_em < limite_logs).delete(synchronize_session=False)
     consultas = db.query(ConsultaExterna).filter(ConsultaExterna.criado_em < limite_logs).delete(synchronize_session=False)
     db.query(Notificacao).filter(Notificacao.criado_em < limite_logs).delete(synchronize_session=False)
+    # E-mails: o HTML completo fica na fila, então 90 dias; links de acesso vencidos e contadores antigos saem em 1 dia
+    db.query(EmailFila).filter(EmailFila.criado_em < agora() - timedelta(days=DIAS_FILA_EMAIL)).delete(synchronize_session=False)
+    db.query(ResetSenha).filter(ResetSenha.expira_em < agora() - timedelta(days=1)).delete(synchronize_session=False)
+    db.query(Limite).filter(Limite.janela_fim < agora() - timedelta(days=1)).delete(synchronize_session=False)
 
     resultado = {"cotacoes_anonimizadas": len(vencidas), "logs_apagados": logs, "consultas_apagadas": consultas}
     if usuario or any(resultado.values()):  # execução automática sem nada a fazer não polui a trilha

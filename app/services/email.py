@@ -1,47 +1,175 @@
-"""Envio de e-mail por SMTP (variáveis SMTP_*). Usado na redefinição de senha.
+"""E-mails do portal: fila no banco (outbox), worker com novas tentativas e dois provedores.
 
-Nunca loga destinatário, assunto ou corpo.
+Mesmo desenho do Sistema de Sinistros FedCorp (docs/EMAIL-COMO-FUNCIONA.md daquele projeto):
+
+- Nenhuma rota envia e-mail na hora. A rota GRAVA a mensagem em `email_fila`, na mesma transação do
+  dado, e responde. Um worker (iniciado em main.py) lê a fila a cada poucos segundos e envia.
+- Até 8 tentativas, com espera dobrando a cada falha (1, 2, 4 ... 128 min). Depois disso a mensagem
+  fica parada, com o erro, e o administrador pode reenviar pela tela "Fila de e-mails".
+- Provedor escolhido só pelas variáveis de ambiente: `BREVO_API_KEY` (API HTTPS, tem prioridade e
+  funciona onde as portas de SMTP são bloqueadas, como no Render gratuito); senão `SMTP_HOST`;
+  senão SIMULAÇÃO (não envia nada, só marca como enviado — desenvolvimento e testes).
+
+LGPD: o log nunca traz destinatário, assunto ou corpo, só o número da mensagem. Mensagens com link de
+acesso (`sensivel=True`) têm o corpo apagado da fila assim que são enviadas.
 """
 
 from __future__ import annotations
 
+import html as _html
 import logging
+import re
 import smtplib
 import ssl
+from datetime import timedelta
 from email.message import EmailMessage
+from email.utils import formataddr
+
+import requests
+from sqlalchemy.orm import Session
 
 from ..config import get_settings
+from ..models import EmailFila, agora
 
 logger = logging.getLogger("fianca.email")
+
+MAX_TENTATIVAS = 8
+LOTE = 20
 TIMEOUT = 20
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+CORPO_REMOVIDO = "<p>[conteúdo removido após o envio: continha um link de acesso]</p>"
+
+BREVO, SMTP, SIMULACAO = "Brevo", "SMTP", "Simulação"
 
 
-def configurado() -> bool:
+def esc(valor) -> str:
+    return _html.escape(str(valor if valor is not None else ""), quote=True)
+
+
+def provedor() -> str:
     cfg = get_settings()
-    return bool(cfg.smtp_host and cfg.smtp_from)
+    return BREVO if cfg.brevo_api_key else SMTP if cfg.smtp_host else SIMULACAO
 
 
-def enviar(para: str, assunto: str, texto: str) -> bool:
-    """Envia e devolve True/False; não levanta exceção (roda em segundo plano, depois da resposta)."""
+def remetente() -> tuple[str, str]:
+    """`"Nome <email>"` -> (nome, email)."""
     cfg = get_settings()
-    if not configurado():
-        logger.warning("E-mail não enviado: SMTP não configurado (SMTP_HOST / SMTP_FROM).")
-        return False
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = cfg.smtp_from, para, assunto
-    msg.set_content(texto)
-    try:
-        if cfg.smtp_port == 465:
+    m = re.match(r'^\s*"?([^"<]*)"?\s*<([^>]+)>\s*$', cfg.mail_from or "")
+    return (m.group(1).strip() or cfg.app_name, m.group(2).strip()) if m else (cfg.app_name, (cfg.mail_from or "").strip())
+
+
+# ---------------- layout e modelos ----------------
+
+def _botao(link: str, texto: str) -> str:
+    return (f'<p><a href="{esc(link)}" style="background:#104D7F;color:#fff;text-decoration:none;padding:10px 18px;'
+            f'border-radius:6px;display:inline-block">{esc(texto)}</a></p>')
+
+
+def layout(titulo: str, corpo: str, base_url: str) -> str:
+    """HTML compatível com clientes de e-mail: tabelas, CSS inline, 600 px, logo por URL absoluta."""
+    return f"""<!doctype html><html><body style="margin:0;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#1f2937">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:8px;overflow:hidden">
+  <tr><td style="background:#fff;padding:18px 28px;border-bottom:3px solid #3F92CF">
+    <img src="{esc(base_url)}/static/img/logo-fedcorp.png" alt="Grupo FedCorp" height="44" style="height:44px;display:block"></td></tr>
+  <tr><td style="padding:28px"><h2 style="margin:0 0 16px;font-size:18px;color:#104D7F">{esc(titulo)}</h2>{corpo}</td></tr>
+  <tr><td style="padding:16px 28px;background:#f4f6f9;font-size:12px;color:#6b7280">
+    Mensagem automática. Não responda este e-mail.</td></tr>
+</table></td></tr></table></body></html>"""
+
+
+def email_reset_senha(nome: str, link: str, base_url: str, horas: int) -> str:
+    return layout("Redefinição de senha", f"""
+<p>Olá, {esc(nome)}.</p>
+<p>Recebemos uma solicitação para redefinir a sua senha. O link abaixo vale por {horas} hora(s) e só pode ser usado uma vez.</p>
+{_botao(link, "Definir nova senha")}
+<p style="font-size:13px;color:#6b7280">Se você não solicitou, ignore este e-mail: a senha atual continua valendo.</p>""", base_url)
+
+
+def email_boas_vindas(nome: str, login: str, link_senha: str, base_url: str, horas: int, app_name: str) -> str:
+    return layout(f"Seu acesso ao {app_name}", f"""
+<p>Olá, {esc(nome)}.</p>
+<p>Seu acesso ao portal foi criado.</p>
+<p><b>Endereço do portal:</b> <a href="{esc(base_url)}">{esc(base_url)}</a><br><b>Usuário (login):</b> {esc(login)}</p>
+<p>Para começar, defina a sua senha pelo botão abaixo. O link vale por {horas} hora(s) e só pode ser usado uma vez.</p>
+{_botao(link_senha, "Definir minha senha")}
+<p style="font-size:13px;color:#6b7280">Se o link vencer, abra o portal e use "Esqueci minha senha".</p>""", base_url)
+
+
+# ---------------- fila ----------------
+
+def enfileirar(db: Session, para: str, assunto: str, corpo_html: str, usuario_id: int | None = None,
+               sensivel: bool = False) -> EmailFila:
+    """Grava a mensagem na fila SEM dar commit: ela entra (ou some) junto com a transação de quem chamou."""
+    mensagem = EmailFila(para=para.strip().lower(), assunto=assunto[:200], html=corpo_html, usuario_id=usuario_id,
+                         sensivel=sensivel)
+    db.add(mensagem)
+    return mensagem
+
+
+def _enviar(m: EmailFila) -> None:
+    """Entrega uma mensagem pelo provedor configurado. Levanta exceção em qualquer falha."""
+    cfg = get_settings()
+    nome, endereco = remetente()
+    if cfg.brevo_api_key:
+        r = requests.post(BREVO_URL, timeout=TIMEOUT, headers={"api-key": cfg.brevo_api_key, "Accept": "application/json"},
+                          json={"sender": {"name": nome, "email": endereco}, "to": [{"email": m.para}],
+                                "subject": m.assunto, "htmlContent": m.html})
+        if not r.ok:
+            raise RuntimeError(f"Brevo {r.status_code}: {r.text[:300]}")
+        return
+    if cfg.smtp_host:
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = formataddr((nome, endereco)), m.para, m.assunto
+        msg.set_content("Este e-mail precisa de um leitor que exiba HTML.")
+        msg.add_alternative(m.html, subtype="html")
+        if cfg.smtp_secure:  # porta 465
             servidor = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context())
         else:
             servidor = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=TIMEOUT)
         with servidor:
-            if cfg.smtp_port != 465 and cfg.smtp_tls:
+            if not cfg.smtp_secure and cfg.smtp_tls:
                 servidor.starttls(context=ssl.create_default_context())
             if cfg.smtp_user:
                 servidor.login(cfg.smtp_user, cfg.smtp_password)
             servidor.send_message(msg)
-        return True
-    except (smtplib.SMTPException, OSError) as exc:
-        logger.error("Falha ao enviar e-mail (%s).", type(exc).__name__)
+        return
+    # Simulação: nenhum provedor configurado. Não envia; a mensagem é dada como entregue.
+
+
+def processar_fila(db: Session) -> dict:
+    """Um ciclo do worker: envia até LOTE mensagens pendentes cuja hora já chegou."""
+    pendentes = (db.query(EmailFila)
+                 .filter(EmailFila.enviado_em.is_(None), EmailFila.tentativas < MAX_TENTATIVAS,
+                         EmailFila.proxima_em <= agora())
+                 .order_by(EmailFila.id).limit(LOTE).all())
+    resultado = {"enviados": 0, "falhas": 0}
+    via = provedor()
+    for m in pendentes:
+        try:
+            _enviar(m)
+        except Exception as exc:  # noqa: BLE001 — qualquer falha do provedor vira nova tentativa
+            # espera dobrando: 1, 2, 4 ... 128 min; depois da 8ª tentativa fica parada na fila
+            m.proxima_em = agora() + timedelta(minutes=2 ** m.tentativas)
+            m.tentativas += 1
+            m.erro = str(exc)[:500]
+            resultado["falhas"] += 1
+            logger.error("[e-mail] falha #%s (tentativa %s/%s, %s): %s", m.id, m.tentativas, MAX_TENTATIVAS, via,
+                         type(exc).__name__)
+        else:
+            m.enviado_em, m.erro = agora(), None
+            if m.sensivel:
+                m.html = CORPO_REMOVIDO
+            resultado["enviados"] += 1
+            logger.info("[e-mail] #%s %s (%s)", m.id, "simulado" if via == SIMULACAO else "enviado", via)
+        db.commit()  # uma por vez: uma falha adiante não desfaz o que já saiu
+    return resultado
+
+
+def reenviar(db: Session, mensagem: EmailFila) -> bool:
+    """Zera as tentativas de uma mensagem ainda não enviada. False se ela já saiu."""
+    if mensagem.enviado_em is not None:
         return False
+    mensagem.tentativas, mensagem.erro, mensagem.proxima_em = 0, None, agora()
+    db.commit()
+    return True

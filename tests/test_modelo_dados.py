@@ -13,8 +13,11 @@ from app.database import Base, SessionLocal, engine
 from app.enums import Seguradora
 from app.models import CotacaoResultado, SeguradoraRegistro
 
-# Tabelas que podem ficar sem nenhuma FK (de saída ou de entrada). Hoje: nenhuma.
-TABELAS_SOLTAS_JUSTIFICADAS: dict[str, str] = {}
+# Tabelas que podem ficar sem nenhuma FK (de saída ou de entrada), com o motivo.
+TABELAS_SOLTAS_JUSTIFICADAS: dict[str, str] = {
+    "limites": "contador técnico do limitador de requisições; a chave é texto livre (IP ou e-mail digitado, "
+               "que pode nem ser de usuário cadastrado), então não há tabela para a qual apontar",
+}
 
 # Colunas terminadas em "_id" que NÃO são chave estrangeira, com o motivo.
 COLUNAS_ID_SEM_FK: dict[str, str] = {
@@ -94,6 +97,10 @@ def test_banco_recusa_resultado_duplicado_e_comissao_incoerente(client):
     from datetime import date
 
     from app.models import Apolice, ComissaoPagar, Cotacao, Parcela
+
+    from .conftest import COTACAO_VALIDA, csrf, login
+    login(client, "cliente@demo.local")  # garante ao menos uma cotação, mesmo rodando este arquivo sozinho
+    client.post("/cotacoes/nova", data=dict(COTACAO_VALIDA, seguradoras=["TOO"], csrf_token=csrf(client, "/cotacoes/nova")))
     with SessionLocal() as db:
         resultado = db.query(CotacaoResultado).first()
         db.add(CotacaoResultado(cotacao_id=resultado.cotacao_id, seguradora=resultado.seguradora, status="ERRO"))

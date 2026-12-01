@@ -16,7 +16,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | Banco | SQLite local (`fianca.db`); Postgres no Render |
 | Hospedagem de testes | Render (`render.yaml`: serviço web + Postgres, plano free) |
 | Pasta do projeto | `U:\--2021\08-PROJETO FIANCA` |
-| Testes | `pytest -q` (109 testes, todos sem rede) |
+| Testes | `pytest -q` (118 testes, todos sem rede) |
 
 ### Situação das integrações
 
@@ -174,7 +174,7 @@ valer, e também confere que o banco criado tem exatamente as chaves do modelo.
 | `sinistros` | `id` | `apolice_id` → apolices, `usuario_id` → usuarios | — |
 | `usuarios` | `id` | `administradora_id` → administradoras | apolice_nao_renovacoes, apolices, auditoria, consultas_externas, cotacoes, documentos, notificacoes, sinistros |
 
-São 22 tabelas, todas com PK e nenhuma solta. As quatro sem FK de saída (`corretoras`, `corretores`,
+São 25 tabelas, todas com PK; a única solta é `limites`, justificada abaixo. As quatro sem FK de saída (`corretoras`, `corretores`,
 `gerentes_comerciais`, `seguradoras`) são cadastros-base, referenciados por outras.
 
 O que a revisão encontrou e como ficou:
@@ -193,7 +193,14 @@ Exceções justificadas — colunas terminadas em `_id` que **não** são chave 
 | `auditoria.entidade_id` | Referência polimórfica: aponta para tabelas diferentes conforme a coluna `entidade` (cotação, apólice, usuário, parcela...). Uma FK só pode apontar para uma tabela. A auditoria também registra itens já excluídos, que uma FK impediria |
 | `credenciais_seguradora.client_id` | Não é referência a outra tabela: é o identificador de cliente (login) da corretora na API da seguradora |
 
-Tabelas soltas justificadas: **nenhuma**.
+Tabelas soltas justificadas: **uma**.
+
+| Tabela | Por que não tem FK |
+| --- | --- |
+| `limites` | Contador técnico do limitador de requisições. A chave é um texto livre: o IP ou o e-mail digitado na tela de "esqueci minha senha", que pode nem pertencer a um usuário cadastrado. Não existe tabela para a qual apontar, e ligar ao usuário revelaria quem tem cadastro |
+
+As outras duas tabelas de e-mail estão ligadas: `email_fila.usuario_id` e `reset_senha.usuario_id`
+apontam para `usuarios`.
 
 ### 4.2 Índices, restrições e consultas (revisão de desempenho de 30/11/2026)
 
@@ -393,16 +400,38 @@ Segurança e LGPD já aplicadas:
 
 ## 6-B. Redefinição de senha, auditoria e retenção (LGPD)
 
-**Redefinição de senha por e-mail** (`app/routers/auth.py`, `app/services/email.py`)
+**E-mails** (`app/services/email.py`, `acesso.py`, `limites.py`; mesmo desenho do Sistema de Sinistros)
 
-- "Esqueci minha senha" no login → `POST /senha/esqueci` → e-mail com link para `/senha/redefinir`.
-- O link é assinado com a `SECRET_KEY`, vale 30 minutos e é de uso único (deixa de valer quando a
-  senha muda). No máximo 3 pedidos por usuário por hora.
-- A resposta é idêntica para e-mail cadastrado ou não, e o envio ocorre em segundo plano.
-- Envio por SMTP: `SMTP_HOST`, `SMTP_PORT` (587 STARTTLS / 465 SSL), `SMTP_USER`, `SMTP_PASSWORD`,
-  `SMTP_FROM`, `SMTP_TLS`. **Sem `SMTP_HOST` e `SMTP_FROM` nenhum e-mail é enviado.**
-- `APP_BASE_URL` define o endereço usado no link; sem ela usa-se o endereço da requisição, o que
-  não é seguro em produção.
+- **Fila no banco.** Nenhuma rota envia e-mail na hora: grava em `email_fila`, na mesma transação do
+  dado, e responde. Um worker (iniciado em `main.py`, a cada `EMAIL_WORKER_SEGUNDOS`, padrão 10)
+  envia em lotes de 20. Falhou: até 8 tentativas, com espera de 1, 2, 4 ... 128 minutos; depois a
+  mensagem fica parada e o administrador reenvia em Administrativo > Fila de e-mails.
+- **Provedor pelas variáveis de ambiente:** `BREVO_API_KEY` (API HTTPS, tem prioridade); senão
+  `SMTP_HOST` (+ `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`; porta 465 ou `SMTP_SECURE=true` usa SSL);
+  senão **simulação**, que não envia nada. Remetente em `MAIL_FROM` (`"Nome <email>"`).
+  O Render gratuito bloqueia as portas de SMTP: lá, usar a Brevo.
+- **Links e logo** usam `APP_BASE_URL` (também aceita `APP_URL`); sem ela vale o endereço da requisição.
+- **LGPD:** o log traz só o número da mensagem. Mensagens com link de acesso têm o corpo apagado
+  da fila depois de enviadas. A fila guarda 90 dias.
+- Entregabilidade (SPF, DKIM e DMARC do domínio remetente): ver a seção 5 de
+  `EMAIL-COMO-FUNCIONA.md` do projeto de Sinistros; vale igual aqui.
+
+**Recuperação de senha** (`routers/auth.py`)
+
+- "Esqueci minha senha" → `POST /senha/esqueci` → e-mail com link para `/senha/redefinir`.
+- Token aleatório de 256 bits; no banco fica só o SHA-256 (`reset_senha`). Vale 1 hora e uma vez.
+- Resposta igual para e-mail cadastrado ou não. Limites (`limites`): 5 pedidos por IP em 15 minutos
+  (depois responde 429); por destinatário, 3 por hora e 1 a cada 2 minutos (aceita, mas não envia);
+  10 trocas de senha por IP em 15 minutos.
+- Ao trocar a senha, os logins antigos do usuário caem: a sessão guarda uma marca da senha
+  (`security.marca_da_sessao`) conferida a cada requisição.
+
+**Boas-vindas ao criar usuário** (`routers/cadastros.py`)
+
+- Com "Enviar e-mail de acesso" marcado (padrão), o usuário recebe o endereço do portal, o login e
+  um link para **definir a própria senha** (48 horas, uso único). A senha nunca vai por e-mail.
+- A senha no cadastro é opcional: vazia, o usuário nasce com uma senha aleatória que ninguém conhece.
+- "Enviar acesso", na lista de usuários, manda o mesmo e-mail a um usuário existente.
 
 **Trilha de auditoria** (tabela `auditoria`, `app/services/auditoria.py`, tela `/auditoria`, só `ADMIN`)
 

@@ -12,6 +12,7 @@
       {% if u.id in bloqueados %}<span class="tag inativo">Bloqueado até {{ u.bloqueado_ate|dt('%H:%M') }}</span>
       {% elif u.tentativas_login %}<span class="dica">{{ u.tentativas_login }} tentativa(s) inválida(s)</span>{% endif %}</td>
     <td class="acoes"><a class="btn peq sec" href="/cadastros/usuarios/{{ u.id }}">Editar</a>
+      {% if u.ativo %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/enviar-acesso" onsubmit="return confirm('Enviar a este usuário um e-mail com o link do portal para definir a senha?')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Enviar acesso</button></form>{% endif %}
       {% if u.id in bloqueados %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/desbloquear"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq">Desbloquear</button></form>{% endif %}</td></tr>
   {% endfor %}</tbody>
 </table>

@@ -26,6 +26,7 @@
     <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Sair</button></form>
   </div>
 </header>
+{% if banco_temporario %}<div class="aviso-banco" role="alert">ATENÇÃO: este ambiente está gravando em um banco TEMPORÁRIO. Tudo o que for cadastrado será apagado na próxima publicação ou reinício. Configure a variável DATABASE_URL com o endereço de um banco Postgres.</div>{% endif %}
 {% if modo_seguradoras == "mock" %}<div class="aviso-mock">Modo de teste: as respostas das seguradoras são SIMULADAS.</div>{% endif %}
 {% set p = request.url.path %}
 <div class="layout">

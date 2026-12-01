@@ -16,6 +16,11 @@ os.environ["SEGURADORAS_REAIS"] = ""          # o .env local pode ligar segurado
 os.environ["BIGDATA_ACCESS_TOKEN"] = "token-de-teste"
 os.environ["BIGDATA_TOKEN_ID"] = "id-de-teste"
 os.environ["HOMOLOGACAO"] = "true"
+os.environ["BREVO_API_KEY"] = ""             # e-mail sempre em modo simulação nos testes
+os.environ["SMTP_HOST"] = ""
+os.environ["MAIL_FROM"] = "Portal de Teste <portal@teste.local>"
+os.environ["EMAIL_WORKER_SEGUNDOS"] = "0"    # os testes chamam o worker na mão
+os.environ["APP_BASE_URL"] = ""
 os.environ["ADMIN_EMAIL"] = "admin@teste.local"
 os.environ["ADMIN_PASSWORD"] = "Admin@1234"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

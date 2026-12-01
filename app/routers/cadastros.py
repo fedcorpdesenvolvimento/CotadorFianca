@@ -21,10 +21,10 @@ from ..models import (
     SeguradoraComercial, Usuario, agora,
 )
 from ..security import (
-    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, hash_senha, validar_csrf,
+    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, marca_da_sessao, hash_senha, validar_csrf,
 )
 from ..seguradoras.too import TooAdapter
-from ..services import auditoria, junto_conector
+from ..services import acesso, auditoria, junto_conector
 from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
 from ..services.junto_conector import CHAVES_INTERNAS
 from ..services.conexoes import (
@@ -544,8 +544,11 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
     elif f["perfil"] == "CLIENTE" and not f.get("administradora_id", "").isdigit():
         erros["administradora_id"] = "Usuário cliente precisa de uma administradora."
     senha = f.get("senha", "")
-    if (not item_id and len(senha) < 8) or (senha and len(senha) < 8):
+    enviar_email = not item_id and "enviar_email" in form
+    if senha and len(senha) < 8:
         erros["senha"] = "Senha com no mínimo 8 caracteres."
+    elif not item_id and not senha and not enviar_email:
+        erros["senha"] = "Informe uma senha ou deixe marcado o envio do e-mail de acesso."
     if item_id == usuario.id and (f.get("perfil") != usuario.perfil.value or not f["ativo"]):
         erros["perfil"] = "Você não pode mudar o próprio perfil nem desativar o próprio acesso."
     if erros:
@@ -558,17 +561,43 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
     item.ativo = f["ativo"]
     if senha:
         item.senha_hash = hash_senha(senha)
+    elif not item_id:
+        # Sem senha digitada: nasce com uma senha aleatória que ninguém conhece; o usuário define a dele pelo link.
+        item.senha_hash = hash_senha(secrets.token_urlsafe(32))
     db.add(item)
     try:
+        db.flush()
+        if enviar_email:  # o e-mail entra na fila na MESMA transação do cadastro
+            acesso.enfileirar_boas_vindas(db, request, item)
         db.commit()
     except IntegrityError:
         db.rollback()
         flash(request, "Já existe usuário com este e-mail.", "erro")
         return RedirectResponse(request.url.path, status_code=303)
+    if senha and item.id == usuario.id:
+        request.session["sv"] = marca_da_sessao(item)  # trocou a própria senha: mantém esta sessão
     auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR, "Usuario", item.id,
                         f"perfil {item.perfil.value}; {'ativo' if item.ativo else 'inativo'}"
-                        + ("; senha trocada" if senha else ""))
-    flash(request, "Usuário salvo.")
+                        + ("; senha trocada" if senha and item_id else "")
+                        + ("; e-mail de acesso enfileirado" if enviar_email else ""))
+    flash(request, "Usuário salvo." + (" O e-mail de acesso, com o link do portal, entrou na fila de envio."
+                                        if enviar_email else ""))
+    return RedirectResponse("/cadastros/usuarios", status_code=303)
+
+
+@router.post("/usuarios/{item_id}/enviar-acesso", dependencies=[Depends(validar_csrf)])
+def usr_enviar_acesso(item_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_gestao_usuarios)):
+    """Reenvia o e-mail de acesso: endereço do portal, login e link para definir a senha."""
+    item = _usuario_gerenciavel(db, usuario, item_id)
+    if not item.ativo:
+        flash(request, "Usuário inativo: ative-o antes de enviar o acesso.", "erro")
+    else:
+        acesso.enfileirar_boas_vindas(db, request, item)
+        auditoria.registrar(db, request, usuario, auditoria.SENHA_PEDIDO, "Usuario", item.id,
+                            "e-mail de acesso enviado pelo cadastro", commit=False)
+        db.commit()
+        flash(request, f"E-mail de acesso para {item.nome} entrou na fila de envio.")
     return RedirectResponse("/cadastros/usuarios", status_code=303)
 
 

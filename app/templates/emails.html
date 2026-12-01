@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Fila de e-mails</h1></div>
+<div class="card">
+  <p>Provedor em uso: <b>{{ provedor }}</b>{% if remetente %} · remetente <b>{{ remetente }}</b>{% endif %}</p>
+  {% if simulacao %}
+  <div class="flash erro">Nenhum provedor de e-mail está configurado: as mensagens abaixo são apenas simuladas e <b>não chegam a ninguém</b>. Configure BREVO_API_KEY (recomendado no Render) ou SMTP_HOST, e MAIL_FROM.</div>
+  {% endif %}
+  <p class="dica">As mensagens saem em lotes, a cada poucos segundos. Em caso de falha o sistema tenta de novo até {{ maximo }} vezes, com intervalos cada vez maiores; depois disso a mensagem fica parada e pode ser reenviada aqui. O conteúdo das mensagens com link de acesso é apagado após o envio.</p>
+</div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Nº</th><th>Criada em</th><th>Para</th><th>Assunto</th><th>Situação</th><th>Tentativas</th><th>Último erro</th><th></th></tr></thead>
+  <tbody>{% for m in itens %}
+  <tr><td>{{ m.id }}</td><td>{{ m.criado_em|dt }}</td><td>{{ m.para }}</td><td>{{ m.assunto }}</td>
+    <td>{% if m.enviado_em %}<span class="tag ok">Enviada em {{ m.enviado_em|dt }}</span>
+      {% elif m.tentativas >= maximo %}<span class="tag inativo">Parada</span>
+      {% else %}<span class="tag EM_ANALISE">Na fila</span>{% endif %}</td>
+    <td>{{ m.tentativas }}</td><td class="dica">{{ m.erro or '' }}</td>
+    <td>{% if not m.enviado_em %}<form method="post" action="/administrativo/emails/{{ m.id }}/reenviar"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Reenviar</button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<p class="dica">Mostrando as 100 mensagens mais recentes.</p>
+{% else %}<p class="dica">Nenhuma mensagem na fila.</p>{% endif %}
+</div>
+{% endblock %}

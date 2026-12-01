@@ -3,6 +3,7 @@
 {% block publico %}
 <div class="login card">
   <h1>Redefinir senha</h1>
+  {% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
   {% if enviado %}
   <div class="flash ok">{{ aviso }}</div>
   <p class="dica">Não chegou? Confira a caixa de spam ou peça de novo em alguns minutos.</p>

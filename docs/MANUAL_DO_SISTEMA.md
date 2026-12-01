@@ -17,7 +17,8 @@ simuladas e não representam oferta real.
 | Situação | O que fazer |
 | --- | --- |
 | Entrar | Informe e-mail e senha na tela de login |
-| Esqueci a senha | Clique em "Esqueci minha senha". Chega um e-mail com um link que vale 30 minutos e só pode ser usado uma vez |
+| Esqueci a senha | Clique em "Esqueci minha senha". Chega um e-mail com um link que vale 1 hora e só pode ser usado uma vez |
+| Primeiro acesso | Ao ser cadastrado, você recebe um e-mail com o endereço do portal, o seu login e um link (48 horas) para definir a sua senha |
 | Acesso bloqueado | Três senhas erradas seguidas bloqueiam o usuário por 10 minutos. Aguarde, redefina a senha ou peça a um administrador para desbloquear |
 | Sair | Botão "Sair" no alto da tela |
 
@@ -142,6 +143,7 @@ número do sinistro na seguradora.
 
 ## 9. Auditoria e proteção de dados (administrador)
 
+- **Fila de e-mails** mostra as mensagens enviadas, as pendentes e o erro da última tentativa, com o botão "Reenviar". Se a tela avisar que o envio está em simulação, nenhum e-mail está chegando.
 - **Auditoria e LGPD** lista quem fez o quê e quando: criação, consulta, alteração e exclusão de
   dados, downloads, logins e trocas de senha. Os registros não podem ser alterados pela tela.
 - Os dados pessoais de cotações com mais de cinco anos são removidos automaticamente; valores e
@@ -159,7 +161,7 @@ Na prática, isso garante que não haja informação "sem dono": toda cotação 
 administradora e a um usuário, toda parcela a uma apólice, toda comissão a uma parcela, e assim por
 diante. O banco recusa a gravação de um registro que aponte para algo inexistente.
 
-São 22 tabelas. Na revisão de 30/11/2026 nenhuma ficou solta. Dois campos parecem ligações, mas não
+São 25 tabelas. Só uma não tem ligação com as outras: o contador que limita pedidos repetidos de redefinição de senha. Ele guarda o endereço de rede ou o e-mail digitado na tela, que pode nem ser de um usuário cadastrado; por isso não há a que ligá-lo. Dois campos parecem ligações, mas não
 são, pelos motivos abaixo:
 
 | Campo | Por que não é uma ligação com outra tabela |

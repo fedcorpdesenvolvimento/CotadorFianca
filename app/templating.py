@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from . import enums
 from sqlalchemy.orm import object_session
 
-from .config import get_settings
+from .config import banco_temporario, get_settings
 from .models import Notificacao
 from .security import csrf_token
 from .validators import fmt_cnpj, fmt_cpf_cnpj, fmt_moeda, fmt_pct, fmt_telefone, rotulo_documento
@@ -38,6 +38,7 @@ templates.env.globals.update(
     app_name=get_settings().app_name,
     modo_seguradoras=get_settings().seguradoras_modo,
     homologacao=get_settings().homologacao,
+    banco_temporario=banco_temporario(get_settings().database_url),
     sinistros_url=get_settings().sinistros_base_url.rstrip("/"),
 )
 
