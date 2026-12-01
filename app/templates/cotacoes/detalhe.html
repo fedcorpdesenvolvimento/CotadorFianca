@@ -21,6 +21,7 @@
 <div class="card">
   <h2>Contratação solicitada · {{ k.resultado.seguradora.rotulo }}</h2>
   <dl class="prop-grade">
+    <div class="prop-larga"><dt>Pagamento escolhido</dt><dd>{% if k.pagamento_resumo %}{{ k.pagamento_resumo }} <span class="dica">(estimativa)</span>{% else %}—{% endif %}</dd></div>
     <div><dt>Proprietário</dt><dd>{{ k.proprietario_nome }}</dd></div>
     <div><dt>{{ k.proprietario_documento|rotulo_doc }}</dt><dd>{{ k.proprietario_documento|cpf }}</dd></div>
     <div><dt>Data de nascimento</dt><dd>{{ k.proprietario_nascimento.strftime('%d/%m/%Y') if k.proprietario_nascimento else '—' }}</dd></div>

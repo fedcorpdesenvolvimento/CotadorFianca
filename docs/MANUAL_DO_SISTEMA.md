@@ -1,6 +1,6 @@
 # Fedcorp Fiança — Manual do sistema
 
-Versão de 30/11/2026. Este manual explica como usar o portal. Os detalhes de programação e de
+Versão de 01/12/2026. Este manual explica como usar o portal. Os detalhes de programação e de
 integração com as seguradoras estão em `DOCUMENTACAO_TECNICA.md`.
 
 ## 1. Para que serve
@@ -89,10 +89,48 @@ A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
 Na tela da cotação aparecem as respostas de cada seguradora. Marque as aceitas que devem entrar no
 PDF e clique em "Gerar PDF". Os PDFs e anexos ficam em "Documentos".
 
+Quando uma seguradora fica de responder depois, a linha dela mostra "Em análise" e a data da próxima
+consulta automática; o sino avisa quando a resposta chegar.
+
+### Visualizar proposta
+
+Reúne numa só tela tudo sobre a cotação. Abre pela prancheta no painel inicial ou pelo botão
+"Visualizar proposta" na tela da cotação.
+
+| Bloco | O que mostra |
+| --- | --- |
+| Seguro fiança | Código, situação, se é seguro novo ou renovação e data de cadastro |
+| Dados da imobiliária | Nome, telefone, e-mail e corretora |
+| Seguradora(s) | Um cartão por seguradora: situação, valor total, parcelas estimadas, protocolo e apólice |
+| Dados do seguro | Vigência, índice de reajuste, seguradora contratada, proposta e apólice |
+| Coberturas | Valores mensais, coberturas opcionais e desconto ou agravo pedido |
+| Imóvel | Endereço, finalidade e se já está ocupado |
+| Dados do pretendente | Nome, documento, e-mail e telefone |
+| Dados do proprietário | Preenchidos na contratação |
+| Dados do pagamento | Só quando há apólice: parcelas, valores e o que já foi pago |
+
+O parcelamento dos cartões é uma estimativa; as condições finais saem na emissão da apólice. A tela
+não tem impressão, pela mesma regra das demais telas de cotação. O percentual de comissão só aparece
+para quem tem a área Financeiro.
+
+### Anexos e observações
+
+No painel, o botão **opções** de cada linha leva aos anexos da cotação e abre as observações, que
+podem ser lidas e alteradas ali mesmo. Não registre senhas nem documentos nas observações.
+
 ### Contratação
 
 Depois de escolher a seguradora, clique em **Contratar** na linha dela (tela da cotação). A segunda tela
-mostra a seguradora e os valores escolhidos e pede os dados do proprietário do imóvel (locador), todos
+mostra a seguradora e os valores escolhidos e pede o **pagamento** e os dados do proprietário do imóvel
+(locador). No pagamento, uma única lista traz a forma e o parcelamento, com o valor estimado de cada parcela:
+
+| Seguradora | Formas e parcelas |
+| --- | --- |
+| Todas, por enquanto | Cartão de crédito, débito em conta corrente e boleto: à vista ou em até 12 vezes |
+| Porto Seguro | Cartão Porto Seguro: até 10 vezes com 10% de desconto, ou de 11 a 60 vezes. Débito em conta: até 12 vezes. Boleto: até 4 vezes com 10% de desconto, ou de 5 a 12 vezes. Fatura mensal (só imobiliárias cadastradas na Porto): até 4 vezes com 10% de desconto, ou de 5 a 60 vezes |
+
+O número de parcelas nunca passa dos meses de vigência do contrato. Essas regras são provisórias e serão
+ajustadas quando as seguradoras informarem as condições pela integração. Os dados do proprietário são todos
 obrigatórios: CPF ou CNPJ, nome, data de nascimento (só para pessoa física), e-mail, telefone e endereço
 completo. O estado civil é opcional. Ao confirmar, a equipe de fiança recebe um e-mail com os dados da
 contratação (seguradora, valores, contrato, pretendente e proprietário); se a contratação for alterada,
@@ -114,7 +152,7 @@ consegue impedi-las.
 | Corretoras | Titulares das conexões com as seguradoras (ex.: Peaga), com login e segredo de cada seguradora |
 | Corretores | Quem recebe comissão nas cotações, com o percentual padrão |
 | Gerentes comerciais | Responsáveis por carteiras de administradoras, com o percentual sobre o resultado |
-| Seguradoras | Endereços de conexão, % de comissão recebida e % de desconto |
+| Seguradoras | Endereços de conexão por ambiente (homologação e produção), % de comissão recebida e % de desconto padrão. O botão "Testar" confere a conexão da Too, da Junto e da Pottencial |
 | Usuários | Quem acessa o portal e com qual perfil |
 
 Administradoras e corretores podem ser **importados por planilha** (.xlsx ou .csv); a tela de
@@ -169,6 +207,10 @@ número do sinistro na seguradora.
 - Os dados pessoais de cotações com mais de cinco anos são removidos automaticamente; valores e
   resultados ficam, sem identificar ninguém.
 - Para atender um pedido de exclusão do titular, use "Excluir dados pessoais" na tela da cotação.
+  A exclusão alcança também as observações, os anexos e os dados do proprietário informados na
+  contratação.
+- O e-mail de aviso de contratação leva dados pessoais do pretendente e do proprietário. Depois do
+  envio, o conteúdo é apagado da fila do portal; a cópia fica só na caixa da equipe de fiança.
 
 ## 10. Estrutura dos dados
 
@@ -181,7 +223,7 @@ Na prática, isso garante que não haja informação "sem dono": toda cotação 
 administradora e a um usuário, toda parcela a uma apólice, toda comissão a uma parcela, e assim por
 diante. O banco recusa a gravação de um registro que aponte para algo inexistente.
 
-São 25 tabelas. Só uma não tem ligação com as outras: o contador que limita pedidos repetidos de redefinição de senha. Ele guarda o endereço de rede ou o e-mail digitado na tela, que pode nem ser de um usuário cadastrado; por isso não há a que ligá-lo. Dois campos parecem ligações, mas não
+São 26 tabelas. Só uma não tem ligação com as outras: o contador que limita pedidos repetidos de redefinição de senha. Ele guarda o endereço de rede ou o e-mail digitado na tela, que pode nem ser de um usuário cadastrado; por isso não há a que ligá-lo. Dois campos parecem ligações, mas não
 são, pelos motivos abaixo:
 
 | Campo | Por que não é uma ligação com outra tabela |

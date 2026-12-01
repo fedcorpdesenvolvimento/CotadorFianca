@@ -19,6 +19,7 @@ from ..models import (
 )
 from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
 from ..config import get_settings
+from ..seguradoras import pagamento
 from ..services import acesso, auditoria, comissoes, email, retencao
 from ..services.cotacao_service import processar_cotacao
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
@@ -285,9 +286,13 @@ def _resultado_para_contratar(c: Cotacao, resultado_id: str) -> CotacaoResultado
     return escolhido
 
 
-def _validar_proprietario(form) -> tuple[dict, dict]:
+def _validar_proprietario(form, c: Cotacao, r: CotacaoResultado) -> tuple[dict, dict]:
     f = {k: str(v).strip() for k, v in form.items()}
     e: dict[str, str] = {}
+    # A condição precisa existir na tabela da seguradora escolhida (seguradoras/pagamento.py).
+    f["_pagamento"] = pagamento.localizar(r.seguradora, r.premio_total, c.vigencia_meses, f.get("pagamento", ""))
+    if f["_pagamento"] is None:
+        e["pagamento"] = "Selecione a forma de pagamento e o parcelamento."
     doc = so_digitos(f.get("documento"))
     if not cpf_cnpj_valido(doc):
         e["documento"] = "CPF ou CNPJ inválido."
@@ -322,7 +327,8 @@ def _validar_proprietario(form) -> tuple[dict, dict]:
 
 def _tela_contratar(request: Request, c: Cotacao, r: CotacaoResultado, dados: dict, erros: dict, status: int = 200):
     return render(request, "cotacoes/contratar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
-                  ufs=UFS, aceitos=c.resultados_aceitos, estados_civis=ESTADOS_CIVIS)
+                  ufs=UFS, aceitos=c.resultados_aceitos, estados_civis=ESTADOS_CIVIS,
+                  pagamentos=pagamento.opcoes(r.seguradora, r.premio_total, c.vigencia_meses))
 
 
 def _avisar_contratacao(db: Session, request: Request, c: Cotacao, r: CotacaoResultado, k: Contratacao,
@@ -340,6 +346,7 @@ def _avisar_contratacao(db: Session, request: Request, c: Cotacao, r: CotacaoRes
     blocos = [
         ("Contratação", [("Cotação", c.codigo), ("Seguradora escolhida", r.seguradora.rotulo),
                          ("Prêmio total", fmt_moeda(r.premio_total)), ("Prêmio mensal", fmt_moeda(r.premio_mensal)),
+                         ("Pagamento escolhido", f"{k.pagamento_resumo} (estimativa)"),
                          ("Protocolo na seguradora", r.protocolo or ""),
                          ("Valores simulados", "Sim" if r.simulado else "Não"),
                          ("Imobiliária", c.administradora.nome), ("Solicitada por", f"{usuario.nome} ({usuario.email})")]),
@@ -371,6 +378,8 @@ def contratar_form(cotacao_id: int, request: Request, resultado_id: str = "", db
                      nascimento=k.proprietario_nascimento.isoformat() if k.proprietario_nascimento else "",
                      email=k.proprietario_email, telefone=k.proprietario_telefone, cep=k.cep,
                      estado_civil=k.proprietario_estado_civil or "",
+                     # trocou de seguradora: a condição antiga pode não existir na nova
+                     pagamento=f"{k.forma_pagamento}:{k.parcelas}" if k.resultado_id == r.id and k.parcelas else "",
                      logradouro=k.logradouro, numero=k.numero, complemento=k.complemento or "", bairro=k.bairro,
                      cidade=k.cidade, uf=k.uf)
     return _tela_contratar(request, c, r, dados, {})
@@ -382,7 +391,7 @@ async def contratar(cotacao_id: int, request: Request, db: Session = Depends(get
     c = _obter_cotacao(db, cotacao_id, usuario)
     form = await request.form()
     r = _resultado_para_contratar(c, str(form.get("resultado_id") or ""))
-    f, erros = _validar_proprietario(form)
+    f, erros = _validar_proprietario(form, c, r)
     if erros:
         return _tela_contratar(request, c, r, f, erros, 422)
     nova = c.contratacao is None
@@ -394,6 +403,8 @@ async def contratar(cotacao_id: int, request: Request, db: Session = Depends(get
     k.logradouro, k.numero, k.complemento = f["logradouro"], f["numero"], f.get("complemento") or None
     k.bairro, k.cidade, k.uf = f["bairro"], f["cidade"], f["uf"]
     k.proprietario_estado_civil = f.get("estado_civil") or None
+    k.forma_pagamento, k.parcelas = f["_pagamento"].forma, f["_pagamento"].parcelas
+    k.desconto_pagamento_pct = f["_pagamento"].desconto_pct
     if nova:
         c.contratacao = k
     db.flush()

@@ -55,8 +55,11 @@ programado (entrada sem novo login, seção 6-F da documentação técnica); fal
 
 Levantadas durante o desenvolvimento; não fazem parte da lista acima.
 
-- [ ] Configurar o provedor de e-mail: `MAIL_FROM` e `BREVO_API_KEY` (no Render) ou `SMTP_*`, mais `APP_BASE_URL`.
-      Sem isso os e-mails ficam em simulação. Conferir SPF/DKIM/DMARC do domínio remetente.
+- [x] Configurar o provedor de e-mail no Render (`BREVO_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`) — feito em
+      01/12/2026; a equipe de fiança confirmou o recebimento do e-mail de contratação enviado pela homologação.
+- [ ] Conferir SPF/DKIM/DMARC do domínio remetente, para os e-mails não caírem em spam.
+- [ ] Configurar o e-mail também no computador local, se for preciso testar envio fora do Render
+      (sem as variáveis, o ambiente local fica em simulação).
 - [ ] Validar com o encarregado de dados os prazos de retenção (hoje 5 anos).
 - [ ] Adotar migrações de banco (Alembic) antes de entrarem dados reais.
 - [ ] Definir o layout do arquivo de baixa de parcelas e a consulta de pagamentos nas seguradoras
@@ -64,7 +67,10 @@ Levantadas durante o desenvolvimento; não fazem parte da lista acima.
 - [ ] Decidir se as telas locais de sinistro saem do portal quando a integração com o sistema de
       sinistros estiver validada.
 - [ ] Colocar o logo da Fedcorp no PDF da cotação.
+- [ ] Formas de pagamento da contratação: hoje valem a regra provisória (cartão, débito em conta e boleto,
+      à vista ou em até 12 vezes) e a tabela da Porto Seguro. Ajustar quando as APIs informarem as condições
+      reais; confirmar com a Porto as faixas da fatura mensal.
 - [x] Publicar no Render — no ar em https://cotadorfianca.onrender.com (01/12/2026).
-- [ ] No Render: conferir `DATABASE_URL` (Postgres), `SESSION_HTTPS_ONLY=true` e `APP_BASE_URL`, e cadastrar
+- [ ] No Render: conferir `DATABASE_URL` (Postgres) e `SESSION_HTTPS_ONLY=true` (`APP_BASE_URL` já está), e cadastrar
       de novo corretora, administradoras, usuários, conexões das seguradoras e a chave de sinistros
       (o banco de lá começa vazio e a `FERNET_KEY` é outra).

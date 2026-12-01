@@ -28,6 +28,36 @@
   <input type="hidden" name="resultado_id" value="{{ r.id }}">
 
   <fieldset>
+    <legend>Pagamento</legend>
+    <div class="linha">
+      <div class="campo c8 {{ 'invalido' if erros.get('pagamento') }}">
+        <label for="pagamento">Forma de pagamento e parcelamento *</label>
+        <select id="pagamento" name="pagamento">
+          <option value="">Selecione...</option>
+          {% for forma, lista in pagamentos %}
+          <optgroup label="{{ forma.rotulo }}">
+            {% for o in lista %}
+            <option value="{{ o.chave }}" {{ 'selected' if dados.get('pagamento') == o.chave }}>{{ forma.rotulo }} · {{ 'À vista' if o.parcelas == 1 else o.parcelas ~ ' x' }} {{ o.valor_parcela|moeda }} · {{ o.nota }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+        {% if erros.get('pagamento') %}<div class="msg-erro">{{ erros['pagamento'] }}</div>{% endif %}
+      </div>
+    </div>
+    <table class="grade" style="margin-top:10px">
+      <thead><tr><th>Forma</th><th>Condições nesta seguradora</th></tr></thead>
+      <tbody>
+        {% for forma, lista in pagamentos %}
+        <tr><td><b>{{ forma.rotulo }}</b>{% if forma.observacao %}<div class="dica">{{ forma.observacao }}</div>{% endif %}</td>
+          <td>{% for faixa in forma.faixas if faixa.de <= lista[-1].parcelas %}{{ 'À vista' if faixa.de == 1 and faixa.ate == 1 else ('À vista ou em até ' if faixa.de == 1 else 'De ' ~ faixa.de ~ ' a ') ~ [faixa.ate, lista[-1].parcelas]|min ~ ' vezes' }}, {{ faixa.nota }}{{ '; ' if not loop.last }}{% endfor %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="dica" style="margin-top:8px">Valores estimados sobre o prêmio total; o número de parcelas não passa dos meses de vigência. As condições finais são confirmadas pela seguradora na emissão.</p>
+  </fieldset>
+
+  <fieldset>
     <legend>Proprietário do imóvel (locador)</legend>
     <p class="dica">Todos os campos são obrigatórios para finalizar o seguro, exceto o estado civil e o complemento.</p>
     <div class="linha">

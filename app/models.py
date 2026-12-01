@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
 from .enums import (
-    COMPONENTES_LOCACAO, Ambiente, FinalidadeImovel, IndiceReajuste, Perfil, Seguradora,
+    COMPONENTES_LOCACAO, FORMAS_PAGAMENTO, Ambiente, FinalidadeImovel, IndiceReajuste, Perfil, Seguradora,
     StatusCotacao, StatusResultado, TipoDocumento,
 )
 
@@ -353,6 +353,10 @@ class Contratacao(Base):
     cotacao_id: Mapped[int] = mapped_column(ForeignKey("cotacoes.id"), unique=True)
     resultado_id: Mapped[int] = mapped_column(ForeignKey("cotacao_resultados.id"), index=True)  # seguradora escolhida
     usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    # Pagamento escolhido (estimativa: as condições finais saem na emissão)
+    forma_pagamento: Mapped[str | None] = mapped_column(String(20))
+    parcelas: Mapped[int | None] = mapped_column(Integer)
+    desconto_pagamento_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")  # da condição escolhida
     # Proprietário (locador)
     proprietario_nome: Mapped[str] = mapped_column(String(200))
     proprietario_documento: Mapped[str] = mapped_column(String(14))  # CPF (11) ou CNPJ (14), só dígitos
@@ -372,6 +376,29 @@ class Contratacao(Base):
 
     cotacao: Mapped[Cotacao] = relationship(back_populates="contratacao")
     resultado: Mapped["CotacaoResultado"] = relationship()
+
+    @property
+    def forma_pagamento_rotulo(self) -> str:
+        return dict(FORMAS_PAGAMENTO).get(self.forma_pagamento or "", "")
+
+    @property
+    def valor_parcela(self) -> Decimal | None:
+        """Estimativa: prêmio total da seguradora escolhida, menos o desconto da condição, dividido pelas parcelas."""
+        total = self.resultado.premio_total if self.resultado else None
+        if not total or not self.parcelas:
+            return None
+        com_desconto = total * (100 - (self.desconto_pagamento_pct or 0)) / 100
+        return (com_desconto / self.parcelas).quantize(Decimal("0.01"))
+
+    @property
+    def pagamento_resumo(self) -> str:
+        """Ex.: "Boleto · 3 x R$ 100,00 (com 10% de desconto)"."""
+        if not self.parcelas or not self.forma_pagamento:
+            return ""
+        from .validators import fmt_moeda, fmt_pct  # import tardio: só para exibição
+        parcela = "À vista" if self.parcelas == 1 else f"{self.parcelas} x"
+        desconto = f" (com {fmt_pct(self.desconto_pagamento_pct)} de desconto)" if self.desconto_pagamento_pct else ""
+        return f"{self.forma_pagamento_rotulo} · {parcela} {fmt_moeda(self.valor_parcela)}{desconto}"
 
     @property
     def endereco_completo(self) -> str:

@@ -94,6 +94,13 @@
     {% if c.resultados_aceitos and not c.apolices %}<a href="/cotacoes/{{ c.id }}/contratar">Contratar</a>{% endif %}</p>
   {% endif %}
 
+  {% if prop.contratacao and not prop.apolice %}{% set k = prop.contratacao %}
+  <h3 class="prop-sec">Pagamento escolhido na contratação</h3>
+  <dl class="prop-grade">
+    <div class="prop-larga"><dt>Pagamento escolhido</dt><dd>{% if k.pagamento_resumo %}{{ k.pagamento_resumo }} <span class="dica">(estimativa)</span>{% else %}—{% endif %}</dd></div>
+  </dl>
+  {% endif %}
+
   {% if prop.apolice %}
   <h3 class="prop-sec">Dados do pagamento</h3>
   <dl class="prop-grade">

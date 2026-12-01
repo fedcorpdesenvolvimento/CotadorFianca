@@ -1,6 +1,6 @@
 # Fedcorp Fiança — Documentação técnica
 
-Situação em 30/11/2026. Este documento **não contém senhas, segredos nem tokens**: ele diz onde cada
+Situação em 01/12/2026. Este documento **não contém senhas, segredos nem tokens**: ele diz onde cada
 um fica guardado e como é usado. Para o dia a dia de desenvolvimento, veja também `README.md` e `CLAUDE.md`.
 
 ## 1. O que é o sistema
@@ -23,7 +23,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | Código | Seguradora | Como conecta | O que funciona hoje | O que falta |
 | --- | --- | --- | --- | --- |
 | `TOO` | Too Seguros | API REST, OAuth2 client_credentials | Autenticação em homologação (teste de conexão) | Especificação dos endpoints de fiança; URL de produção |
-| `JUNTO` | Junto Seguros | Conector MCP, OAuth2 com login no navegador | Fluxo de conexão, listar e chamar ferramentas (testado só com a Junto simulada) | Primeiro login real; mapear a cotação nas ferramentas |
+| `JUNTO` | Junto Seguros | Conector MCP, OAuth2 com login no navegador | Conexão real da Peaga; fluxo tomador → limite → cotação; só pessoa jurídica | A Junto indicar a operação que cota Fiança Locatícia (seção 6.2) |
 | `TOKIO` | Tokio Marine | A definir | Nada | Caminho e layout da API de fiança |
 | `ALLIANZ` | Allianz | A definir | Nada | Caminho e layout da API de fiança |
 | `PORTO` | Porto Seguro | A definir | Nada | Documentação de API (só há documentos comerciais) |
@@ -72,6 +72,12 @@ tests/                    pytest
    Falha técnica de uma seguradora vira `ERRO` e não derruba as outras.
 4. O usuário marca quais aceitas entram no PDF; o PDF é gravado como `Documento` no banco
    (o disco do Render é efêmero).
+5. Respostas que ficaram de vir depois são consultadas de novo sozinhas (seção 6-C).
+6. Escolhida a seguradora, a **contratação** recolhe os dados do proprietário e avisa a equipe por
+   e-mail (seção 6-G).
+7. A equipe interna registra a apólice emitida, que gera parcelas e comissões (seção 6-D).
+
+A consulta completa de uma cotação, em qualquer etapa, é a "Visualizar proposta" (seção 6-G).
 
 ### Perfis
 
@@ -118,6 +124,15 @@ Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Ren
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Criam o primeiro administrador se o banco estiver sem usuários | vazio |
 | `SESSION_HTTPS_ONLY` | Cookie só em HTTPS (`true` no Render) | `false` |
 | `HOMOLOGACAO` | Mostra o botão "Sair" na tela de login | `true` |
+| `SEGURADORAS_REAIS` | Seguradoras reais mesmo em modo `mock`, separadas por vírgula (ex.: `POTTENCIAL`) | vazio |
+| `APP_BASE_URL` | Endereço público do portal, usado nos links dos e-mails | vazio (usa o endereço da requisição) |
+| `MAIL_FROM`, `BREVO_API_KEY`, `SMTP_*` | Remetente e provedor de e-mail (seção 6-B) | vazio (e-mails em simulação) |
+| `EMAIL_CONTRATACAO` | Quem recebe o aviso de cada contratação (seção 6-G) | `segurofianca@grupofedcorp.com.br`; vazio não avisa |
+| `EMAIL_WORKER_SEGUNDOS` | Intervalo do envio da fila de e-mails; `0` desliga | `10` |
+| `BIGDATA_ACCESS_TOKEN`, `BIGDATA_TOKEN_ID` | Consultas automáticas de CPF, CNPJ e CEP (seção 6-A) | vazio (sem consulta) |
+| `SINISTROS_BASE_URL` | Endereço do Sistema de Sinistros (seção 6-F) | vazio |
+| `RETENCAO_COTACOES_DIAS`, `RETENCAO_LOGS_DIAS` | Prazos de retenção (seção 6-B) | `1825` |
+| `CONSULTA_PERIODICA_MINUTOS`, `CONSULTA_PERIODICA_DIAS` | Intervalo e prazo da consulta periódica (seção 6-C) | `30` e `7` |
 | `JUNTO_CLIENT_ID`, `JUNTO_CLIENT_SECRET_PRODUCAO`, `JUNTO_CLIENT_SECRET_HOMOLOGACAO` | Credenciais de API da Junto (corretora PEAGA) | **nenhum código lê ainda** (seção 6.2) |
 
 Regras:
@@ -135,13 +150,16 @@ Regras:
 | `corretoras` | Dados cadastrais, CNPJ, código SUSEP |
 | `seguradora_ambientes` | Parâmetros de conexão por seguradora × ambiente (seção 5.1) |
 | `credenciais_seguradora` | Conexão de uma corretora com uma seguradora num ambiente (seção 5.1) |
-| `cotacoes` | Pedido: pretendente, imóvel, contrato, valores, coberturas |
+| `cotacoes` | Pedido: pretendente, imóvel, contrato, valores, coberturas, múltiplo da garantia, % de desconto ou de agravo, imóvel ocupado |
 | `cotacao_resultados` | Resposta de cada seguradora, com o JSON original em `resposta_bruta` |
 | `contratacoes` | Pedido de contratação: seguradora escolhida e dados do proprietário (uma por cotação) |
 | `documentos` | PDFs gerados e anexos (conteúdo binário no banco) |
 
-As tabelas são criadas com `create_all` na subida. Isso cria tabelas novas mas **não altera colunas
-de tabelas existentes**; antes de dados reais é preciso adotar migrações (Alembic).
+A lista acima traz as tabelas principais; a relação completa, com as chaves, está na seção 4.1.
+
+As tabelas são criadas com `create_all` na subida, que cria tabelas novas mas **não altera colunas
+de tabelas existentes**. As colunas acrescentadas depois entram por `ajustar_banco_existente()`
+(`app/main.py`), também na subida. Antes de dados reais é preciso adotar migrações (Alembic).
 
 ### 4.1 Chaves e integridade (revisão de 30/11/2026)
 
@@ -175,7 +193,7 @@ valer, e também confere que o banco criado tem exatamente as chaves do modelo.
 | `sinistros` | `id` | `apolice_id` → apolices, `usuario_id` → usuarios | — |
 | `usuarios` | `id` | `administradora_id` → administradoras | apolice_nao_renovacoes, apolices, auditoria, consultas_externas, cotacoes, documentos, notificacoes, sinistros |
 
-São 25 tabelas, todas com PK; a única solta é `limites`, justificada abaixo. As quatro sem FK de saída (`corretoras`, `corretores`,
+São 26 tabelas, todas com PK; a única solta é `limites`, justificada abaixo. As quatro sem FK de saída (`corretoras`, `corretores`,
 `gerentes_comerciais`, `seguradoras`) são cadastros-base, referenciados por outras.
 
 O que a revisão encontrou e como ficou:
@@ -534,10 +552,13 @@ Os prazos são parâmetros e **precisam ser validados pelo encarregado de dados 
 **Consulta periódica** (`services/cotacao_service.py`, `reconsultar_pendentes`)
 
 - Um adapter devolve `RespostaCotacao(..., reconsultar=True)` quando a seguradora ainda vai decidir.
-  Hoje só a Junto usa: tomador sem limite para a importância segurada, ou cadastro de tomador que
-  não respondeu a tempo.
+  A Junto usa para tomador sem limite ou cadastro de tomador que não respondeu a tempo; a Pottencial,
+  para cotação em análise ou pendente na subscrição.
 - O resultado guarda `proxima_consulta_em`, `consultar_ate` e `consultas`. Uma tarefa do sistema
-  varre a cada 5 minutos e consulta de novo os que chegaram na hora, refazendo o fluxo do adapter.
+  varre a cada 5 minutos e consulta de novo os que chegaram na hora.
+- Se o resultado tem protocolo, a tarefa chama `adapter.consultar(pedido, credencial, protocolo)`.
+  O padrão desse método é cotar de novo (Junto, que refaz o próprio fluxo); a Pottencial o sobrescreve
+  para buscar a cotação que já existe, sem criar outra.
 - `CONSULTA_PERIODICA_MINUTOS` (padrão 30) é o intervalo por resultado; `CONSULTA_PERIODICA_DIAS`
   (padrão 7) é o prazo máximo de espera, depois do qual o portal encerra e avisa.
 - Não é webhook: o conector da Junto não avisa o portal; é o portal que pergunta.
@@ -634,6 +655,70 @@ dentro da vigência) e Vencido. Os cartões e a caixa de busca filtram a lista n
 mostra pendências (seguradora com erro ou aguardando resposta, apólice não registrada, apólice
 vencida sem renovação) e os dias até o fim da vigência ou da validade da cotação. Como exibe nomes
 e documentos, tem a mesma proteção das telas de cotação (sem cópia/impressão, com marca d'água).
+Cada linha tem a prancheta "Visualizar proposta" e o menu "opções" (Anexos e Observações), descritos
+na seção 6-G.
+
+## 6-G. Condições da cotação, consulta da proposta e contratação
+
+**Campos de garantia e condições comerciais da cotação** (`cotacoes`)
+
+| Campo | Coluna | Regra |
+| --- | --- | --- |
+| Múltiplo da garantia | `multiplo_garantia` | 12, 15, 18, 24, 30 ou 45 vezes o valor mensal; padrão 30 (`enums.MULTIPLOS_GARANTIA`) |
+| % de desconto | `desconto_pct` | 0 a 100; não pode vir junto com o agravo |
+| % de agravo | `agravo_pct` | 0 a 100; não pode vir junto com o desconto |
+| Locatário já ocupa o imóvel | `imovel_habitado` | Sim ou não |
+
+Esses campos vão no `PedidoCotacao` para todos os adapters. `pedido_da_seguradora`
+(`services/cotacao_service.py`) monta o pedido de cada seguradora com as condições do cadastro
+comercial dela: a comissão da corretora e, quando a cotação não pediu desconto nem agravo, o desconto
+padrão daquela seguradora. Hoje só o adapter da Pottencial envia esses valores.
+
+**Consulta da proposta** (`GET /cotacoes/{id}/proposta`)
+
+- Reúne tudo sobre a cotação: situação, imobiliária, um cartão por seguradora (situação, valor,
+  parcelas estimadas, protocolo, apólice), vigência, coberturas, imóvel, pretendente, proprietário e,
+  havendo apólice, o pagamento. Os dados são calculados em `dados_proposta` (`routers/cotacoes.py`).
+- O painel abre a consulta em janela: o link leva `data-janela`, o navegador pede a página com o
+  cabeçalho `X-Requested-With: fetch` e o servidor devolve só o miolo (`cotacoes/_proposta.html`).
+  Aberto direto, o mesmo endereço devolve a página completa (`cotacoes/janela.html`).
+- Situação de cada seguradora no cartão: Pré-aprovado, Recusado, Em análise, Erro na consulta,
+  Expirado (aceita com a validade vencida), Contratação solicitada, Vigente ou Vencido (com apólice).
+- O percentual de comissão só aparece para os perfis da área Financeiro. A consulta é registrada na
+  auditoria e segue a regra de escopo das cotações (`CLIENTE` só vê as da sua administradora).
+
+**Observações** (`GET` e `POST /cotacoes/{id}/observacoes`): leitura e alteração do texto livre da
+cotação, pela janela do painel. A auditoria registra a alteração sem o texto. Cotação anonimizada
+não aceita alteração.
+
+**Contratação** (`GET` e `POST /cotacoes/{id}/contratar`, tabela `contratacoes`)
+
+- É a segunda tela do fluxo: o usuário escolhe uma seguradora que **aceitou** a cotação e informa o
+  proprietário do imóvel (locador). Há uma contratação por cotação (`cotacao_id` único), ligada ao
+  resultado escolhido (`resultado_id`).
+- Pagamento, obrigatório: um campo só (`pagamento` = `FORMA:parcelas`), validado contra a tabela da
+  seguradora escolhida em `app/seguradoras/pagamento.py`. Regra provisória (Fedcorp, 01/12/2026) para
+  todas: cartão de crédito, débito em conta corrente e boleto, à vista ou em até 12 vezes. A Porto
+  Seguro tem tabela própria em `app/seguradoras/porto/pagamento.py` (cartão Porto até 60 vezes, boleto
+  e cartão com 10% de desconto nas faixas curtas, fatura mensal). Seguradora nova com condições
+  próprias: criar `pagamento.py` na pasta dela e registrar em `formas_da_seguradora`.
+- As parcelas nunca passam dos meses de vigência. O `parcelas_max` devolvido pela seguradora ainda não
+  limita a lista: entra quando as APIs informarem as condições reais.
+- A contratação grava `forma_pagamento`, `parcelas` e `desconto_pagamento_pct`; o valor da parcela é
+  estimativa (prêmio total, menos o desconto da condição, dividido pelas parcelas).
+- Obrigatórios: CPF ou CNPJ (com dígito verificador), nome, data de nascimento (só pessoa física),
+  e-mail, telefone e endereço completo. Opcionais: estado civil (`enums.ESTADOS_CIVIS`) e complemento.
+- Pode ser alterada, inclusive trocando de seguradora, até existir apólice; depois responde 409.
+  Resultado de outra cotação, ou que não aceitou, responde 400.
+- Ao confirmar ou alterar, `_avisar_contratacao` enfileira um e-mail para `EMAIL_CONTRATACAO`, na
+  mesma transação, com a seguradora, os valores, o contrato, o pretendente e o proprietário. Como
+  leva dados pessoais, vai marcado como sensível: o conteúdo é apagado da fila depois do envio.
+- A auditoria registra a seguradora escolhida, nunca os dados do proprietário. A anonimização da
+  cotação apaga a contratação (`services/retencao.py`).
+- No painel, a cotação aprovada com contratação mostra a pendência "Contratação solicitada: falta
+  registrar a apólice".
+- Ainda não há envio à seguradora: na Pottencial, o passo seguinte é a operação "atualizar cotação",
+  com segurado e beneficiário (seção 6.4).
 
 ## 6-F. Entrada sem login no Sistema de Sinistros FedCorp (SSO)
 
@@ -693,12 +778,15 @@ No plano free o serviço dorme sem uso e o Postgres expira: serve para testes, n
 
 ## 9. Pendências
 
+A lista de trabalho, com os próximos passos, fica em `docs/PENDENCIAS.md`. Resumo técnico:
+
+- Pottencial: credenciais de homologação, primeira cotação real e as etapas seguintes do fluxo
+  (atualizar cotação com o proprietário, biometria, proposta, emissão).
 - Too: URL de produção e especificação dos endpoints de fiança.
-- Junto: primeiro login real; confirmar ambiente e produto; mapear a cotação nas ferramentas.
-- Tokio e Allianz: caminho e layout da API de fiança.
-- Porto e Pottencial: documentação de API.
-- Migrações de banco (Alembic) antes de dados reais.
-- `SECRET_KEY` própria em cada ambiente (hoje o `.env` local usa o valor padrão de desenvolvimento).
-- Configurar o SMTP e `APP_BASE_URL` para a redefinição de senha funcionar.
+- Junto: indicar a operação que cota Fiança Locatícia (grupo Financeiro).
+- Tokio, Allianz e Porto: documentação da API de fiança.
+- Enviar a contratação à seguradora e baixar os documentos emitidos (hoje a apólice é registrada à mão).
+- Migrações de banco (Alembic) antes de dados reais; o Postgres ainda não é coberto pelos testes.
+- `SECRET_KEY` própria em cada ambiente.
+- Configurar o provedor de e-mail (`BREVO_API_KEY` ou `SMTP_*`, `MAIL_FROM`) e `APP_BASE_URL`.
 - Validar com o encarregado de dados os prazos de retenção (hoje 5 anos).
-- Consulta periódica das cotações `EM_ANALISE` e fluxo pós-cotação (proposta, emissão, apólice).

@@ -114,6 +114,15 @@ COBERTURAS_OPCIONAIS: list[tuple[str, str]] = [
     ("cob_pintura_interna", "Pintura interna"),
 ]
 
+# Formas de pagamento oferecidas na contratação (código interno, rótulo). Cada adapter traduz para a seguradora.
+# Quais formas e parcelas cada seguradora oferece fica em seguradoras/pagamento.py.
+FORMAS_PAGAMENTO: tuple[tuple[str, str], ...] = (
+    ("CARTAO_CREDITO", "Cartão de crédito"),
+    ("DEBITO_AUTOMATICO", "Débito em conta corrente"),
+    ("BOLETO", "Boleto"),
+    ("FATURA", "Fatura mensal"),
+)
+
 ESTADOS_CIVIS: tuple[str, ...] = ("Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Viúvo(a)")
 
 # Múltiplos do valor mensal que formam a garantia (LMI) de cada verba; o padrão é 30.

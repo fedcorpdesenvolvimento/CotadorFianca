@@ -166,7 +166,9 @@ com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
 - **Seguradoras a consultar** (checkbox, padrão todas) e observações.
 
 **Contratação** (segunda tela, `GET/POST /cotacoes/{id}/contratar`, tabela `contratacoes`, uma por cotação):
-depois de escolher uma seguradora que ACEITOU, o usuário informa o proprietário (locador), tudo obrigatório:
+depois de escolher uma seguradora que ACEITOU, o usuário informa o pagamento e o proprietário (locador), tudo
+obrigatório. Formas e parcelas vêm de `app/seguradoras/pagamento.py` (regra provisória: cartão, débito em conta
+e boleto, à vista ou até 12x; a Porto tem tabela própria em `porto/pagamento.py`). Dados do proprietário:
 CPF/CNPJ, nome, data de nascimento (só PF), e-mail, telefone e endereço completo; estado civil é opcional.
 Ao confirmar ou alterar, enfileira um e-mail com os dados para `EMAIL_CONTRATACAO` (padrão
 segurofianca@grupofedcorp.com.br; vazio = não avisa), marcado como sensível. Pode ser alterada até a
