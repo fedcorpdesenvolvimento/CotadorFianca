@@ -10,7 +10,11 @@
 <body{% if usuario and (request.url.path.startswith('/cotacoes') or request.url.path == '/') %} class="protegido" data-marca="{{ usuario.email }}"{% endif %}>
 {% if usuario %}
 <header class="topo">
-  <a class="marca" href="/"><img src="/static/img/simbolo-fedcorp.png" alt="" width="30" height="24"> {{ app_name }}</a>
+  <div class="topo-esq">
+    <a class="marca" href="/"><img src="/static/img/simbolo-fedcorp.png" alt="" width="30" height="24"> {{ app_name }}</a>
+    {# Usuário de administradora: o nome dela ao lado da marca #}
+    {% if usuario.perfil == Perfil.CLIENTE and usuario.administradora %}<span class="topo-adm">{{ usuario.administradora.nome }}</span>{% endif %}
+  </div>
   <div class="quem">
     {% if usuario.perfil in enums.PERFIS_OPERACAO %}
     <a class="sino" id="sino" href="/notificacoes" title="Novidades nas cotações" aria-label="Novidades nas cotações">

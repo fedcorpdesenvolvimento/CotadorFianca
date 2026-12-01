@@ -181,3 +181,8 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .painel-acoes a { color: #2a3340; display: inline-flex; padding: 3px; border-radius: 6px; }
 .painel-acoes a:hover { color: var(--azul2); background: var(--azul-claro); }
 @media (max-width: 900px) { .card.painel { overflow-x: auto; } }
+
+/* Nome da administradora ao lado da marca, para usuários de administradora */
+.topo-esq { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.topo-adm { color: #fff; text-transform: uppercase; font-weight: 700; font-size: 15px; letter-spacing: .04em;
+  padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -53,6 +53,8 @@ Levantadas durante o desenvolvimento; não fazem parte da lista acima.
 - [ ] Decidir se as telas locais de sinistro saem do portal quando a integração com o sistema de
       sinistros estiver validada.
 - [ ] Colocar o logo da Fedcorp no PDF da cotação.
-- [ ] Publicar no Render e cadastrar lá as variáveis do `.env` (a `FERNET_KEY` de lá é outra, então as
-      conexões das seguradoras precisam ser cadastradas de novo).
+- [x] Publicar no Render — no ar em https://cotadorfianca.onrender.com (01/12/2026).
+- [ ] No Render: conferir `DATABASE_URL` (Postgres), `SESSION_HTTPS_ONLY=true` e `APP_BASE_URL`, e cadastrar
+      de novo corretora, administradoras, usuários, conexões das seguradoras e a chave de sinistros
+      (o banco de lá começa vazio e a `FERNET_KEY` é outra).
 - [ ] Enviar ao GitHub as alterações feitas desde o último push (entrada no sistema de sinistros e perfis).

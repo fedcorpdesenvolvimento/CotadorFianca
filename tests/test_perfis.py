@@ -170,3 +170,15 @@ def test_admin_cria_usuario_do_perfil_financeiro(client):
         with SessionLocal() as db:
             db.query(Usuario).filter_by(email="fin2@demo.local").delete()
             db.commit()
+
+
+def test_nome_da_administradora_ao_lado_da_marca_so_para_usuario_de_administradora(client):
+    with SessionLocal() as db:
+        nome = db.query(Usuario).filter_by(email="cliente@demo.local").one().administradora.nome
+    login(client, "cliente@demo.local")
+    topo = client.get("/").text.split('class="topo"')[1].split("</header>")[0]
+    assert f'<span class="topo-adm">{nome}</span>' in topo
+    assert topo.index("topo-adm") < topo.index('class="quem"')  # logo depois da marca
+    _sair(client)
+    login(client, "admin@demo.local")
+    assert "topo-adm" not in client.get("/").text
