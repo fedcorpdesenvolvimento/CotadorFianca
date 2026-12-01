@@ -1,0 +1,58 @@
+# Fedcorp Fiança — Pendências
+
+Atualizado em 01/12/2026. Marque com `[x]` o que for concluído e registre a data ao lado.
+
+## 1. Conseguir as APIs das seguradoras
+
+| # | Seguradora | Situação | Próximo passo |
+| --- | --- | --- | --- |
+| 1.1 | Pottencial | Aguardando a comunicação da seguradora | Cobrar a documentação da API de fiança. O acesso do portal do corretor já está guardado na conexão da Peaga |
+| 1.2 | Too Seguros | Aguardando a comunicação da seguradora | Receber a especificação dos endpoints de fiança e o endereço de produção. A autenticação em homologação já funciona no portal |
+| 1.3 | Porto Seguro | Aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor |
+| 1.4 | Tokio Marine | Sistema de API fora do ar | Continuar testando. Falta também o caminho do serviço de fiança (só o de condomínio é conhecido) |
+| 1.5 | Junto Seguros | Só faz pessoa jurídica | Testar o MCP com CNPJ |
+
+- [ ] 1.1 Pottencial
+- [ ] 1.2 Too Seguros
+- [ ] 1.3 Porto Seguro
+- [ ] 1.4 Tokio Marine
+- [ ] 1.5 Junto Seguros
+
+Observações sobre a Junto (1.5), dos testes de 30/11/2026:
+
+- O conector está conectado para a Peaga, e o portal já segue o fluxo tomador → limite → cotação.
+- A cotação de Fiança Locatícia (modalidade 123) foi recusada com "Domínio não permitido para esta
+  modalidade": ela pertence ao grupo "Financeiro" da Junto, e o conector só cota os grupos
+  Tradicional, Judicial e Fiscal. Perguntar à Junto qual operação cota essa modalidade.
+- Tomador novo é cadastrado sem limite e depende de análise da Junto. Perguntar como o limite é liberado.
+
+## 2. Testar a integração com o Sistema de Sinistros, usando a Ramaj como exemplo
+
+A chave de integração já foi criada no sistema de sinistros. O lado do portal de fiança já está
+programado (entrada sem novo login, seção 6-F da documentação técnica); falta configurar e testar.
+
+- [ ] Informar no `.env` o endereço do sistema de sinistros (`SINISTROS_BASE_URL`) e reiniciar o portal.
+- [ ] Cadastrar a Ramaj como administradora no portal de fiança, se ainda não estiver.
+- [ ] Colar a chave em Cadastros > Administradoras > Ramaj > "Sistema de sinistros".
+- [ ] Criar um usuário de perfil Cliente da Ramaj, com o mesmo e-mail que ele tem no sistema de
+      sinistros (ou marcar "Cria automaticamente o usuário" na chave).
+- [ ] Entrar com esse usuário e abrir Sinistro > Cadastro de sinistro, Consultar sinistros e Painel.
+- [ ] Conferir os casos de falha: usuário sem cadastro no sistema de sinistros e chave desativada.
+- [ ] Conferir no sistema de sinistros se a chave está restrita à Ramaj e com "Permite emitir links
+      de entrada sem login" marcado.
+
+## 3. Outras pendências já conhecidas
+
+Levantadas durante o desenvolvimento; não fazem parte da lista acima.
+
+- [ ] Configurar o envio de e-mail (SMTP e `APP_BASE_URL`) para a redefinição de senha funcionar.
+- [ ] Validar com o encarregado de dados os prazos de retenção (hoje 5 anos).
+- [ ] Adotar migrações de banco (Alembic) antes de entrarem dados reais.
+- [ ] Definir o layout do arquivo de baixa de parcelas e a consulta de pagamentos nas seguradoras
+      (hoje a baixa é manual).
+- [ ] Decidir se as telas locais de sinistro saem do portal quando a integração com o sistema de
+      sinistros estiver validada.
+- [ ] Colocar o logo da Fedcorp no PDF da cotação.
+- [ ] Publicar no Render e cadastrar lá as variáveis do `.env` (a `FERNET_KEY` de lá é outra, então as
+      conexões das seguradoras precisam ser cadastradas de novo).
+- [ ] Enviar ao GitHub as alterações feitas desde o último push (entrada no sistema de sinistros e perfis).

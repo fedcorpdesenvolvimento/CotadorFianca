@@ -16,9 +16,14 @@
   {% endfor %}</tbody>
 </table>
 </div>
+{% if restrito %}
+<div class="card dica">Aqui você gerencia os usuários da sua administradora ({{ usuario.administradora.nome if usuario.administradora else '—' }}). Eles têm o perfil Cliente: fiança locatícia, sinistros e este cadastro de usuários.</div>
+{% else %}
 <div class="card dica">
-  <b>Perfis:</b> <b>Administrador</b> — todas as funções, inclusive conexões com seguradoras ·
-  <b>Usuário Fedcorp</b> — cota para qualquer administradora e corretora ·
-  <b>Cliente</b> — cota apenas para a administradora vinculada, usando a corretora padrão dela.
+  <b>Perfis:</b> <b>Administrador</b> — todas as funções ·
+  <b>Usuário Fedcorp</b> — fiança locatícia, cadastros (consulta), relatórios e sinistros; sem Financeiro e sem Administrativo ·
+  <b>Financeiro</b> — área Financeiro e relatórios ·
+  <b>Cliente</b> — fiança locatícia e sinistros da administradora vinculada, e o cadastro dos usuários dela.
 </div>
+{% endif %}
 {% endblock %}

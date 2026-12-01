@@ -10,12 +10,13 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..enums import (
     COBERTURAS_OPCIONAIS, COMPONENTES_LOCACAO, UFS, FinalidadeImovel, IndiceReajuste, Perfil,
-    SEGURADORAS_SOMENTE_PJ, Seguradora, StatusCotacao, StatusResultado, TipoDocumento,
+    PERFIS_CADASTROS, PERFIS_FINANCEIRO, SEGURADORAS_SOMENTE_PJ, Seguradora, StatusCotacao, StatusResultado,
+    TipoDocumento,
 )
 from ..models import (
     Administradora, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
 )
-from ..security import administradoras_permitidas, exigir_admin, pode_ver_cotacao, usuario_atual, validar_csrf
+from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
 from ..services import auditoria, comissoes, retencao
 from ..services.cotacao_service import processar_cotacao
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
@@ -47,7 +48,7 @@ def _ctx_form(db: Session, usuario: Usuario) -> dict:
 @router.get("")
 def listar(request: Request, cpf: str = "", administradora_id: str = "", status: str = "",
            de: str = "", ate: str = "", db: Session = Depends(get_db),
-           usuario: Usuario = Depends(usuario_atual)):
+           usuario: Usuario = Depends(exigir_operacao)):
     q = db.query(Cotacao)
     if usuario.perfil == Perfil.CLIENTE:
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
@@ -76,7 +77,7 @@ def listar(request: Request, cpf: str = "", administradora_id: str = "", status:
 # ---------------- nova cotação ----------------
 
 @router.get("/nova")
-def nova_form(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+def nova_form(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_operacao)):
     dados = {"vigencia_meses": "30", "indice_reajuste": "IGP-M", "finalidade": "RESIDENCIAL",
              "inicio_vigencia": date.today().isoformat(), "seguradoras": [s.value for s in Seguradora]}
     return render(request, "cotacoes/nova.html", dados=dados, erros={}, **_ctx_form(db, usuario))
@@ -156,7 +157,7 @@ def _validar(form, usuario: Usuario, db: Session) -> tuple[dict, dict]:
 
 
 @router.post("/nova", dependencies=[Depends(validar_csrf)])
-async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_operacao)):
     form = await request.form()
     f, erros = _validar(form, usuario, db)
     if erros:
@@ -197,11 +198,14 @@ async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario
 
 @router.get("/{cotacao_id}")
 def detalhe(cotacao_id: int, request: Request, db: Session = Depends(get_db),
-            usuario: Usuario = Depends(usuario_atual)):
+            usuario: Usuario = Depends(exigir_operacao)):
     c = _obter_cotacao(db, cotacao_id, usuario)
     auditoria.registrar(db, request, usuario, auditoria.VISUALIZAR, "Cotacao", c.id)
-    financeiro = None
-    if usuario.perfil != Perfil.CLIENTE:  # comissões são informação interna
+    financeiro, emissao = None, None
+    if usuario.perfil in PERFIS_CADASTROS:  # registrar a apólice emitida: operação da Fedcorp
+        emissao = dict(hoje=date.today().isoformat(),
+                       fim_vigencia=(c.inicio_vigencia + relativedelta(months=c.vigencia_meses)).isoformat())
+    if usuario.perfil in PERFIS_FINANCEIRO:  # comissões: só quem tem a área Financeiro
         repasse = comissoes.repasse_cotacao(c)
         financeiro = dict(
             repasse=repasse, comerciais=comissoes.comerciais(db),
@@ -210,12 +214,12 @@ def detalhe(cotacao_id: int, request: Request, db: Session = Depends(get_db),
             hoje=date.today().isoformat(),
             fim_vigencia=(c.inicio_vigencia + relativedelta(months=c.vigencia_meses)).isoformat())
     return render(request, "cotacoes/detalhe.html", c=c, componentes=COMPONENTES_LOCACAO,
-                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro)
+                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro, emissao=emissao)
 
 
 @router.post("/{cotacao_id}/pdf", dependencies=[Depends(validar_csrf)])
 async def gerar_pdf(cotacao_id: int, request: Request, db: Session = Depends(get_db),
-                    usuario: Usuario = Depends(usuario_atual)):
+                    usuario: Usuario = Depends(exigir_operacao)):
     c = _obter_cotacao(db, cotacao_id, usuario)
     if c.anonimizada_em:
         flash(request, "Cotação anonimizada: não é possível gerar PDF.", "erro")
@@ -240,7 +244,7 @@ async def gerar_pdf(cotacao_id: int, request: Request, db: Session = Depends(get
 
 @router.post("/{cotacao_id}/reprocessar", dependencies=[Depends(validar_csrf)])
 async def reprocessar(cotacao_id: int, request: Request, db: Session = Depends(get_db),
-                      usuario: Usuario = Depends(usuario_atual)):
+                      usuario: Usuario = Depends(exigir_operacao)):
     """Reenvia às seguradoras que deram ERRO (ex.: indisponibilidade temporária)."""
     c = _obter_cotacao(db, cotacao_id, usuario)
     com_erro = [r for r in c.resultados if r.status == StatusResultado.ERRO] if not c.anonimizada_em else []

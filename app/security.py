@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .database import get_db
-from .enums import Perfil
+from .enums import (
+    PERFIS_CADASTROS, PERFIS_FINANCEIRO, PERFIS_GESTAO_USUARIOS, PERFIS_OPERACAO, PERFIS_RELATORIOS, Perfil,
+)
 from .models import Administradora, Usuario
 
 
@@ -108,7 +110,11 @@ def exigir_perfil(*perfis: Perfil):
 
 
 exigir_admin = exigir_perfil(Perfil.ADMIN)
-exigir_interno = exigir_perfil(Perfil.ADMIN, Perfil.FEDCORP)
+exigir_interno = exigir_perfil(*PERFIS_CADASTROS)            # equipe de operação da Fedcorp
+exigir_operacao = exigir_perfil(*PERFIS_OPERACAO)            # fiança locatícia e sinistros
+exigir_financeiro = exigir_perfil(*PERFIS_FINANCEIRO)        # área Financeiro
+exigir_relatorios = exigir_perfil(*PERFIS_RELATORIOS)
+exigir_gestao_usuarios = exigir_perfil(*PERFIS_GESTAO_USUARIOS)
 
 
 # ---------------- escopo de dados ----------------

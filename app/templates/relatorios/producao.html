@@ -28,7 +28,7 @@
   <thead><tr><th>Início</th><th>Apólice</th><th>Tipo</th><th>Seguradora</th><th>Administradora</th><th>Gerente</th><th>Corretores</th>
     <th class="num">Prêmio líquido</th><th class="num">A receber</th><th class="num">Repasse</th><th class="num">Resultado</th></tr></thead>
   <tbody>{% for l in linhas %}{% set a = l.a %}
-  <tr><td>{{ a.inicio_vigencia.strftime('%d/%m/%Y') }}</td><td><a href="/financeiro/apolices/{{ a.id }}">{{ a.numero }}</a></td>
+  <tr><td>{{ a.inicio_vigencia.strftime('%d/%m/%Y') }}</td><td>{% if usuario.perfil in enums.PERFIS_FINANCEIRO %}<a href="/financeiro/apolices/{{ a.id }}">{{ a.numero }}</a>{% else %}{{ a.numero }}{% endif %}</td>
     <td>{{ 'Renovação' if a.renovacao_de_id else 'Novo' }}</td><td>{{ a.seguradora.rotulo }}</td><td>{{ a.cotacao.administradora.nome }}</td>
     <td>{{ a.cotacao.administradora.gerente.nome if a.cotacao.administradora.gerente else '—' }}</td><td>{{ l.corretores or '—' }}</td>
     <td class="num">{{ (a.premio_liquido or a.premio_total)|moeda }}</td><td class="num">{{ l.receber|moeda }}</td>

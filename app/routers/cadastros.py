@@ -21,7 +21,7 @@ from ..models import (
     SeguradoraComercial, Usuario, agora,
 )
 from ..security import (
-    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_interno, hash_senha, validar_csrf,
+    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, hash_senha, validar_csrf,
 )
 from ..seguradoras.too import TooAdapter
 from ..services import auditoria, junto_conector
@@ -67,7 +67,8 @@ def adm_form(request: Request, item_id: int | None = None, db: Session = Depends
     item = db.get(Administradora, item_id) if item_id else None
     if item_id and not item:
         raise HTTPException(404)
-    dados = ({c.name: getattr(item, c.name) for c in Administradora.__table__.columns if c.name != "logo"}
+    dados = ({c.name: getattr(item, c.name) for c in Administradora.__table__.columns
+              if c.name not in ("logo", "sinistros_chave_enc")}
              if item else {"ativa": True})
     return render(request, "cadastros/administradora_form.html", item=item, dados=dados, erros={},
                   **_ctx_adm(db, item))
@@ -471,39 +472,68 @@ def seg_ambiente_testar(codigo: str, ambiente: str, request: Request, db: Sessio
     return RedirectResponse(f"/cadastros/seguradoras/{seguradora.value}", status_code=303)
 
 
-# =============== USUÁRIOS (somente ADMIN) ===============
+# =============== USUÁRIOS ===============
+# ADMIN gerencia todos. CLIENTE gerencia só usuários de perfil Cliente da PRÓPRIA administradora:
+# o perfil e a administradora vêm do usuário logado, nunca do formulário.
+
+def _gestor_cliente(usuario: Usuario) -> bool:
+    return usuario.perfil == Perfil.CLIENTE
+
+
+def _usuario_gerenciavel(db: Session, usuario: Usuario, item_id: int) -> Usuario:
+    """O usuário pedido, se quem está logado pode gerenciá-lo; senão 404 (não revela que existe)."""
+    item = db.get(Usuario, item_id)
+    if not item:
+        raise HTTPException(404)
+    if _gestor_cliente(usuario) and (item.perfil != Perfil.CLIENTE or item.administradora_id is None
+                                     or item.administradora_id != usuario.administradora_id):
+        raise HTTPException(404)
+    return item
+
+
+def _ctx_usuario(db: Session, usuario: Usuario) -> dict:
+    if _gestor_cliente(usuario):
+        return dict(perfis=[Perfil.CLIENTE], administradoras=[usuario.administradora], restrito=True)
+    return dict(perfis=list(Perfil), restrito=False,
+                administradoras=db.query(Administradora).order_by(Administradora.razao_social).all())
+
 
 @router.get("/usuarios")
-def usr_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
-    itens = db.query(Usuario).order_by(Usuario.nome).all()
+def usr_lista(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_gestao_usuarios)):
+    q = db.query(Usuario)
+    if _gestor_cliente(usuario):
+        q = q.filter(Usuario.perfil == Perfil.CLIENTE, Usuario.administradora_id == usuario.administradora_id)
+    itens = q.order_by(Usuario.nome).all()
     momento = agora()
     bloqueados = {u.id for u in itens if u.bloqueado_ate and
                   (u.bloqueado_ate if u.bloqueado_ate.tzinfo else u.bloqueado_ate.replace(tzinfo=timezone.utc)) > momento}
-    return render(request, "cadastros/usuarios.html", itens=itens, bloqueados=bloqueados)
+    return render(request, "cadastros/usuarios.html", itens=itens, bloqueados=bloqueados,
+                  restrito=_gestor_cliente(usuario))
 
 
 @router.get("/usuarios/{item_id}")
 @router.get("/usuarios/novo")
 def usr_form(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
-             usuario: Usuario = Depends(exigir_admin)):
-    item = db.get(Usuario, item_id) if item_id else None
-    if item_id and not item:
-        raise HTTPException(404)
+             usuario: Usuario = Depends(exigir_gestao_usuarios)):
+    item = _usuario_gerenciavel(db, usuario, item_id) if item_id else None
     dados = ({"nome": item.nome, "email": item.email, "perfil": item.perfil.value,
               "administradora_id": item.administradora_id, "ativo": item.ativo}
              if item else {"perfil": "CLIENTE", "ativo": True})
     return render(request, "cadastros/usuario_form.html", item=item, dados=dados, erros={},
-                  perfis=list(Perfil), administradoras=db.query(Administradora).order_by(Administradora.razao_social).all())
+                  **_ctx_usuario(db, usuario))
 
 
 @router.post("/usuarios/{item_id}", dependencies=[Depends(validar_csrf)])
 @router.post("/usuarios/novo", dependencies=[Depends(validar_csrf)])
 async def usr_salvar(request: Request, item_id: int | None = None, db: Session = Depends(get_db),
-                     usuario: Usuario = Depends(exigir_admin)):
+                     usuario: Usuario = Depends(exigir_gestao_usuarios)):
     form = await request.form()
     f = _form_dict(form)
     f["ativo"] = "ativo" in form
-    item = db.get(Usuario, item_id) if item_id else Usuario()
+    item = _usuario_gerenciavel(db, usuario, item_id) if item_id else Usuario()
+    if _gestor_cliente(usuario):
+        # Cliente só cria/edita usuários Cliente da própria administradora, venha o que vier no formulário.
+        f["perfil"], f["administradora_id"] = Perfil.CLIENTE.value, str(usuario.administradora_id or "")
     erros = {}
     if len(f.get("nome", "")) < 3:
         erros["nome"] = "Informe o nome."
@@ -516,12 +546,11 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
     senha = f.get("senha", "")
     if (not item_id and len(senha) < 8) or (senha and len(senha) < 8):
         erros["senha"] = "Senha com no mínimo 8 caracteres."
-    if item_id == usuario.id and (f.get("perfil") != "ADMIN" or not f["ativo"]):
-        erros["perfil"] = "Você não pode remover o próprio acesso de administrador."
+    if item_id == usuario.id and (f.get("perfil") != usuario.perfil.value or not f["ativo"]):
+        erros["perfil"] = "Você não pode mudar o próprio perfil nem desativar o próprio acesso."
     if erros:
         return render(request, "cadastros/usuario_form.html", status_code=422, item=item if item_id else None,
-                      dados=f, erros=erros, perfis=list(Perfil),
-                      administradoras=db.query(Administradora).order_by(Administradora.razao_social).all())
+                      dados=f, erros=erros, **_ctx_usuario(db, usuario))
     item.nome = f["nome"]
     item.email = f["email"].lower()
     item.perfil = Perfil(f["perfil"])
@@ -545,11 +574,9 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
 
 @router.post("/usuarios/{item_id}/desbloquear", dependencies=[Depends(validar_csrf)])
 def usr_desbloquear(item_id: int, request: Request, db: Session = Depends(get_db),
-                    usuario: Usuario = Depends(exigir_admin)):
+                    usuario: Usuario = Depends(exigir_gestao_usuarios)):
     """Libera na hora um usuário bloqueado por tentativas de login inválidas."""
-    item = db.get(Usuario, item_id)
-    if not item:
-        raise HTTPException(404)
+    item = _usuario_gerenciavel(db, usuario, item_id)
     item.tentativas_login, item.bloqueado_ate = 0, None
     auditoria.registrar(db, request, usuario, auditoria.DESBLOQUEAR, "Usuario", item.id, commit=False)
     db.commit()

@@ -61,6 +61,19 @@
 </div>
 
 <div class="card">
+  <h2>Sistema de sinistros <span class="dica">(entrada sem novo login)</span></h2>
+  <p class="dica">Com a chave de integração desta administradora, os usuários dela abrem o Sistema de Sinistros FedCorp a partir do menu, sem digitar senha de novo. A chave é gerada no sistema de sinistros (Administração &gt; Integrações), restrita a esta administradora e com "Permite emitir links de entrada sem login" marcado. Ela é gravada criptografada e nunca é exibida.</p>
+  <p>Situação: {% if item.sinistros_chave_enc %}<span class="tag ok">Chave gravada</span>{% else %}<span class="tag inativo">Sem chave</span>{% endif %}
+    {% if not sinistros_url %}<span class="dica">· o endereço do sistema de sinistros (SINISTROS_BASE_URL) ainda não está configurado no servidor</span>{% endif %}</p>
+  <form method="post" action="/cadastros/administradoras/{{ item.id }}/sinistros-chave" class="acoes">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="password" name="chave" placeholder="fcs_..." autocomplete="new-password" style="max-width:380px">
+    <button class="btn sec">{{ 'Trocar chave' if item.sinistros_chave_enc else 'Gravar chave' }}</button>
+    {% if item.sinistros_chave_enc %}<button class="btn perigo" name="remover" value="1" formnovalidate onclick="return confirm('Remover a chave e desligar a entrada automática?')">Remover chave</button>{% endif %}
+  </form>
+</div>
+
+<div class="card">
   <h2>Corretores desta administradora</h2>
   <p class="dica">Cada cotação da administradora nasce com estes corretores e percentuais. A soma com a comissão da administradora não deve passar da comissão que a corretora recebe da seguradora.</p>
   {% if item.corretores %}

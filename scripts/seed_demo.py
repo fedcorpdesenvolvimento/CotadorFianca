@@ -33,12 +33,14 @@ def main() -> None:
             ("Admin Demo", "admin@demo.local", Perfil.ADMIN, None),
             ("Operador Fedcorp", "fedcorp@demo.local", Perfil.FEDCORP, None),
             ("Cliente Imobiliária", "cliente@demo.local", Perfil.CLIENTE, adm.id),
+            ("Financeiro Demo", "financeiro@demo.local", Perfil.FINANCEIRO, None),
         ]:
             if not db.query(Usuario).filter_by(email=email).first():
                 db.add(Usuario(nome=nome, email=email, senha_hash=hash_senha(SENHA), perfil=perfil,
                                administradora_id=adm_id))
         db.commit()
-    print(f"Dados demo criados. Usuários: admin@demo.local, fedcorp@demo.local, cliente@demo.local / {SENHA}")
+    print("Dados demo criados. Usuários: admin@demo.local, fedcorp@demo.local, cliente@demo.local, "
+          f"financeiro@demo.local / {SENHA}")
 
 
 if __name__ == "__main__":

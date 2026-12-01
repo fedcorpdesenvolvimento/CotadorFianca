@@ -12,7 +12,7 @@
   <thead><tr><th>Nº</th><th>Ocorrência</th><th>Apólice</th><th>Administradora</th><th>Tipo</th><th class="num">Valor reclamado</th><th>Situação</th>{% if usuario.perfil != Perfil.CLIENTE %}<th>Atualizar</th>{% endif %}</tr></thead>
   <tbody>{% for s in itens %}
   <tr><td>{{ s.id }}</td><td>{{ s.data_ocorrencia.strftime('%d/%m/%Y') }}<div class="dica">aviso em {{ s.criado_em|dt('%d/%m/%Y') }}</div></td>
-    <td>{% if usuario.perfil != Perfil.CLIENTE %}<a href="/financeiro/apolices/{{ s.apolice_id }}">{{ s.apolice.numero }}</a>{% else %}{{ s.apolice.numero }}{% endif %}
+    <td>{% if usuario.perfil in enums.PERFIS_FINANCEIRO %}<a href="/financeiro/apolices/{{ s.apolice_id }}">{{ s.apolice.numero }}</a>{% else %}{{ s.apolice.numero }}{% endif %}
       <div class="dica">{{ s.apolice.seguradora.rotulo }}{% if s.numero_seguradora %} · sinistro {{ s.numero_seguradora }}{% endif %}</div></td>
     <td>{{ s.apolice.cotacao.administradora.nome }}</td>
     <td>{{ tipos[s.tipo] }}<div class="dica">{{ s.descricao|truncate(90) }}</div></td>

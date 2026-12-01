@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
-from ..enums import Perfil, StatusResultado
+from ..enums import PERFIS_OPERACAO, Perfil, StatusResultado
 from ..models import Apolice, ApoliceNaoRenovacao, Cotacao, Usuario
 from ..security import usuario_atual
 from ..templating import render
@@ -45,6 +46,8 @@ def situacao_da_cotacao(c: Cotacao, hoje: date) -> str:
 
 @router.get("/")
 def painel(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+    if usuario.perfil not in PERFIS_OPERACAO:
+        return RedirectResponse("/financeiro/contas-a-pagar", status_code=303)
     hoje = date.today()
     q = (db.query(Cotacao).filter(Cotacao.anonimizada_em.is_(None))
          .options(selectinload(Cotacao.resultados), selectinload(Cotacao.apolices),

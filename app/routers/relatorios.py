@@ -14,7 +14,7 @@ from ..models import (
     Administradora, Apolice, ApoliceNaoRenovacao, Corretor, Cotacao, CotacaoCorretor, GerenteComercial, Parcela,
     Usuario,
 )
-from ..security import exigir_interno
+from ..security import exigir_relatorios
 from ..services import auditoria, comissoes
 from ..templating import render
 
@@ -38,7 +38,7 @@ def _id(texto: str) -> int | None:
 
 @router.get("/apolices-a-vencer")
 def apolices_a_vencer(request: Request, de: str = "", ate: str = "", situacao: str = "",
-                      db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_interno)):
+                      db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_relatorios)):
     hoje = date.today()
     inicio, fim = _periodo(de, ate, hoje, hoje + timedelta(days=60))
     apolices = (db.query(Apolice).filter(Apolice.fim_vigencia >= inicio, Apolice.fim_vigencia <= fim)
@@ -63,7 +63,7 @@ def apolices_a_vencer(request: Request, de: str = "", ate: str = "", situacao: s
 @router.get("/producao")
 def producao(request: Request, de: str = "", ate: str = "", seguradora: str = "", administradora_id: str = "",
              corretor_id: str = "", gerente_id: str = "", tipo: str = "", db: Session = Depends(get_db),
-             usuario: Usuario = Depends(exigir_interno)):
+             usuario: Usuario = Depends(exigir_relatorios)):
     """Apólices registradas no período (data de início da vigência), com os filtros da tela."""
     hoje = date.today()
     inicio, fim = _periodo(de, ate, hoje.replace(day=1), hoje)
@@ -111,7 +111,7 @@ def producao(request: Request, de: str = "", ate: str = "", seguradora: str = ""
 
 @router.get("/gerentes")
 def comissao_gerentes(request: Request, de: str = "", ate: str = "", db: Session = Depends(get_db),
-                      usuario: Usuario = Depends(exigir_interno)):
+                      usuario: Usuario = Depends(exigir_relatorios)):
     hoje = date.today()
     inicio, fim = _periodo(de, ate, hoje.replace(day=1), hoje)
     linhas = comissoes.resultado_gerentes(db, inicio, fim)

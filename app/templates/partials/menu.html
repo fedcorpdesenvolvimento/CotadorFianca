@@ -1,8 +1,12 @@
 {# Menu lateral: grupos com ícone que abrem as opções ao clicar; logos no rodapé.
    O grupo da página atual já vem aberto. #}
 {% set p = request.url.path %}
-{% set interno = usuario.perfil != Perfil.CLIENTE %}
-{% set admin = usuario.perfil == Perfil.ADMIN %}
+{% set perfil = usuario.perfil %}
+{% set admin = perfil == Perfil.ADMIN %}
+{% set operacao = perfil in enums.PERFIS_OPERACAO %}
+{% set cadastros = perfil in enums.PERFIS_CADASTROS %}
+{% set financeiro = perfil in enums.PERFIS_FINANCEIRO %}
+{% set relatorios = perfil in enums.PERFIS_RELATORIOS %}
 
 {% macro icone(nome) -%}
 <svg class="menu-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -30,6 +34,7 @@
 
 <nav class="menu" aria-label="Menu principal">
   <div class="menu-topo">
+    {% if operacao %}
     <a class="menu-link{{ ' ativo' if p == '/' }}" href="/">{{ icone("inicio") }}<span>Início</span></a>
 
     {% call grupo("Fiança locatícia", "seguro", p.startswith('/cotacoes') or p.startswith('/documentos') or p.startswith('/notificacoes')) %}
@@ -38,8 +43,9 @@
       {{ item("/documentos", "Documentos", p.startswith('/documentos')) }}
       {{ item("/notificacoes", "Novidades", p.startswith('/notificacoes')) }}
     {% endcall %}
+    {% endif %}
 
-    {% if interno %}
+    {% if cadastros %}
     {% call grupo("Cadastros", "cadastro", p.startswith('/cadastros')) %}
       {{ item("/cadastros/administradoras", "Administradoras", p.startswith('/cadastros/administradoras')) }}
       {{ item("/cadastros/corretoras", "Corretoras", p.startswith('/cadastros/corretoras')) }}
@@ -50,11 +56,20 @@
       {{ item("/cadastros/usuarios", "Usuários", p.startswith('/cadastros/usuarios')) }}
       {% endif %}
     {% endcall %}
+    {% elif perfil == Perfil.CLIENTE %}
+    {# Cliente: só os usuários da própria administradora #}
+    {% call grupo("Cadastros", "cadastro", p.startswith('/cadastros')) %}
+      {{ item("/cadastros/usuarios", "Usuários", p.startswith('/cadastros/usuarios')) }}
+    {% endcall %}
+    {% endif %}
 
+    {% if financeiro %}
     {% call grupo("Financeiro", "financeiro", p.startswith('/financeiro')) %}
       {{ item("/financeiro/contas-a-pagar", "Contas a pagar", p.startswith('/financeiro')) }}
     {% endcall %}
+    {% endif %}
 
+    {% if relatorios %}
     {% call grupo("Relatórios", "relatorio", p.startswith('/relatorios')) %}
       {{ item("/relatorios/apolices-a-vencer", "Apólices a vencer", p == '/relatorios/apolices-a-vencer') }}
       {{ item("/relatorios/producao", "Produção", p == '/relatorios/producao') }}
@@ -68,10 +83,21 @@
     {% endcall %}
     {% endif %}
 
+    {% if operacao %}
+    {% set sso = sinistros_url and usuario.administradora and usuario.administradora.sinistros_chave_enc %}
     {% call grupo("Sinistro", "sinistro", p.startswith('/sinistros')) %}
+      {% if sso %}
+      {# Entrada sem novo login no Sistema de Sinistros FedCorp: um link novo a cada clique #}
+      <a href="/sinistros/entrar?destino=%23/sinistros/novo" target="_blank" rel="noopener">Cadastro de sinistro</a>
+      <a href="/sinistros/entrar?destino=%23/sinistros" target="_blank" rel="noopener">Consultar sinistros</a>
+      <a href="/sinistros/entrar?destino=%23/" target="_blank" rel="noopener">Painel de sinistros</a>
+      {% else %}
       {{ item("/sinistros/novo", "Cadastro de sinistro", p == '/sinistros/novo') }}
       {{ item("/sinistros", "Consultar sinistros", p == '/sinistros') }}
+      {% if sinistros_url and cadastros %}<a href="{{ sinistros_url }}" target="_blank" rel="noopener noreferrer">Sistema de sinistros (login)</a>{% endif %}
+      {% endif %}
     {% endcall %}
+    {% endif %}
   </div>
 
   <div class="menu-rodape">

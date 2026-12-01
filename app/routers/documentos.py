@@ -10,7 +10,7 @@ from starlette.datastructures import UploadFile  # é o tipo que request.form() 
 from ..database import get_db
 from ..enums import Perfil, TipoDocumento
 from ..models import Cotacao, Documento, Usuario
-from ..security import exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
+from ..security import exigir_interno, exigir_operacao, pode_ver_cotacao, validar_csrf
 from ..services import auditoria
 from ..templating import flash, render
 
@@ -22,7 +22,7 @@ MIMES_PERMITIDOS = {"application/pdf", "image/jpeg", "image/png"}
 
 @router.get("/documentos")
 def listar(request: Request, tipo: str = "", cpf: str = "", db: Session = Depends(get_db),
-           usuario: Usuario = Depends(usuario_atual)):
+           usuario: Usuario = Depends(exigir_operacao)):
     q = db.query(Documento).join(Cotacao)
     if usuario.perfil == Perfil.CLIENTE:
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
@@ -40,7 +40,7 @@ def listar(request: Request, tipo: str = "", cpf: str = "", db: Session = Depend
 
 @router.get("/documentos/{doc_id}/download")
 def download(doc_id: int, request: Request, db: Session = Depends(get_db),
-             usuario: Usuario = Depends(usuario_atual)):
+             usuario: Usuario = Depends(exigir_operacao)):
     doc = db.get(Documento, doc_id)
     if not doc or not pode_ver_cotacao(usuario, doc.cotacao.administradora_id):
         raise HTTPException(404, "Documento não encontrado.")

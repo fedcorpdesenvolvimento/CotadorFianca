@@ -7,12 +7,22 @@ import enum
 
 class Perfil(str, enum.Enum):
     ADMIN = "ADMIN"        # todas as funções, inclusive credenciais das seguradoras
-    FEDCORP = "FEDCORP"    # cota para qualquer administradora/corretora
+    FEDCORP = "FEDCORP"    # cota para qualquer administradora/corretora; sem Financeiro e Administrativo
     CLIENTE = "CLIENTE"    # cota apenas para a própria administradora
+    FINANCEIRO = "FINANCEIRO"  # só a área Financeiro e os relatórios
 
     @property
     def rotulo(self) -> str:
-        return {"ADMIN": "Administrador", "FEDCORP": "Usuário Fedcorp", "CLIENTE": "Cliente (administradora)"}[self.value]
+        return {"ADMIN": "Administrador", "FEDCORP": "Usuário Fedcorp", "CLIENTE": "Cliente (administradora)",
+                "FINANCEIRO": "Financeiro"}[self.value]
+
+
+# Quem acessa cada área do sistema (o menu e as rotas usam estas mesmas listas).
+PERFIS_OPERACAO = frozenset({Perfil.ADMIN, Perfil.FEDCORP, Perfil.CLIENTE})      # fiança locatícia e sinistros
+PERFIS_CADASTROS = frozenset({Perfil.ADMIN, Perfil.FEDCORP})                     # cadastros (alterar: só ADMIN)
+PERFIS_FINANCEIRO = frozenset({Perfil.ADMIN, Perfil.FINANCEIRO})                 # contas a pagar, apólices, comissões
+PERFIS_RELATORIOS = frozenset({Perfil.ADMIN, Perfil.FEDCORP, Perfil.FINANCEIRO})
+PERFIS_GESTAO_USUARIOS = frozenset({Perfil.ADMIN, Perfil.CLIENTE})               # CLIENTE: só os da sua administradora
 
 
 class Seguradora(str, enum.Enum):

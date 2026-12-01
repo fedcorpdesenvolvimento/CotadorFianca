@@ -139,6 +139,8 @@ class Administradora(Base):
     # Logo exibido no menu dos usuários desta administradora (PNG ou JPEG; `deferred` = só carrega quando usado)
     logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     logo_mime: Mapped[str | None] = mapped_column(String(20))
+    # Chave de integração desta administradora no Sistema de Sinistros (SSO), criptografada (Fernet)
+    sinistros_chave_enc: Mapped[str | None] = mapped_column(Text)
     ativa: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 

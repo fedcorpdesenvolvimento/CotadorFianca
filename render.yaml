@@ -1,4 +1,5 @@
 # Blueprint do Render: New + > Blueprint > aponte para o repositório.
+# "sync: false" = o Render pede o valor no painel (segredos nunca ficam neste arquivo).
 services:
   - type: web
     name: fedcorp-fianca
@@ -8,26 +9,65 @@ services:
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /healthz
     envVars:
+      # ---------- obrigatórias ----------
       - key: PYTHON_VERSION
         value: 3.12.7
       - key: DATABASE_URL
         fromDatabase:
           name: fedcorp-fianca-db
           property: connectionString
-      - key: SECRET_KEY
+      - key: SECRET_KEY          # assina o cookie de sessão; o Render gera sozinho
         generateValue: true
       - key: FERNET_KEY          # gerar com: python scripts/gerar_chave.py  (NUNCA trocar depois de salvar credenciais)
         sync: false
-      - key: ADMIN_EMAIL
+      - key: ADMIN_EMAIL         # primeiro administrador, criado no 1º start (banco sem usuários)
         sync: false
-      - key: ADMIN_PASSWORD
+      - key: ADMIN_PASSWORD      # mínimo de 8 caracteres
         sync: false
-      - key: SEGURADORAS_MODO
-        value: mock
       - key: SESSION_HTTPS_ONLY
         value: "true"
-      - key: HOMOLOGACAO         # botão "Sair" na tela de login; trocar para "false" em produção
+      - key: APP_BASE_URL        # endereço público do serviço, ex.: https://fedcorp-fianca.onrender.com (sem barra no fim)
+        sync: false
+
+      # ---------- comportamento ----------
+      - key: SEGURADORAS_MODO    # mock = respostas simuladas; real = chama as seguradoras
+        value: mock
+      - key: SEGURADORAS_REAIS   # opcional: reais mesmo em modo mock, ex.: JUNTO
+        value: ""
+      - key: HOMOLOGACAO         # botão "Sair" na tela de login e apólice a partir de cotação simulada; "false" em produção
         value: "true"
+
+      # ---------- integrações (deixe em branco o que ainda não usar) ----------
+      - key: BIGDATA_ACCESS_TOKEN   # consulta de nome por CPF/CNPJ e cidade por CEP
+        sync: false
+      - key: BIGDATA_TOKEN_ID
+        sync: false
+      - key: SINISTROS_BASE_URL     # ex.: https://sinistros.grupofedcorp.com.br (a chave fica no cadastro da administradora)
+        sync: false
+
+      # ---------- e-mail para redefinição de senha (sem SMTP_HOST e SMTP_FROM nenhum e-mail é enviado) ----------
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT              # 587 = STARTTLS; 465 = SSL
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM              # remetente, ex.: nao-responda@grupofedcorp.com.br
+        sync: false
+      - key: SMTP_TLS
+        value: "true"
+
+      # ---------- prazos (os padrões do sistema são estes) ----------
+      - key: RETENCAO_COTACOES_DIAS
+        value: "1825"
+      - key: RETENCAO_LOGS_DIAS
+        value: "1825"
+      - key: CONSULTA_PERIODICA_MINUTOS
+        value: "30"
+      - key: CONSULTA_PERIODICA_DIAS
+        value: "7"
 
 databases:
   - name: fedcorp-fianca-db

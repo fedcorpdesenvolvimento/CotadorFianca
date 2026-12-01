@@ -3,7 +3,7 @@
 {% set voltar = "/financeiro/apolices/" ~ a.id %}
 <div class="cab"><h1>Apólice {{ a.numero }} · {{ a.seguradora.rotulo }}
   <span class="tag {{ 'EM_ANALISE' if a.renovacao_de_id else 'ok' }}">{{ 'Renovação' if a.renovacao_de_id else 'Seguro novo' }}</span></h1>
-  <div class="acoes"><a class="btn sec" href="/cotacoes/{{ a.cotacao_id }}">Cotação {{ a.cotacao.codigo }}</a>
+  <div class="acoes">{% if usuario.perfil in enums.PERFIS_OPERACAO %}<a class="btn sec" href="/cotacoes/{{ a.cotacao_id }}">Cotação {{ a.cotacao.codigo }}</a>{% endif %}
     <a class="btn sec" href="/financeiro/contas-a-pagar">Contas a pagar</a></div></div>
 <div class="card">
   <dl class="dl">

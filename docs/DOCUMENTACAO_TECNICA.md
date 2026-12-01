@@ -16,7 +16,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | Banco | SQLite local (`fianca.db`); Postgres no Render |
 | Hospedagem de testes | Render (`render.yaml`: serviço web + Postgres, plano free) |
 | Pasta do projeto | `U:\--2021\08-PROJETO FIANCA` |
-| Testes | `pytest -q` (97 testes, todos sem rede) |
+| Testes | `pytest -q` (109 testes, todos sem rede) |
 
 ### Situação das integrações
 
@@ -76,11 +76,30 @@ too-seguros-client/       protótipo original do client da Too (idêntico ao que
 
 ### Perfis
 
-| Perfil | Pode |
-| --- | --- |
-| `ADMIN` | Tudo, incluindo usuários, seguradoras e conexões |
-| `FEDCORP` | Cotar para qualquer administradora e corretora; ver todas as cotações; ver (sem editar) administradoras e corretoras |
-| `CLIENTE` | Cotar só para a própria administradora, com a corretora padrão dela; ver só as próprias cotações |
+| Perfil | Quem | Áreas |
+| --- | --- | --- |
+| `ADMIN` | TI / gestão Fedcorp | Todas: fiança locatícia, cadastros (inclusive conexões e usuários), financeiro, relatórios, administrativo e sinistros |
+| `FEDCORP` | Operadores Fedcorp | Fiança locatícia (qualquer administradora e corretora), cadastros só para consulta, relatórios e sinistros. **Sem Financeiro e sem Administrativo.** Registra a apólice emitida, mas não vê comissões |
+| `FINANCEIRO` | Equipe financeira | **Só Financeiro e Relatórios.** Não vê cotações, cadastros nem sinistros; a tela inicial dele é o contas a pagar |
+| `CLIENTE` | Usuário da administradora | Fiança locatícia e sinistros **só da própria administradora**, e o cadastro de usuários de perfil Cliente dela |
+
+As listas de quem acessa cada área ficam em `app/enums.py` (`PERFIS_OPERACAO`, `PERFIS_CADASTROS`,
+`PERFIS_FINANCEIRO`, `PERFIS_RELATORIOS`, `PERFIS_GESTAO_USUARIOS`); o menu e as rotas usam as mesmas
+listas (`exigir_operacao`, `exigir_interno`, `exigir_financeiro`, `exigir_relatorios`,
+`exigir_gestao_usuarios`, `exigir_admin` em `app/security.py`). `tests/test_perfis.py` confere a
+matriz inteira, no servidor e no menu.
+
+Decisões de fronteira (revisão de 01/12/2026):
+
+- **Registrar a apólice emitida** é operação (`ADMIN` e `FEDCORP`), feita na tela da cotação. O
+  usuário Fedcorp informa número, prêmio líquido, parcelas e vigência, mas não vê percentuais nem
+  valores de comissão, e depois de registrar volta para a cotação.
+- **Comissões, parcelas, baixas, quitação antecipada e renovação** são Financeiro (`ADMIN` e
+  `FINANCEIRO`), em `/financeiro/*`.
+- **Relatórios** continuam com o usuário Fedcorp, e eles mostram valores de comissão. Os atalhos
+  para a apólice só aparecem para quem tem Financeiro.
+- O alerta de apólice vencida aparece para todos; "Renovar esta apólice" só para quem tem
+  Financeiro. Os demais registram a declaração de não renovação.
 
 Para `CLIENTE`, administradora e corretora vêm do cadastro e o que chegar no formulário é ignorado;
 cotação ou documento de outra administradora responde 404.
@@ -523,6 +542,29 @@ dentro da vigência) e Vencido. Os cartões e a caixa de busca filtram a lista n
 mostra pendências (seguradora com erro ou aguardando resposta, apólice não registrada, apólice
 vencida sem renovação) e os dias até o fim da vigência ou da validade da cotação. Como exibe nomes
 e documentos, tem a mesma proteção das telas de cotação (sem cópia/impressão, com marca d'água).
+
+## 6-F. Entrada sem login no Sistema de Sinistros FedCorp (SSO)
+
+Implementa, do lado deste portal, a seção 3 de `docs/API-INTEGRACAO.md` do projeto de Sinistros.
+
+| Item | Como está aqui |
+| --- | --- |
+| Endereço do sistema de sinistros | Variável `SINISTROS_BASE_URL` (https; http só em `localhost`) |
+| Chave de integração | Uma por administradora, em `administradoras.sinistros_chave_enc`, criptografada (Fernet). Cadastrada por `ADMIN` na tela da administradora; nunca é exibida nem vai para o log |
+| Rota de entrada | `GET /sinistros/entrar?destino=...`, só para usuário logado (`routers/sinistros.py`) |
+| Chamada | `POST {base}/api/integracao/sso/token`, de servidor a servidor, cabeçalho `X-API-Key`, corpo `{email, nome, destino}`, tempo limite de 5 s. Nenhuma senha trafega |
+| Resposta | `201` com `url` → redirecionamento `302`. O link vale 60 s e uma única vez: é pedido a cada clique e nunca é guardado |
+| Destinos aceitos | `#/`, `#/sinistros`, `#/sinistros/novo`, `#/sinistros/{id}`, `#/relatorios`; qualquer outro vira `#/` |
+
+- O portal só redireciona se a `url` devolvida for do mesmo endereço configurado.
+- Falhas: `404` → "usuário sem acesso"; `400/401/403` → "entrada não autorizada" (registrada no
+  log, sem a chave); sem resposta ou outro código → "indisponível". Em todas, a tela oferece o login
+  tradicional do sistema de sinistros.
+- Cada entrada (ou falha) fica na auditoria como `SSO_SINISTROS`, sem o link.
+- Menu: para usuário de administradora com chave gravada, o grupo Sinistro abre o sistema de
+  sinistros em nova aba. Sem chave, valem as telas locais de sinistro. Usuários internos não
+  pertencem a uma administradora, então não usam o SSO: veem o link do login tradicional.
+- Serviço: `app/services/sinistros_sso.py`.
 
 ## 7. Como adicionar a integração real de uma seguradora
 

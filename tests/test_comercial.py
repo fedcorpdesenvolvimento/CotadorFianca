@@ -171,7 +171,7 @@ def test_comissao_sobre_premio_liquido_parcelada_antecipacao_e_comissao_do_geren
             (corretor_id, Decimal("10.00"))]
     _sair(client)
 
-    login(client, "fedcorp@demo.local")
+    login(client, "admin@demo.local")
     pagina = f"/cotacoes/{cot_id}"
     html = client.get(pagina).text
     assert "Comissões e apólice" in html and "22,00%" in html and "Registrar apólice emitida" in html
@@ -225,7 +225,7 @@ def test_pagamento_a_vista_gera_comissao_em_parcela_unica(client):
     _preparar(client)
     _sair(client)
     cot_id, resultado_id = _cotacao_aceita(client)
-    login(client, "fedcorp@demo.local")
+    login(client, "admin@demo.local")
     assert "Apólice registrada com 1 parcela(s)" in _emitir(client, cot_id, resultado_id, "AP-VISTA", 1,
                                                             "2027-01-01", "2028-01-01").text
     with SessionLocal() as db:
@@ -241,7 +241,7 @@ def test_apolice_vencida_trava_a_tela_ate_declarar_ou_renovar_e_relatorios(clien
     inicio, fim = (hoje - timedelta(days=365)).isoformat(), hoje.isoformat()
     cot1, res1 = _cotacao_aceita(client)
     cot2, res2 = _cotacao_aceita(client)
-    login(client, "fedcorp@demo.local")
+    login(client, "admin@demo.local")
     _emitir(client, cot1, res1, "AP-VENCE-1", 2, inicio, fim)
     _emitir(client, cot2, res2, "AP-VENCE-2", 2, inicio, fim)
     with SessionLocal() as db:
@@ -262,7 +262,7 @@ def test_apolice_vencida_trava_a_tela_ate_declarar_ou_renovar_e_relatorios(clien
     assert "Não renovação da apólice AP-VENCE-1 registrada" in r.text
     with SessionLocal() as db:
         decl = db.query(ApoliceNaoRenovacao).filter_by(apolice_id=id1).one()
-        assert decl.usuario_email == "fedcorp@demo.local" and "cliente foi informado" in decl.frase and decl.criado_em
+        assert decl.usuario_email == "admin@demo.local" and "cliente foi informado" in decl.frase and decl.criado_em
     assert "AP-VENCE-1" not in client.get("/").text.split("bloqueio-caixa")[-1]  # a 1ª saiu do alerta; a 2ª continua
     assert "Apólice vencida sem renovação" in client.get("/").text
 
@@ -304,7 +304,7 @@ def test_cliente_tambem_e_avisado_da_apolice_vencida_da_sua_administradora(clien
     _sair(client)
     hoje = date.today()
     cot_id, res_id = _cotacao_aceita(client)
-    login(client, "fedcorp@demo.local")
+    login(client, "admin@demo.local")
     _emitir(client, cot_id, res_id, "AP-VENCE-3", 1, (hoje - timedelta(days=30)).isoformat(), hoje.isoformat())
     with SessionLocal() as db:
         ap_id = db.query(Apolice).filter_by(numero="AP-VENCE-3").one().id

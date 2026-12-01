@@ -88,18 +88,31 @@ administradoras e corretores por planilha. Percentuais sempre `Decimal` (`Pct = 
 Menu lateral em `templates/partials/menu.html` (grupos `<details>`; item novo de menu entra lá). Logo da
 administradora no cadastro (PNG/JPEG, no banco). Sinistros em `routers/sinistros.py`, ligados a apólice.
 
+SSO com o Sistema de Sinistros FedCorp: `services/sinistros_sso.py` + `GET /sinistros/entrar` (seção 6-F da
+documentação técnica). Chave por administradora, criptografada; link pedido a cada clique, nunca guardado.
+
 ## 3. Perfis de usuário e permissões
 
-| Perfil | Quem | Pode |
+| Perfil | Quem | Áreas |
 | --- | --- | --- |
-| `ADMIN` | TI / gestão Fedcorp | Tudo, inclusive **conexões com seguradoras** e usuários |
-| `FEDCORP` | Operadores Fedcorp | Cotar escolhendo **qualquer administradora e corretora**; ver todas as cotações; ver (não editar) cadastros |
-| `CLIENTE` | Usuário da administradora | Cotar **só para a própria administradora**, usando a corretora padrão dela; ver só as cotações dela |
+| `ADMIN` | TI / gestão Fedcorp | Todas: fiança locatícia, cadastros (inclusive conexões e usuários), financeiro, relatórios, administrativo e sinistros |
+| `FEDCORP` | Operadores Fedcorp | Fiança locatícia (qualquer administradora e corretora), cadastros só para consulta, relatórios e sinistros. **Sem Financeiro e sem Administrativo.** Registra a apólice emitida, mas não vê comissões |
+| `FINANCEIRO` | Equipe financeira | **Só Financeiro e Relatórios.** Não vê cotações, cadastros nem sinistros; a tela inicial dele é o contas a pagar |
+| `CLIENTE` | Usuário da administradora | Fiança locatícia e sinistros **só da própria administradora**, e o cadastro de usuários de perfil Cliente dela |
+
+As listas de quem acessa cada área ficam em `app/enums.py` (`PERFIS_OPERACAO`, `PERFIS_CADASTROS`,
+`PERFIS_FINANCEIRO`, `PERFIS_RELATORIOS`, `PERFIS_GESTAO_USUARIOS`); o menu e as rotas usam as mesmas
+listas (`exigir_operacao`, `exigir_interno`, `exigir_financeiro`, `exigir_relatorios`,
+`exigir_gestao_usuarios`, `exigir_admin` em `app/security.py`). `tests/test_perfis.py` confere a
+matriz inteira, no servidor e no menu.
 
 Regras implementadas no servidor (nunca confiar no formulário):
 - `CLIENTE`: `administradora_id` e `corretora_id` vêm do cadastro, ignorando o que vier no POST.
 - Cotação/documento de outra administradora retorna **404** para `CLIENTE`.
 - Credenciais das seguradoras: rotas só com `exigir_admin`; segredos nunca voltam para a tela.
+- `CLIENTE` no cadastro de usuários: perfil e administradora vêm de quem está logado; usuário de outra
+  administradora ou de outro perfil responde **404**.
+- Rota nova: escolha a dependência da área (`exigir_*`), nunca só `usuario_atual`, salvo se for para todos.
 
 ## 4. Cadastros
 
@@ -215,7 +228,7 @@ uvicorn app.main:app --reload   # http://localhost:8000
 pytest -q
 ```
 
-Usuários demo (seed): `admin@demo.local`, `fedcorp@demo.local`, `cliente@demo.local` — senha `Demo@1234`.
+Usuários demo (seed): `admin@demo.local`, `fedcorp@demo.local`, `financeiro@demo.local`, `cliente@demo.local` — senha `Demo@1234`.
 
 > Dica: o venv em unidade de rede fica lento. Se incomodar, crie o `.venv` numa pasta local
 > (ex.: `C:\venvs\fianca`) e aponte o VS Code para ele.

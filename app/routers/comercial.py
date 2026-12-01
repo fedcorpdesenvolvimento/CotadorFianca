@@ -14,7 +14,7 @@ from ..enums import Seguradora
 from ..models import (
     Administradora, AdministradoraCorretor, Corretor, GerenteComercial, SeguradoraComercial, Usuario,
 )
-from ..security import exigir_admin, exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
+from ..security import criptografar, exigir_admin, exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
 from ..services import auditoria, importacao
 from ..services.comissoes import alertas_repasse, repasse_administradora
 from ..templating import flash, render
@@ -251,6 +251,35 @@ def adm_logo_remover(adm_id: int, request: Request, db: Session = Depends(get_db
     auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "Administradora", adm_id, "logo removido")
     flash(request, "Logo removido.")
     return RedirectResponse(f"/cadastros/administradoras/{adm_id}", status_code=303)
+
+
+# =============== CHAVE DE INTEGRAÇÃO COM O SISTEMA DE SINISTROS ===============
+
+@router.post("/administradoras/{adm_id}/sinistros-chave", dependencies=[Depends(validar_csrf)])
+async def adm_sinistros_chave(adm_id: int, request: Request, db: Session = Depends(get_db),
+                              usuario: Usuario = Depends(exigir_admin)):
+    adm = db.get(Administradora, adm_id)
+    if not adm:
+        raise HTTPException(404)
+    destino = RedirectResponse(f"/cadastros/administradoras/{adm_id}", status_code=303)
+    f = _form(await request.form())
+    if "remover" in f:
+        adm.sinistros_chave_enc = None
+        db.commit()
+        auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "Administradora", adm_id,
+                            "chave do sistema de sinistros removida")
+        flash(request, "Chave removida: a entrada automática no sistema de sinistros foi desligada.")
+        return destino
+    chave = f.get("chave", "")
+    if not chave.startswith("fcs_") or len(chave) < 20:
+        flash(request, "Chave inválida: cole a chave completa gerada no sistema de sinistros (começa com fcs_).", "erro")
+        return destino
+    adm.sinistros_chave_enc = criptografar(chave)
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "Administradora", adm_id,
+                        "chave do sistema de sinistros gravada")
+    flash(request, "Chave gravada. Os usuários desta administradora passam a entrar no sistema de sinistros sem novo login.")
+    return destino
 
 
 # =============== CORRETORES DA ADMINISTRADORA ===============

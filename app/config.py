@@ -51,6 +51,8 @@ class Settings:
     # Consulta periódica das seguradoras que ficaram de responder depois
     consulta_periodica_minutos: int = 30   # intervalo entre consultas de um mesmo resultado
     consulta_periodica_dias: int = 7       # depois disso o portal desiste de esperar
+    # Sistema de Sinistros FedCorp: endereço usado na entrada sem login (ex.: https://sinistros.grupofedcorp.com.br)
+    sinistros_base_url: str = ""
     admin_email: str = ""
     admin_password: str = ""
     session_https_only: bool = False
@@ -80,6 +82,7 @@ def get_settings() -> Settings:
         retencao_logs_dias=int(os.getenv("RETENCAO_LOGS_DIAS", "1825") or 1825),
         consulta_periodica_minutos=max(1, int(os.getenv("CONSULTA_PERIODICA_MINUTOS", "30") or 30)),
         consulta_periodica_dias=max(1, int(os.getenv("CONSULTA_PERIODICA_DIAS", "7") or 7)),
+        sinistros_base_url=os.getenv("SINISTROS_BASE_URL", "").strip(),
         admin_email=os.getenv("ADMIN_EMAIL", ""),
         admin_password=os.getenv("ADMIN_PASSWORD", ""),
         session_https_only=os.getenv("SESSION_HTTPS_ONLY", "false").lower() == "true",

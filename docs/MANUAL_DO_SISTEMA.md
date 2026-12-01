@@ -23,11 +23,21 @@ simuladas e não representam oferta real.
 
 ### Perfis
 
-| Perfil | Quem é | O que faz |
+| Perfil | Quem é | O que acessa |
 | --- | --- | --- |
-| Administrador | TI e gestão da Fedcorp | Tudo, incluindo usuários, seguradoras, conexões e auditoria |
-| Usuário Fedcorp | Operadores da Fedcorp | Cota para qualquer administradora, vê todas as cotações, o financeiro e os relatórios; consulta os cadastros |
-| Cliente | Usuário de uma administradora | Cota e consulta só o que é da sua administradora; cadastra sinistros das apólices dela |
+| Administrador | TI e gestão da Fedcorp | Todas as áreas |
+| Usuário Fedcorp | Operadores da Fedcorp | Fiança locatícia, cadastros (só consulta), relatórios e sinistros. Não acessa o Financeiro nem o Administrativo. Registra a apólice emitida, sem ver comissões |
+| Financeiro | Equipe financeira | Só o Financeiro e os relatórios. Ao entrar, cai direto no contas a pagar |
+| Cliente | Usuário de uma administradora | Fiança locatícia e sinistros da sua administradora, e o cadastro dos usuários dela |
+
+O menu mostra apenas as áreas do perfil de quem entrou.
+
+### Usuários da administradora
+
+O usuário de perfil Cliente encontra em Cadastros > Usuários os colegas da sua própria administradora.
+Ali ele cadastra novos usuários, troca senha, desativa e desbloqueia. Todos nascem com o perfil
+Cliente e ligados à mesma administradora; ele não vê nem altera usuários de outra administradora ou
+da Fedcorp, e não consegue desativar o próprio acesso.
 
 ## 3. Tela inicial
 
@@ -122,7 +132,11 @@ está ciente. A declaração fica gravada com o seu usuário, a data e a hora.
 
 ## 8. Sinistro
 
-"Cadastro de sinistro" registra um sinistro numa apólice: tipo, data da ocorrência, valor reclamado
+Quando a administradora tem a entrada automática configurada, as opções do menu Sinistro abrem o
+**Sistema de Sinistros FedCorp** em outra aba, já com o usuário identificado, sem pedir senha de
+novo. Se a entrada falhar, a tela explica o motivo e oferece o login do próprio sistema de sinistros.
+
+Sem essa configuração, valem as telas do próprio portal: "Cadastro de sinistro" registra um sinistro numa apólice: tipo, data da ocorrência, valor reclamado
 e descrição. "Consultar sinistros" lista os registros; a equipe interna atualiza a situação e o
 número do sinistro na seguradora.
 

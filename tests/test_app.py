@@ -61,7 +61,8 @@ def test_encerrar_sem_csrf_recusado(client):
 def test_cliente_nao_acessa_cadastros(client):
     login(client, "cliente@demo.local")
     assert client.get("/cadastros/corretoras").status_code == 403
-    assert client.get("/cadastros/usuarios").status_code == 403
+    assert client.get("/cadastros/seguradoras").status_code == 403
+    assert client.get("/cadastros/usuarios").status_code == 200  # só os usuários da própria administradora
 
 
 def test_fedcorp_ve_mas_nao_edita_corretora(client):

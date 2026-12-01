@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
-from ..enums import StatusResultado
+from ..enums import PERFIS_FINANCEIRO, StatusResultado
 from ..models import (
     Apolice, ApoliceNaoRenovacao, ComissaoPagar, Corretor, Cotacao, CotacaoCorretor, CotacaoResultado, Parcela,
     Usuario,
 )
-from ..security import exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
+from ..security import exigir_financeiro, exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
 from ..services import auditoria, comissoes
 from ..templating import flash, render
 from ..validators import parse_moeda, parse_pct
@@ -83,7 +83,7 @@ def _dados_apolice(f: dict, premio_total: Decimal | None) -> tuple[dict, str | N
 
 @router.post("/cotacoes/{cotacao_id}/corretores", dependencies=[Depends(validar_csrf)])
 async def cotacao_corretor_salvar(cotacao_id: int, request: Request, db: Session = Depends(get_db),
-                                  usuario: Usuario = Depends(exigir_interno)):
+                                  usuario: Usuario = Depends(exigir_financeiro)):
     c = _cotacao(db, cotacao_id)
     destino = RedirectResponse(f"/cotacoes/{c.id}", status_code=303)
     if c.apolices:
@@ -110,7 +110,7 @@ async def cotacao_corretor_salvar(cotacao_id: int, request: Request, db: Session
 
 @router.post("/cotacoes/{cotacao_id}/corretores/{vinculo_id}/remover", dependencies=[Depends(validar_csrf)])
 def cotacao_corretor_remover(cotacao_id: int, vinculo_id: int, request: Request, db: Session = Depends(get_db),
-                             usuario: Usuario = Depends(exigir_interno)):
+                             usuario: Usuario = Depends(exigir_financeiro)):
     c = _cotacao(db, cotacao_id)
     vinculo = db.get(CotacaoCorretor, vinculo_id)
     if not vinculo or vinculo.cotacao_id != c.id:
@@ -160,12 +160,14 @@ async def apolice_registrar(cotacao_id: int, request: Request, db: Session = Dep
     auditoria.registrar(db, request, usuario, auditoria.CRIAR, "Apolice", apolice.id,
                         f"cotação {c.id}; {apolice.seguradora.value}; {d['parcelas']} parcela(s); seguro novo")
     flash(request, f"Apólice registrada com {d['parcelas']} parcela(s). O contas a pagar das comissões foi gerado.")
+    if usuario.perfil not in PERFIS_FINANCEIRO:
+        return destino
     return RedirectResponse(f"/financeiro/apolices/{apolice.id}", status_code=303)
 
 
 @router.get("/financeiro/apolices/{apolice_id}")
 def apolice_detalhe(apolice_id: int, request: Request, db: Session = Depends(get_db),
-                    usuario: Usuario = Depends(exigir_interno)):
+                    usuario: Usuario = Depends(exigir_financeiro)):
     a = _apolice(db, apolice_id)
     sugestao = None
     if a.fim_vigencia and a.inicio_vigencia:
@@ -177,7 +179,7 @@ def apolice_detalhe(apolice_id: int, request: Request, db: Session = Depends(get
 
 @router.post("/financeiro/apolices/{apolice_id}/renovar", dependencies=[Depends(validar_csrf)])
 async def apolice_renovar(apolice_id: int, request: Request, db: Session = Depends(get_db),
-                          usuario: Usuario = Depends(exigir_interno)):
+                          usuario: Usuario = Depends(exigir_financeiro)):
     """Cria a apólice seguinte, marcada como RENOVAÇÃO da atual (não é seguro novo)."""
     anterior = _apolice(db, apolice_id)
     destino = RedirectResponse(f"/financeiro/apolices/{anterior.id}", status_code=303)
@@ -234,7 +236,7 @@ async def apolice_nao_renovacao(apolice_id: int, request: Request, db: Session =
 
 @router.post("/financeiro/parcelas/{parcela_id}/pagar", dependencies=[Depends(validar_csrf)])
 async def parcela_pagar(parcela_id: int, request: Request, db: Session = Depends(get_db),
-                        usuario: Usuario = Depends(exigir_interno)):
+                        usuario: Usuario = Depends(exigir_financeiro)):
     """Baixa manual da parcela paga pelo cliente; libera as comissões dela."""
     parcela = db.get(Parcela, parcela_id)
     if not parcela:
@@ -256,7 +258,7 @@ async def parcela_pagar(parcela_id: int, request: Request, db: Session = Depends
 
 @router.post("/financeiro/apolices/{apolice_id}/quitar", dependencies=[Depends(validar_csrf)])
 async def apolice_quitar(apolice_id: int, request: Request, db: Session = Depends(get_db),
-                         usuario: Usuario = Depends(exigir_interno)):
+                         usuario: Usuario = Depends(exigir_financeiro)):
     """Antecipação: a seguradora quitou toda a comissão dela; libera todas as comissões da apólice."""
     a = _apolice(db, apolice_id)
     destino = RedirectResponse(f"/financeiro/apolices/{a.id}", status_code=303)
@@ -276,7 +278,7 @@ async def apolice_quitar(apolice_id: int, request: Request, db: Session = Depend
 
 @router.post("/financeiro/comissoes/{comissao_id}/pagar", dependencies=[Depends(validar_csrf)])
 async def comissao_pagar(comissao_id: int, request: Request, db: Session = Depends(get_db),
-                         usuario: Usuario = Depends(exigir_interno)):
+                         usuario: Usuario = Depends(exigir_financeiro)):
     comissao = db.get(ComissaoPagar, comissao_id)
     if not comissao:
         raise HTTPException(404)
@@ -303,7 +305,7 @@ async def comissao_pagar(comissao_id: int, request: Request, db: Session = Depen
 
 @router.get("/financeiro/contas-a-pagar")
 def contas_a_pagar(request: Request, status: str = "", beneficiario: str = "", db: Session = Depends(get_db),
-                   usuario: Usuario = Depends(exigir_interno)):
+                   usuario: Usuario = Depends(exigir_financeiro)):
     q = db.query(ComissaoPagar).join(Parcela).join(Apolice)
     if status in (comissoes.PREVISTA, comissoes.LIBERADA, comissoes.PAGA):
         q = q.filter(ComissaoPagar.status == status)

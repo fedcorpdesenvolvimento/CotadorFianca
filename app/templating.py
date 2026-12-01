@@ -38,6 +38,7 @@ templates.env.globals.update(
     app_name=get_settings().app_name,
     modo_seguradoras=get_settings().seguradoras_modo,
     homologacao=get_settings().homologacao,
+    sinistros_url=get_settings().sinistros_base_url.rstrip("/"),
 )
 
 

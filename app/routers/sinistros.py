@@ -6,7 +6,9 @@ a situação e o número do sinistro na seguradora são atualizados pela equipe 
 
 from __future__ import annotations
 
+import logging
 from datetime import date
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -15,12 +17,13 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..enums import Perfil
 from ..models import Apolice, Cotacao, Sinistro, Usuario
-from ..security import exigir_interno, pode_ver_cotacao, usuario_atual, validar_csrf
-from ..services import auditoria
+from ..security import exigir_interno, exigir_operacao, pode_ver_cotacao, validar_csrf
+from ..services import auditoria, sinistros_sso
 from ..templating import flash, render
 from ..validators import parse_moeda
 
 router = APIRouter(prefix="/sinistros")
+logger = logging.getLogger("fianca.sinistros")
 
 TIPOS = [("ALUGUEL", "Falta de pagamento de aluguel e encargos"), ("DANOS", "Danos ao imóvel"),
          ("MULTA", "Multa por rescisão contratual"), ("PINTURA", "Pintura"), ("OUTRO", "Outro")]
@@ -42,9 +45,34 @@ def _data(texto: str) -> date | None:
         return None
 
 
+@router.get("/entrar")
+def entrar(request: Request, destino: str = sinistros_sso.DESTINO_PADRAO, db: Session = Depends(get_db),
+           usuario: Usuario = Depends(exigir_operacao)):
+    """Abre o Sistema de Sinistros FedCorp para o usuário logado, sem nova tela de login.
+
+    O link é pedido de servidor a servidor a cada clique (vale 60 s e uma única vez) e nunca é guardado.
+    """
+    if not sinistros_sso.DESTINOS.match(destino):
+        destino = sinistros_sso.DESTINO_PADRAO
+    try:
+        url = sinistros_sso.gerar_link(usuario.administradora, usuario, destino)
+    except sinistros_sso.SsoErro as exc:
+        if exc.tipo in (sinistros_sso.RECUSADO, sinistros_sso.INDISPONIVEL):
+            logger.warning("SSO de sinistros falhou (%s, HTTP %s) para a administradora %s: %s", exc.tipo,
+                           exc.status, usuario.administradora_id, exc.motivo or "sem motivo informado")
+        auditoria.registrar(db, request, usuario, "SSO_SINISTROS", "Usuario", usuario.id,
+                            f"falhou: {exc.tipo}" + (f" — {exc.motivo}" if exc.motivo else ""))
+        status = 503 if exc.tipo == sinistros_sso.INDISPONIVEL else 403
+        return render(request, "sinistros/entrada.html", status_code=status, tipo=exc.tipo, mensagem=str(exc),
+                      motivo=exc.motivo,
+                      login_url=sinistros_sso.url_login(), tentar=f"/sinistros/entrar?destino={quote(destino)}")
+    auditoria.registrar(db, request, usuario, "SSO_SINISTROS", "Usuario", usuario.id, f"destino {destino}")
+    return RedirectResponse(url, status_code=302)
+
+
 @router.get("")
 def listar(request: Request, situacao: str = "", db: Session = Depends(get_db),
-           usuario: Usuario = Depends(usuario_atual)):
+           usuario: Usuario = Depends(exigir_operacao)):
     q = db.query(Sinistro).join(Apolice).join(Cotacao)
     if usuario.perfil == Perfil.CLIENTE:
         q = q.filter(Cotacao.administradora_id == usuario.administradora_id)
@@ -56,14 +84,14 @@ def listar(request: Request, situacao: str = "", db: Session = Depends(get_db),
 
 @router.get("/novo")
 def novo_form(request: Request, apolice_id: str = "", db: Session = Depends(get_db),
-              usuario: Usuario = Depends(usuario_atual)):
+              usuario: Usuario = Depends(exigir_operacao)):
     return render(request, "sinistros/form.html", apolices=_apolices(db, usuario), tipos=TIPOS, erros={},
                   dados={"apolice_id": apolice_id, "data_ocorrencia": "", "tipo": "ALUGUEL"},
                   hoje=date.today().isoformat())
 
 
 @router.post("/novo", dependencies=[Depends(validar_csrf)])
-async def novo(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+async def novo(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_operacao)):
     f = {k: str(v).strip() for k, v in (await request.form()).items() if k != "csrf_token"}
     erros: dict[str, str] = {}
     apolice = db.get(Apolice, int(f["apolice_id"])) if f.get("apolice_id", "").isdigit() else None

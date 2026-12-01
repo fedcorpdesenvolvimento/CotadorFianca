@@ -36,8 +36,10 @@ def test_menu_em_grupos_que_abrem_e_mostram_so_o_que_o_perfil_pode(client):
     _sair(client)
     login(client, "cliente@demo.local")
     html = client.get("/").text
-    assert html.count('<details class="menu-grupo"') == 2  # Fiança locatícia e Sinistro
-    assert "Cadastros" not in html.split('class="menu"')[1] and "Relatórios" not in html
+    assert html.count('<details class="menu-grupo"') == 3  # Fiança locatícia, Cadastros (só Usuários) e Sinistro
+    menu = html.split('class="menu"')[1].split("menu-rodape")[0]
+    assert "/cadastros/usuarios" in menu and "/cadastros/corretoras" not in menu
+    assert "Relatórios" not in menu and "Financeiro" not in menu and "Administrativo" not in menu
 
 
 def test_logo_da_administradora_aparece_so_para_os_usuarios_dela(client):
@@ -155,5 +157,8 @@ def test_painel_inicial_com_cartoes_de_situacao_pendencias_e_acoes(client):
     assert f"/sinistros/novo?apolice_id={ap_id}" in html
     assert "/financeiro/apolices/" not in html.split('id="painel-linhas"')[1].split("</table>")[0]  # cliente não vê
     _sair(client)
-    login(client, "fedcorp@demo.local")
+    login(client, "fedcorp@demo.local")  # sem a área Financeiro: não há atalho para a apólice
+    assert f"/financeiro/apolices/{ap_id}" not in client.get("/").text
+    _sair(client)
+    login(client, "admin@demo.local")
     assert f"/financeiro/apolices/{ap_id}" in client.get("/").text

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Sistema de sinistros</h1></div>
+<div class="card">
+  <div class="flash erro">{{ mensagem }}</div>
+  {% if motivo %}<p><b>Motivo informado pelo sistema de sinistros:</b> {{ motivo }}</p>{% endif %}
+  {% if tipo == 'SEM_ACESSO' %}
+  <p>Peça à Fedcorp a liberação do seu usuário no sistema de sinistros.</p>
+  {% elif tipo == 'NAO_CONFIGURADO' %}
+  <p>Um administrador da Fedcorp precisa cadastrar a chave de integração no cadastro da administradora.</p>
+  {% else %}
+  <p>Você pode tentar de novo em instantes{% if login_url %} ou entrar pela tela de login do próprio sistema de sinistros{% endif %}.</p>
+  {% endif %}
+  <div class="acoes" style="margin-top:12px">
+    {% if tipo in ('INDISPONIVEL', 'RECUSADO') %}<a class="btn" href="{{ tentar }}">Tentar de novo</a>{% endif %}
+    {% if login_url %}<a class="btn sec" href="{{ login_url }}" target="_blank" rel="noopener noreferrer">Abrir o login do sistema de sinistros</a>{% endif %}
+    <a class="btn sec" href="/">Voltar ao início</a>
+  </div>
+</div>
+{% endblock %}

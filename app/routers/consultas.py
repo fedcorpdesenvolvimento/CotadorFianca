@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..enums import Perfil
 from ..models import Administradora, ConsultaExterna, Usuario, agora
-from ..security import usuario_atual, validar_csrf
+from ..security import exigir_operacao, validar_csrf
 from ..services import bigdata
 from ..validators import cnpj_valido, cpf_valido, so_digitos
 
@@ -68,7 +68,7 @@ def _executar(db: Session, usuario: Usuario, adm: Administradora, tipo: str, fun
 
 
 @router.post("/documento")
-async def documento(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+async def documento(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_operacao)):
     """Nome (CPF) ou razão social (CNPJ) do pretendente e a situação na Receita."""
     form = await request.form()
     doc = so_digitos(str(form.get("documento", "")))
@@ -83,7 +83,7 @@ async def documento(request: Request, db: Session = Depends(get_db), usuario: Us
 
 
 @router.post("/cep")
-async def cep(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(usuario_atual)):
+async def cep(request: Request, db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_operacao)):
     form = await request.form()
     valor = so_digitos(str(form.get("cep", "")))
     if len(valor) != 8:

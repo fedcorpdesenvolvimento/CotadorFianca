@@ -2,14 +2,20 @@
 {% from "partials/campo.html" import texto, selecao %}
 {% block conteudo %}
 <div class="cab"><h1>{{ 'Editar' if item else 'Novo' }} usuário</h1></div>
+{% if erros.get('perfil') and restrito %}<div class="flash erro">{{ erros.perfil }}</div>{% endif %}
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <fieldset><legend>Dados de acesso</legend>
     <div class="linha">
       {{ texto("nome", "Nome *", dados, erros, "c6") }}
       {{ texto("email", "E-mail (login) *", dados, erros, "c6", "email") }}
+      {% if restrito %}
+      <div class="c4"><label>Perfil</label><div>{{ Perfil.CLIENTE.rotulo }}</div></div>
+      <div class="c8"><label>Administradora</label><div>{{ usuario.administradora.nome if usuario.administradora else '—' }}</div></div>
+      {% else %}
       {{ selecao("perfil", "Perfil *", perfis|map(attribute='value')|zip(perfis|map(attribute='rotulo'))|list, dados, erros, "c4", vazio=None) }}
       {{ selecao("administradora_id", "Administradora (obrigatória para Cliente)", administradoras|map(attribute='id')|zip(administradoras|map(attribute='nome'))|list, dados, erros, "c8", vazio="—") }}
+      {% endif %}
       {{ texto("senha", ("Nova senha (vazio = manter)" if item else "Senha *"), {}, erros, "c6", "password", 'autocomplete="new-password"') }}
       <div class="c6"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ativo" {{ 'checked' if dados.get('ativo') }}> Usuário ativo</label></div>
     </div>
