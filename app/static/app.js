@@ -106,7 +106,10 @@
       // PrintScreen não pode ser bloqueado; tenta ao menos limpar a área de transferência.
       if (e.key === "PrintScreen") navigator.clipboard?.writeText("").catch(() => {});
     });
-    const texto = `${document.body.dataset.marca || ""} · ${new Date().toLocaleString("pt-BR")}`
+  }
+  // Marca d'água com o usuário: só quando ligada no servidor (MARCA_DAGUA=true), que então manda data-marca.
+  if (document.body.classList.contains("protegido") && document.body.dataset.marca) {
+    const texto = `${document.body.dataset.marca} · ${new Date().toLocaleString("pt-BR")}`
       .replace(/[<>&"']/g, "");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="120" ` +
       `transform="rotate(-24 210 110)" font-family="sans-serif" font-size="15" fill="#000">${texto}</text></svg>`;
@@ -210,9 +213,55 @@
     });
   }
 
-  const form = document.getElementById("form-cotacao");
-  if (form) form.addEventListener("submit", () => {
+  // Olho do campo de senha: alterna entre mostrar e ocultar o que está sendo digitado.
+  document.querySelectorAll("[data-ver-senha]").forEach((botao) => {
+    const campo = document.getElementById(botao.dataset.verSenha);
+    if (!campo) return;
+    botao.addEventListener("click", () => {
+      const mostrar = campo.type === "password";
+      campo.type = mostrar ? "text" : "password";
+      botao.setAttribute("aria-pressed", String(mostrar));
+      const rotulo = mostrar ? "Ocultar senha" : "Mostrar senha";
+      botao.setAttribute("aria-label", rotulo);
+      botao.title = rotulo;
+      campo.focus();
+    });
+  });
+
+  // Campos da Pottencial só aparecem quando ela está entre as seguradoras consultadas.
+  const secPot = document.getElementById("sec-pottencial");
+  const marcaPot = document.querySelector('input[name="seguradoras"][value="POTTENCIAL"]');
+  if (secPot && marcaPot) {
+    const mostrar = () => { secPot.hidden = !marcaPot.checked; };
+    marcaPot.addEventListener("change", mostrar);
+    mostrar();
+  }
+
+  // Formulários que chamam as seguradoras (data-carregando): camada com o símbolo Fedcorp girando enquanto o
+  // servidor espera as respostas. A camada cobre a tela, o que também evita o clique duplo.
+  document.querySelectorAll("form[data-carregando]").forEach((form) => form.addEventListener("submit", () => {
+    // Botões com name (ex.: acao=restaurar) não são desabilitados: o navegador deixaria de enviar o valor.
+    form.querySelectorAll("button:not([name])").forEach((b) => { b.disabled = true; });
     const b = document.getElementById("btn-enviar");
-    b.disabled = true; b.textContent = "Consultando seguradoras...";
+    if (b) b.textContent = "Consultando seguradoras...";
+    const aviso = document.getElementById("carregando-cotacao");
+    if (aviso) {
+      aviso.hidden = false;
+      const tempo = document.getElementById("carregando-tempo");
+      const inicio = Date.now();
+      setInterval(() => {
+        const s = Math.floor((Date.now() - inicio) / 1000);
+        if (tempo) tempo.textContent = `Tempo decorrido: ${s} s`;
+      }, 1000);
+    }
+  }));
+  // Ao voltar pelo botão "Voltar" do navegador, a página pode vir do cache com a camada aberta.
+  window.addEventListener("pageshow", (ev) => {
+    if (!ev.persisted) return;
+    const aviso = document.getElementById("carregando-cotacao");
+    if (aviso) aviso.hidden = true;
+    document.querySelectorAll("form[data-carregando] button").forEach((b) => { b.disabled = false; });
+    const b = document.getElementById("btn-enviar");
+    if (b) b.textContent = "Enviar cotação";
   });
 })();

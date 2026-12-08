@@ -12,7 +12,15 @@
     <div class="campo" style="margin-bottom:12px"><label for="email">E-mail</label>
       <input type="email" id="email" name="email" value="{{ email or '' }}" required autofocus></div>
     <div class="campo" style="margin-bottom:16px"><label for="senha">Senha</label>
-      <input type="password" id="senha" name="senha" required></div>
+      <div class="senha-caixa">
+        <input type="password" id="senha" name="senha" required autocomplete="current-password">
+        <button type="button" class="ver-senha" data-ver-senha="senha" aria-label="Mostrar senha" title="Mostrar senha" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>
+            <line class="risco" x1="3" y1="3" x2="21" y2="21"/>
+          </svg>
+        </button>
+      </div></div>
     <button class="btn" style="width:100%">Entrar</button>
   </form>
   <p style="margin-top:10px;text-align:center"><a href="/senha/esqueci">Esqueci minha senha</a></p>

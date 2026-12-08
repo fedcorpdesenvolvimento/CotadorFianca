@@ -40,18 +40,16 @@
   <h2>Respostas das seguradoras</h2>
   <form method="post" action="/cotacoes/{{ c.id }}/pdf">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <table class="grade">
-      <thead><tr><th>PDF</th><th>Seguradora</th><th>Situação</th><th class="num">Prêmio mensal</th>
-        <th class="num">Prêmio total</th><th>Parcelas</th><th class="num">LMI total</th><th>Protocolo / mensagem</th></tr></thead>
-      <tbody>
+    <p class="dica">Aceitas primeiro, da menor para a maior. "Alterar e cotar" muda as condições só daquela
+      seguradora e cota só ela de novo; a caixa no canto do card inclui a seguradora no PDF.</p>
+    <div class="seg-grade">
       {% for r in c.resultados_aceitos|sort(attribute='premio_mensal') %}
-        {% include "cotacoes/_linha_resultado.html" %}
+        {% include "cotacoes/_card_resultado.html" %}
       {% endfor %}
       {% for r in c.resultados if r.status != StatusResultado.ACEITA %}
-        {% include "cotacoes/_linha_resultado.html" %}
+        {% include "cotacoes/_card_resultado.html" %}
       {% endfor %}
-      </tbody>
-    </table>
+    </div>
     {% if c.resultados_aceitos %}
     <div class="acoes" style="margin-top:14px">
       <button class="btn">Gerar PDF com as seguradoras marcadas</button>

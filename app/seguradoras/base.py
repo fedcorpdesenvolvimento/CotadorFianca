@@ -75,6 +75,15 @@ class PedidoCotacao:
     desconto_pct: Decimal = Decimal(0)   # desconto pedido no prêmio (exclui o agravo)
     agravo_pct: Decimal = Decimal(0)     # agravo comercial pedido no prêmio (exclui o desconto)
     comissao_pct: Decimal = Decimal(0)   # comissão da corretora NESTA seguradora (cadastro comercial)
+    # Campos próprios de cada seguradora informados na tela: {"POTTENCIAL": {...}}
+    parametros_seguradoras: dict = field(default_factory=dict)
+
+    def parametros(self, seguradora: Seguradora) -> dict:
+        """Campos próprios da seguradora (mesmas chaves dos Extras da conexão). Os "ajustes" gerais da
+        seguradora (múltiplo, desconto, coberturas...) já entram nos campos do pedido e ficam de fora."""
+        p = dict((self.parametros_seguradoras or {}).get(seguradora.value) or {})
+        p.pop("ajustes", None)
+        return p
 
     @property
     def encargos_mensais(self) -> Decimal:

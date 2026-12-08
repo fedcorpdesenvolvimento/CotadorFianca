@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "partials/campo.html" import texto %}
+{% block conteudo %}
+{% set logo = logo_seguradora(r.seguradora.value) %}
+<div class="cab">
+  <h1>{% if logo %}<img src="{{ logo }}" alt="" class="seg-logo-titulo">{% endif %}Alterar e cotar de novo · {{ r.seguradora.rotulo }}</h1>
+  <div class="acoes"><a class="btn sec" href="/cotacoes/{{ c.id }}#seguradora-{{ r.seguradora.value }}">Voltar</a></div>
+</div>
+{% if erros %}<div class="flash erro">Corrija os campos destacados ({{ erros|length }}).</div>{% endif %}
+
+<form method="post" action="/cotacoes/{{ c.id }}/seguradoras/{{ r.seguradora.value }}/alterar" novalidate data-carregando>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+
+  <div class="card">
+    <p>Cotação <b>{{ c.codigo }}</b>. O que for alterado aqui vale <b>só para a {{ r.seguradora.rotulo }}</b>: as
+      demais seguradoras continuam com as condições da cotação. Ao salvar, só a {{ r.seguradora.rotulo }} é cotada de
+      novo e a resposta atual dela é substituída.</p>
+    <p class="dica">Pretendente, imóvel, vigência e valores da locação são os da cotação e não mudam aqui.</p>
+  </div>
+
+  <fieldset>
+    <legend>Garantia e condições comerciais</legend>
+    <div class="linha">
+      <div class="campo c4 {{ 'invalido' if erros.get('multiplo_garantia') }}">
+        <label for="multiplo_garantia">Múltiplo da garantia</label>
+        <select id="multiplo_garantia" name="multiplo_garantia">
+          {% for m in multiplos %}
+          <option value="{{ m }}" {{ 'selected' if dados.get('multiplo_garantia')|string == m|string }}>{{ m }} vezes o valor mensal{{ ' (cotação)' if m == c.multiplo_garantia }}</option>
+          {% endfor %}
+        </select>
+        {% if erros.get('multiplo_garantia') %}<div class="msg-erro">{{ erros['multiplo_garantia'] }}</div>{% endif %}
+      </div>
+      {{ texto("desconto_pct", "Desconto (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="em branco: desconto cadastrado"') }}
+      {{ texto("agravo_pct", "Agravo (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="0,00"') }}
+    </div>
+    <div class="checks" style="margin-top:10px">
+      <label class="check"><input type="checkbox" name="imovel_habitado" {{ 'checked' if dados.get('imovel_habitado') }}> O locatário já ocupa o imóvel</label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Coberturas opcionais</legend>
+    <p class="dica">A cobertura básica de aluguel e encargos é sempre incluída.</p>
+    <div class="checks">
+      {% for campo, rotulo in opcionais %}
+      <label class="check"><input type="checkbox" name="{{ campo }}" {{ 'checked' if dados.get(campo) }}> {{ rotulo }}</label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  {% if e_pottencial %}{% include "cotacoes/_campos_pottencial.html" %}{% endif %}
+
+  <div class="acoes">
+    <button class="btn">Salvar e cotar {{ r.seguradora.rotulo }} de novo</button>
+    {% if c.parametros_seguradoras and (c.parametros_seguradoras.get(r.seguradora.value) or {}).get('ajustes') %}
+    <button class="btn sec" name="acao" value="restaurar" formnovalidate>Voltar às condições da cotação e cotar</button>
+    {% endif %}
+    <a class="btn sec" href="/cotacoes/{{ c.id }}#seguradora-{{ r.seguradora.value }}">Cancelar</a>
+  </div>
+</form>
+{% set carregando_titulo = 'Cotando ' ~ r.seguradora.rotulo ~ ' de novo...' %}
+{% include "partials/carregando.html" %}
+{% endblock %}

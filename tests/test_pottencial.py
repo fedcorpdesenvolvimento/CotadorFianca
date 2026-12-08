@@ -345,3 +345,80 @@ def test_consulta_periodica_usa_o_protocolo_em_vez_de_cotar_de_novo(client, monk
         db.refresh(res)
         assert res.status == StatusResultado.ACEITA and res.proxima_consulta_em is None
     assert chamadas == [QUOTE_ID]
+
+
+# ---------- campos da Pottencial na tela da cotação ----------
+
+def test_campos_da_tela_tem_preferencia_sobre_os_extras():
+    extras = {"estipulante_cnpj": "11444777000161", "forma_pagamento": "Boleto", "parcelas": 1,
+              "comissao_por_multiplo": {"30": 25}}
+    tela = {"estipulante_cnpj": "11222333000181", "comissao_pct": "18.50", "forma_pagamento": "Invoice",
+            "parcelas": 4, "multiplo_danos": 10, "cobertura_nacional": True}
+    p = montar_payload(replace(PEDIDO, parametros_seguradoras={"POTTENCIAL": tela}), extras)
+    assert p["commissionedAgents"][0]["commissionPercentage"] == 0.185  # tela > tabela por múltiplo
+    assert p["commissionedAgents"][1]["documentNumber"] == "11222333000181"
+    assert p["paymentConditions"] == {"paymentType": "Invoice", "installments": 4}
+    risco = p["riskObjects"][0]
+    assert {c["key"]: c["insuredAmount"] for c in risco["coverages"]}["danos"] == 7500.0
+    assert risco["riskLocation"]["nationalCoverage"] is True
+    # o que a tela não preencheu continua vindo dos Extras; parâmetros de outra seguradora não contam
+    p = montar_payload(replace(PEDIDO, parametros_seguradoras={"TOO": {"parcelas": 9}}), extras)
+    assert p["commissionedAgents"][0]["commissionPercentage"] == 0.25
+    assert p["paymentConditions"] == {"paymentType": "Boleto", "installments": 1}
+
+
+def test_leitura_dos_campos_da_tela():
+    from app.seguradoras.pottencial import formulario
+    form = {"pot_estipulante_cnpj": "11.222.333/0001-81", "pot_comissao_pct": "12,5", "pot_forma_pagamento": "AutomaticDebit",
+            "pot_parcelas": "3", "pot_multiplo_multa": "5", "pot_cobertura_nacional": "on"}
+    p, e = formulario.ler(form, permite_comissao=True, permite_estipulante=True)
+    assert not e and p == {"estipulante_cnpj": "11222333000181", "comissao_pct": "12.50",
+                           "forma_pagamento": "AutomaticDebit", "parcelas": 3, "multiplo_multa": 5,
+                           "cobertura_nacional": True}
+    p, e = formulario.ler(form, permite_comissao=False, permite_estipulante=False)
+    assert "comissao_pct" not in p and "estipulante_cnpj" not in p and not e  # perfil sem permissão: ignorado
+    _, e = formulario.ler({"pot_estipulante_cnpj": "123", "pot_comissao_pct": "0", "pot_forma_pagamento": "Pix",
+                           "pot_parcelas": "13", "pot_multiplo_danos": "abc"}, permite_comissao=True, permite_estipulante=True)
+    assert set(e) == {"pot_estipulante_cnpj", "pot_comissao_pct", "pot_forma_pagamento", "pot_parcelas",
+                      "pot_multiplo_danos"}
+    assert formulario.ler({}, permite_comissao=True, permite_estipulante=True) == ({}, {})
+
+
+def _adm_e_corretora():
+    from app.models import Administradora
+    with SessionLocal() as db:
+        adm = db.query(Administradora).filter(Administradora.corretora_padrao_id.isnot(None)).first()
+        return str(adm.id), str(adm.corretora_padrao_id)
+
+
+def test_tela_grava_os_campos_da_pottencial_conforme_o_perfil(client):
+    adm, cor = _adm_e_corretora()
+    campos = {"pot_estipulante_cnpj": "11.222.333/0001-81", "pot_comissao_pct": "20", "pot_forma_pagamento": "Invoice",
+              "pot_parcelas": "2"}
+
+    def enviar(seguradoras, **extra):
+        dados = dict(COTACAO_VALIDA, administradora_id=adm, corretora_id=cor, seguradoras=seguradoras,
+                     csrf_token=csrf(client, "/cotacoes/nova"), **{**campos, **extra})
+        return client.post("/cotacoes/nova", data=dados, follow_redirects=False)
+
+    def parametros(r):
+        with SessionLocal() as db:
+            return db.get(Cotacao, int(r.headers["location"].rsplit("/", 1)[1])).parametros_seguradoras
+
+    login(client, "admin@demo.local")
+    html = client.get("/cotacoes/nova").text
+    assert "Dados exigidos pela Pottencial" in html and "Comissão da corretora (%)" in html and "Estipulante (CNPJ)" in html
+    assert parametros(enviar(["POTTENCIAL"])) == {"POTTENCIAL": {
+        "estipulante_cnpj": "11222333000181", "comissao_pct": "20.00", "forma_pagamento": "Invoice", "parcelas": 2}}
+    assert parametros(enviar(["TOO"])) is None  # Pottencial não consultada: campos ignorados
+    r = enviar(["POTTENCIAL"], pot_parcelas="99")
+    assert r.status_code == 422 and "Parcelas: de 1 a 12" in r.text
+
+    login(client, "fedcorp@demo.local")  # sem a área Financeiro: não vê nem informa a comissão
+    assert "Comissão da corretora (%)" not in client.get("/cotacoes/nova").text
+    assert "comissao_pct" not in parametros(enviar(["POTTENCIAL"]))["POTTENCIAL"]
+
+    login(client, "cliente@demo.local")  # Cliente: nem comissão nem estipulante
+    html = client.get("/cotacoes/nova").text
+    assert "Dados exigidos pela Pottencial" in html and "Estipulante (CNPJ)" not in html
+    assert parametros(enviar(["POTTENCIAL"]))["POTTENCIAL"] == {"forma_pagamento": "Invoice", "parcelas": 2}

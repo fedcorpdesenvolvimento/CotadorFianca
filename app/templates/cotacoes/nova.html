@@ -8,7 +8,7 @@
 {% else %}
   {% set adm_consulta = administradoras|selectattr('consulta_automatica')|map(attribute='id')|join(',') %}
 {% endif %}
-<form method="post" action="/cotacoes/nova" id="form-cotacao" novalidate data-consulta-adm="{{ adm_consulta }}">
+<form method="post" action="/cotacoes/nova" id="form-cotacao" novalidate data-carregando data-consulta-adm="{{ adm_consulta }}">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
   <fieldset>
@@ -114,6 +114,9 @@
     <textarea name="observacoes" rows="2">{{ dados.get('observacoes') or '' }}</textarea>
   </fieldset>
 
+  {% include "cotacoes/_campos_pottencial.html" %}
+
   <div class="acoes"><button class="btn" id="btn-enviar">Enviar cotação</button><a class="btn sec" href="/cotacoes">Cancelar</a></div>
 </form>
+{% include "partials/carregando.html" %}
 {% endblock %}

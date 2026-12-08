@@ -19,6 +19,9 @@ O que o formulário do portal não tem pode vir dos "Extras" da conexão da corr
      "multiplo_pintura": 3, "cobertura_nacional": false, "access_token": "...",
      "estipulante_cnpj": "<CNPJ fixo>  ou  ADMINISTRADORA", "comissao_por_multiplo": {"12": 11, "30": 25}}
 
+Os mesmos campos podem ser preenchidos no fim da tela "Nova cotação" (`formulario.py`); o que for
+preenchido ali vale para aquela cotação e tem preferência sobre os Extras.
+
 `comissao_por_multiplo` ({"12": 11, "15": 12, ...}) troca a comissão do cadastro comercial pela cadastrada na
 Pottencial para aquele múltiplo. A comissão é obrigatória: sem ela a API recusa a cotação.
 `estipulante_cnpj` inclui o estipulante (a imobiliária) como agente `PolicyOwner`: um CNPJ fixo (o de teste,
@@ -106,8 +109,14 @@ def _inteiro(extras: dict, nome: str, padrao: int) -> int:
 
 
 def _comissao(pedido: PedidoCotacao, extras: dict) -> Decimal:
-    """Comissão em pontos percentuais: a da tabela "comissao_por_multiplo" dos Extras, se houver uma para
-    o múltiplo da cotação (a Pottencial cadastra a taxa por múltiplo e comissão); senão a do cadastro comercial."""
+    """Comissão em pontos percentuais, nesta ordem: a informada na tela da cotação ("comissao_pct"); a da
+    tabela "comissao_por_multiplo" dos Extras, se houver uma para o múltiplo da cotação (a Pottencial cadastra
+    a taxa por múltiplo e comissão); a do cadastro comercial."""
+    if extras.get("comissao_pct") not in (None, ""):
+        try:
+            return Decimal(str(extras["comissao_pct"]).replace(",", "."))
+        except ArithmeticError:
+            raise PottencialErro("Comissão da Pottencial informada na cotação é inválida.") from None
     tabela = extras.get("comissao_por_multiplo")
     if isinstance(tabela, dict):
         valor = tabela.get(str(pedido.multiplo_garantia))
@@ -149,7 +158,8 @@ def _endereco(pedido: PedidoCotacao) -> dict:
 
 def montar_payload(pedido: PedidoCotacao, extras: dict | None = None) -> dict:
     """Traduz o pedido do portal para o corpo de `POST /quotes` (QuoteRequest)."""
-    extras = extras or {}
+    # O que foi preenchido na tela da cotação tem preferência sobre os Extras da conexão.
+    extras = {**(extras or {}), **pedido.parametros(Seguradora.POTTENCIAL)}
     if pedido.multiplo_garantia not in MULTIPLOS_ACEITOS:
         raise PottencialErro("A Pottencial aceita os múltiplos de garantia "
                              + ", ".join(str(m) for m in MULTIPLOS_ACEITOS) + ".")

@@ -1,0 +1,83 @@
+{# Card de UMA seguradora na tela do resultado. Precisa de: c (cotação), r (resultado), ajustes. #}
+{% set aceita = r.status == StatusResultado.ACEITA %}
+{% set contratada = c.contratacao and c.contratacao.resultado_id == r.id %}
+{% set pode_mexer = not c.apolices and not c.anonimizada_em %}
+{% set logo = logo_seguradora(r.seguradora.value) %}
+{% set partes = r.seguradora.rotulo.split() %}
+{% set chip = {'ACEITA': ('✓', 'Aceita'), 'RECUSADA': ('✕', 'Recusada'), 'EM_ANALISE': ('◔', 'Em análise'),
+               'ERRO': ('!', 'Erro')}[r.status.value] %}
+<article class="seg-card st-{{ r.status.value|lower }}" id="seguradora-{{ r.seguradora.value }}">
+  <div class="seg-corpo">
+    <header class="seg-topo">
+      {% if aceita %}
+      <input type="checkbox" class="seg-pdf" name="resultado_ids" value="{{ r.id }}" checked
+             title="Incluir no PDF da cotação" aria-label="Incluir {{ r.seguradora.rotulo }} no PDF">
+      {% else %}<span class="seg-pdf-vazio"></span>{% endif %}
+      <span class="seg-logo">
+        {% if logo %}<img src="{{ logo }}" alt="{{ r.seguradora.rotulo }}" height="30" style="max-width:120px">
+        {% else %}<span class="seg-iniciais" aria-hidden="true">{{ (partes[0][0] ~ partes[1][0]) if partes|length > 1 else partes[0][:2]|upper }}</span>{% endif %}
+      </span>
+      <span class="seg-chip"><b aria-hidden="true">{{ chip[0] }}</b> {{ chip[1] }}</span>
+    </header>
+
+    <h3 class="seg-nome">{{ r.seguradora.rotulo }}{% if r.simulado %} <small>simulado</small>{% endif %}</h3>
+
+    {% if aceita %}
+    <div class="seg-valores">
+      <div>
+        <span class="seg-rotulo">Prêmio mensal</span>
+        <strong class="seg-preco">{{ r.premio_mensal|moeda if r.premio_mensal is not none else '—' }}</strong>
+        <span class="seg-linha">Total {{ r.premio_total|moeda if r.premio_total is not none else '—' }}</span>
+        <span class="seg-linha">{{ ('Em até ' ~ r.parcelas_max ~ 'x') if r.parcelas_max else 'Parcelas na contratação' }}</span>
+      </div>
+      <div>
+        <span class="seg-rotulo">LMI total</span>
+        <strong class="seg-lmi">{{ r.lmi_total|moeda if r.lmi_total is not none else '—' }}</strong>
+        {% if r.validade_dias %}<span class="seg-linha">Validade {{ r.validade_dias }} dias</span>{% endif %}
+      </div>
+    </div>
+    {% else %}
+    {% set situacao = {
+        'RECUSADA': ('Não aceita: recusada pela seguradora', 'Veja o motivo abaixo. Se der para mudar as condições, altere e cote de novo.'),
+        'EM_ANALISE': ('Ainda não aceita: em análise', 'A seguradora responde depois e o sistema consulta sozinho.'),
+        'ERRO': ('Não aceita: erro na consulta', 'Falha na seguradora ou na conexão. Veja o detalhe abaixo e cote de novo.'),
+    }[r.status.value] %}
+    <div class="seg-situacao" role="note"><strong>{{ situacao[0] }}</strong><span>{{ situacao[1] }}</span></div>
+    {% endif %}
+
+    {% if r.protocolo %}<p class="seg-protocolo" title="{{ r.protocolo }}">Nº {{ r.protocolo }}</p>{% endif %}
+    {% if ajustes.get(r.seguradora) %}
+    <p class="seg-ajustes" title="Condições alteradas só para esta seguradora">Condições próprias: {{ ajustes[r.seguradora]|join(' · ') }}</p>
+    {% endif %}
+  </div>
+
+  {% if pode_mexer and (not contratada or aceita) %}
+  <nav class="seg-acoes" aria-label="Ações da {{ r.seguradora.rotulo }}">
+    {% if not contratada %}
+    <a href="/cotacoes/{{ c.id }}/seguradoras/{{ r.seguradora.value }}/alterar" class="{{ 'destaque' if not aceita }}"
+       title="Alterar as condições só desta seguradora e cotá-la de novo">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      {{ 'Alterar e cotar' if aceita else 'Alterar e cotar de novo' }}</a>
+    {% endif %}
+    {% if aceita %}
+      {% if contratada %}
+      <a href="/cotacoes/{{ c.id }}/contratar" title="Contratação já solicitada">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Contratação solicitada</a>
+      {% else %}
+      <a href="/cotacoes/{{ c.id }}/contratar?resultado_id={{ r.id }}" class="destaque">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 15l2 2 4-4"/></svg>Contratar</a>
+      {% endif %}
+    {% endif %}
+  </nav>
+  {% endif %}
+
+  {% if r.mensagem or r.proxima_consulta_em %}
+  {# Recolhido nas aceitas (cards da mesma altura); aberto nas não aceitas, onde o motivo importa. #}
+  <details class="seg-msg" {{ 'open' if not aceita }}>
+    <summary>{{ {'ACEITA': 'Ver alertas da seguradora', 'RECUSADA': 'Motivo da recusa', 'EM_ANALISE': 'Situação da análise',
+                 'ERRO': 'Detalhes do erro'}[r.status.value] }}</summary>
+    {% if r.mensagem %}<p>{{ r.mensagem }}</p>{% endif %}
+    {% if r.proxima_consulta_em %}<p><b>Próxima consulta automática: {{ r.proxima_consulta_em|dt }}</b>{% if r.consultas %} ({{ r.consultas }} já feita(s)){% endif %}</p>{% endif %}
+  </details>
+  {% endif %}
+</article>

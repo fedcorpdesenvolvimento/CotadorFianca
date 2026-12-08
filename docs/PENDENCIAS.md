@@ -27,7 +27,15 @@ Passos da Pottencial (1.1) quando as credenciais chegarem:
       CPFs aprovados aceitos, CPF reprovado recusado, as demais seguradoras seguem simuladas.
 - [ ] Repetir no Render: criar a mesma conexão em Cadastros > Corretoras (com os Extras do estipulante e da
       comissão por múltiplo) e conferir `SEGURADORAS_REAIS=POTTENCIAL` nas variáveis.
-- [ ] Confirmar com a Pottencial: se todo HTTP 422 é recusa cadastral; unidade do desconto e do agravo;
+- [ ] Logotipo da Junto Seguros para os cards do resultado (pasta `app/static/img/seguradoras/`, arquivo
+      `junto.png`; instruções no LEIA-ME). Porto, Too, Pottencial, Tokio e Allianz já estão lá (08/12/2026).
+- [ ] PDF da cotação: mostrar as condições próprias de cada seguradora quando houver "Alterar e cotar"
+      (hoje o PDF traz só as condições gerais da cotação).
+- [ ] Decidir de onde vêm os valores pré-preenchidos do bloco "Dados exigidos pela Pottencial" da tela da
+      cotação (corretora × administradora ou corretora × seguradora). Hoje os campos vêm em branco e, vazios,
+      valem os Extras da conexão.
+- [ ] Confirmar com a Pottencial: parcelas aceitas em cada forma de pagamento (com o estipulante de teste a
+      fatura só aceitou 12; a fatura em 12 deu 502 após 62 s); se todo HTTP 422 é recusa cadastral; unidade do desconto e do agravo;
       validade do token; se o tempo de 40 a 52 s por cotação é normal; em produção, quem é o estipulante.
 - [ ] Programar as etapas seguintes: atualizar cotação (locador, plano e pagamento), biometria facial,
       carta de aprovação ou recusa, reanálise, proposta e emissão.

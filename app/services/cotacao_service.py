@@ -14,6 +14,7 @@ from ..config import get_settings
 from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
 from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, SeguradoraComercial, agora
 from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
+from . import ajustes_seguradora
 from .conexoes import ambiente_ativo, montar_conexao
 
 logger = logging.getLogger(__name__)
@@ -35,12 +36,17 @@ def montar_pedido(c: Cotacao) -> PedidoCotacao:
         corretora_cnpj=c.corretora.cnpj, administradora_cnpj=c.administradora.cnpj,
         multiplo_garantia=c.multiplo_garantia or 30, imovel_habitado=bool(c.imovel_habitado),
         desconto_pct=c.desconto_pct or Decimal(0), agravo_pct=c.agravo_pct or Decimal(0),
+        parametros_seguradoras=dict(c.parametros_seguradoras or {}),
     )
 
 
-def pedido_da_seguradora(pedido: PedidoCotacao, comercial: SeguradoraComercial | None) -> PedidoCotacao:
-    """Pedido com as condições comerciais cadastradas para UMA seguradora: a comissão da corretora e,
-    se a cotação não pediu desconto nem agravo, o desconto padrão daquela seguradora."""
+def pedido_da_seguradora(pedido: PedidoCotacao, comercial: SeguradoraComercial | None,
+                         seguradora: Seguradora | None = None) -> PedidoCotacao:
+    """Pedido de UMA seguradora: os ajustes feitos só para ela na tela do resultado (múltiplo, desconto,
+    coberturas...) e as condições comerciais cadastradas: a comissão da corretora e, se não houver desconto
+    nem agravo pedido, o desconto padrão daquela seguradora."""
+    if seguradora is not None:
+        pedido = ajustes_seguradora.aplicar(pedido, seguradora)
     if comercial is None:
         return pedido
     desconto = pedido.desconto_pct
@@ -114,7 +120,7 @@ def processar_cotacao(db: Session, cotacao: Cotacao, seguradoras: list[Segurador
     comerciais = _comerciais(db, seguradoras)
 
     with ThreadPoolExecutor(max_workers=len(seguradoras) or 1) as pool:
-        futuros = {s: pool.submit(_executar, s, pedido_da_seguradora(pedido, comerciais.get(s)), creds[s])
+        futuros = {s: pool.submit(_executar, s, pedido_da_seguradora(pedido, comerciais.get(s), s), creds[s])
                    for s in seguradoras}
         respostas = []
         for s, fut in futuros.items():
@@ -130,6 +136,24 @@ def processar_cotacao(db: Session, cotacao: Cotacao, seguradoras: list[Segurador
     _atualizar_status(cotacao)
     db.commit()
     return cotacao
+
+
+def recotar_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultado) -> CotacaoResultado:
+    """Cota de novo só UMA seguradora (ex.: depois de alterar as condições dela). Atualiza o mesmo registro,
+    que mantém o id; a consulta periódica recomeça do zero."""
+    s = resultado.seguradora
+    cred = carregar_credencial(db, cotacao.corretora_id, s)
+    pedido = pedido_da_seguradora(montar_pedido(cotacao), _comerciais(db, [s]).get(s), s)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            resposta = pool.submit(_executar, s, pedido, cred).result(timeout=TIMEOUT_POR_SEGURADORA)
+        except Exception as exc:
+            resposta = RespostaCotacao(s, StatusResultado.ERRO, mensagem=f"Tempo esgotado: {exc}")
+    resultado.consultar_ate, resultado.consultas, resultado.criado_em = None, 0, agora()
+    _aplicar(resultado, resposta)
+    _atualizar_status(cotacao)
+    db.commit()
+    return resultado
 
 
 # ---------------- consulta periódica das cotações pendentes ----------------
@@ -166,7 +190,8 @@ def reconsultar_pendentes(db: Session) -> int:
             antes = resultado.status
             cred = carregar_credencial(db, cotacao.corretora_id, resultado.seguradora)
             comercial = _comerciais(db, [resultado.seguradora]).get(resultado.seguradora)
-            resposta = _executar(resultado.seguradora, pedido_da_seguradora(montar_pedido(cotacao), comercial),
+            resposta = _executar(resultado.seguradora,
+                                 pedido_da_seguradora(montar_pedido(cotacao), comercial, resultado.seguradora),
                                  cred, resultado.protocolo)
             _aplicar(resultado, resposta)
             resultado.consultas = (resultado.consultas or 0) + 1

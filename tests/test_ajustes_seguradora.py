@@ -1,0 +1,163 @@
+"""Tela do resultado em cards e o "Alterar e cotar" de UMA seguradora."""
+
+from decimal import Decimal
+
+from app.database import SessionLocal
+from app.enums import Seguradora, StatusResultado
+from app.models import Administradora, Contratacao, Cotacao
+from app.services import ajustes_seguradora
+from app.services.cotacao_service import montar_pedido, pedido_da_seguradora
+
+from .conftest import COTACAO_VALIDA, csrf, login
+
+
+def _criar(client, seguradoras=("TOO", "PORTO", "TOKIO"), **extra):
+    with SessionLocal() as db:
+        adm = db.query(Administradora).filter(Administradora.corretora_padrao_id.isnot(None)).first()
+        adm_id, cor_id = str(adm.id), str(adm.corretora_padrao_id)
+    dados = dict(COTACAO_VALIDA, administradora_id=adm_id, corretora_id=cor_id, seguradoras=list(seguradoras),
+                 csrf_token=csrf(client, "/cotacoes/nova"), **extra)
+    r = client.post("/cotacoes/nova", data=dados, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return int(r.headers["location"].rsplit("/", 1)[1])
+
+
+def _resultados(cot_id):
+    with SessionLocal() as db:
+        c = db.get(Cotacao, cot_id)
+        return {r.seguradora.value: (r.id, r.status, r.premio_total) for r in c.resultados}, c.parametros_seguradoras
+
+
+def _form_ajuste(client, cot_id, codigo, **campos):
+    base = {"multiplo_garantia": "30", "desconto_pct": "", "agravo_pct": "", "cob_danos_imovel": "on",
+            "cob_multa_contratual": "on"}
+    return dict(base, **campos, csrf_token=csrf(client, f"/cotacoes/{cot_id}/seguradoras/{codigo}/alterar"))
+
+
+def test_resultado_em_cards_com_botoes_por_seguradora(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    html = client.get(f"/cotacoes/{cot_id}").text
+    assert html.count('class="seg-card') == 3
+    assert f"/cotacoes/{cot_id}/seguradoras/TOO/alterar" in html and "Alterar e cotar" in html
+    assert 'name="resultado_ids"' in html  # caixa do PDF continua no card das aceitas
+
+
+def test_alterar_cota_so_a_seguradora_escolhida(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    antes, _ = _resultados(cot_id)
+    alvo = next(s for s, (_, st, _p) in antes.items() if st == StatusResultado.ACEITA)  # o mock decide pelo CPF
+    outras = [s for s in antes if s != alvo]
+    rotulo = Seguradora(alvo).rotulo
+
+    html = client.get(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar").text
+    assert f"só para a {rotulo}" in html and "Dados exigidos pela Pottencial" not in html
+
+    r = client.post(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar", follow_redirects=False,
+                    data=_form_ajuste(client, cot_id, alvo, multiplo_garantia="24", cob_pintura_interna="on"))
+    assert r.status_code == 303 and r.headers["location"].endswith(f"#seguradora-{alvo}")
+    depois, params = _resultados(cot_id)
+    assert params == {alvo: {"ajustes": {"multiplo_garantia": 24, "cob_pintura_interna": True}}}
+    assert depois[alvo][0] == antes[alvo][0]              # mesmo registro, atualizado
+    assert depois[alvo][2] > antes[alvo][2]               # pintura incluída só nela: prêmio maior
+    assert all(depois[s] == antes[s] for s in outras)     # as demais não foram cotadas de novo
+
+    html = client.get(f"/cotacoes/{cot_id}").text
+    assert "Condições próprias: Garantia 24x · Com pintura interna" in html
+
+    # Voltar às condições da cotação
+    client.post(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar",
+                data=_form_ajuste(client, cot_id, alvo, acao="restaurar"))
+    final, params = _resultados(cot_id)
+    assert params is None and final[alvo][2] == antes[alvo][2]
+
+
+def test_pedido_aplica_os_ajustes_so_da_propria_seguradora(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    with SessionLocal() as db:
+        c = db.get(Cotacao, cot_id)
+        c.parametros_seguradoras = {"TOO": {"ajustes": {"multiplo_garantia": 12, "desconto_pct": "5.00"}},
+                                    "POTTENCIAL": {"parcelas": 2, "ajustes": {"cob_pintura_interna": True}}}
+        pedido = montar_pedido(c)  # sem commit: só monta o pedido
+    too = pedido_da_seguradora(pedido, None, Seguradora.TOO)
+    assert too.multiplo_garantia == 12 and too.desconto_pct == Decimal("5.00")
+    porto = pedido_da_seguradora(pedido, None, Seguradora.PORTO)
+    assert porto.multiplo_garantia == pedido.multiplo_garantia and porto.desconto_pct == pedido.desconto_pct
+    pot = pedido_da_seguradora(pedido, None, Seguradora.POTTENCIAL)
+    assert pot.cob_pintura_interna is True
+    assert pedido.parametros(Seguradora.POTTENCIAL) == {"parcelas": 2}  # "ajustes" não vai para os Extras
+
+
+def test_ler_guarda_so_o_que_difere_e_valida(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    with SessionLocal() as db:
+        c = db.get(Cotacao, cot_id)
+        a, e = ajustes_seguradora.ler({"multiplo_garantia": "30", "cob_danos_imovel": "on",
+                                       "cob_multa_contratual": "on"}, c)
+        assert (a, e) == ({}, {})
+        a, e = ajustes_seguradora.ler({"multiplo_garantia": "7", "desconto_pct": "5", "agravo_pct": "3"}, c)
+        assert set(e) == {"multiplo_garantia", "agravo_pct"}
+
+    r = client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar",
+                    data=_form_ajuste(client, cot_id, "TOO", desconto_pct="5", agravo_pct="3"))
+    assert r.status_code == 422 and "nunca os dois" in r.text
+
+
+def test_nao_altera_seguradora_contratada_nem_de_outra_administradora(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    ids, _ = _resultados(cot_id)
+    alvo = next(s for s, (_, st, _p) in ids.items() if st == StatusResultado.ACEITA)
+    outra = next(s for s in ids if s != alvo)
+    assert client.get(f"/cotacoes/{cot_id}/seguradoras/JUNTO/alterar").status_code == 404  # não consultada
+    with SessionLocal() as db:
+        c = db.get(Cotacao, cot_id)
+        db.add(Contratacao(cotacao_id=cot_id, resultado_id=ids[alvo][0], forma_pagamento="BOLETO", parcelas=1,
+                           proprietario_documento="52998224725", proprietario_nome="Fulano de Tal",
+                           proprietario_email="f@example.com", proprietario_telefone="11987654321",
+                           cep=c.cep, logradouro=c.logradouro, numero=c.numero, bairro=c.bairro, cidade=c.cidade,
+                           uf=c.uf))
+        db.commit()
+    assert client.get(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar").status_code == 409
+    assert client.get(f"/cotacoes/{cot_id}/seguradoras/{outra}/alterar").status_code == 200
+
+    # Cliente de outra administradora: 404
+    login(client, "cliente@demo.local")
+    with SessionLocal() as db:
+        outra = db.get(Cotacao, cot_id).administradora_id
+        from app.models import Usuario
+        dono = db.query(Usuario).filter_by(email="cliente@demo.local").one().administradora_id
+    if outra != dono:
+        assert client.get(f"/cotacoes/{cot_id}/seguradoras/{outra}/alterar").status_code == 404
+
+
+def test_fedcorp_altera_pottencial_sem_perder_a_comissao(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client, seguradoras=("POTTENCIAL",), pot_comissao_pct="20", pot_parcelas="2")
+    login(client, "fedcorp@demo.local")
+    html = client.get(f"/cotacoes/{cot_id}/seguradoras/POTTENCIAL/alterar").text
+    assert "Dados exigidos pela Pottencial" in html and "Comissão da corretora (%)" not in html
+    client.post(f"/cotacoes/{cot_id}/seguradoras/POTTENCIAL/alterar",
+                data=_form_ajuste(client, cot_id, "POTTENCIAL", pot_parcelas="3", multiplo_garantia="12"))
+    _, params = _resultados(cot_id)
+    assert params["POTTENCIAL"] == {"comissao_pct": "20.00", "parcelas": 3, "ajustes": {"multiplo_garantia": 12}}
+
+
+def test_nao_aceita_mostra_a_situacao_e_permite_alterar_e_cotar(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    ids, _ = _resultados(cot_id)
+    alvo = next(iter(ids))
+    with SessionLocal() as db:
+        r = next(x for x in db.get(Cotacao, cot_id).resultados if x.seguradora.value == alvo)
+        r.status, r.premio_mensal, r.premio_total, r.mensagem = StatusResultado.RECUSADA, None, None, "Renda insuficiente."
+        db.commit()
+    html = client.get(f"/cotacoes/{cot_id}").text
+    card = html.split(f'id="seguradora-{alvo}"', 1)[1].split("</article>", 1)[0]
+    assert "Não aceita: recusada pela seguradora" in card and "Renda insuficiente." in card
+    assert f"/seguradoras/{alvo}/alterar" in card and "Alterar e cotar de novo" in card
+    assert "Contratar" not in card and 'name="resultado_ids"' not in card
+    assert client.get(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar").status_code == 200

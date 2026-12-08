@@ -63,6 +63,8 @@ class Settings:
     session_https_only: bool = False
     # Fase de homologação: mostra o botão "Sair" (encerrar) na tela de login
     homologacao: bool = True
+    # Marca d'água com o e-mail do usuário nas telas de cotação (desligada por enquanto, pedido de 08/12/2026)
+    marca_dagua: bool = False
 
 
 def banco_temporario(database_url: str, ambiente: dict | None = None) -> bool:
@@ -107,4 +109,5 @@ def get_settings() -> Settings:
         admin_password=os.getenv("ADMIN_PASSWORD", ""),
         session_https_only=os.getenv("SESSION_HTTPS_ONLY", "false").lower() == "true",
         homologacao=os.getenv("HOMOLOGACAO", "true").lower() == "true",
+        marca_dagua=os.getenv("MARCA_DAGUA", "false").lower() == "true",
     )

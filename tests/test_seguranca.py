@@ -61,11 +61,18 @@ def test_cabecalhos_de_seguranca(client):
 
 
 def test_telas_de_cotacao_sao_marcadas_como_protegidas(client):
+    from app import templating
     login(client, EMAIL)
     for url in ("/cotacoes/nova", "/cotacoes", "/"):
         html = client.get(url).text
-        assert 'class="protegido"' in html and f'data-marca="{EMAIL}"' in html, url
+        assert 'class="protegido"' in html and "data-marca=" not in html, url  # marca d'água desligada (padrão)
     assert 'class="protegido"' not in client.get("/notificacoes").text
+
+    templating.templates.env.globals["marca_dagua"] = True  # MARCA_DAGUA=true
+    try:
+        assert f'data-marca="{EMAIL}"' in client.get("/cotacoes").text
+    finally:
+        templating.templates.env.globals["marca_dagua"] = False
 
 
 def test_aviso_de_banco_temporario_quando_hospedado_sem_postgres():

@@ -254,6 +254,9 @@ class Cotacao(Base):
     imovel_habitado: Mapped[bool] = mapped_column(Boolean, default=False)
     desconto_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")  # exclui o agravo
     agravo_pct: Mapped[Decimal] = mapped_column(Pct, default=0, server_default="0")    # exclui o desconto
+    # Campos próprios de cada seguradora informados na tela, ex.: {"POTTENCIAL": {"estipulante_cnpj": ...}}
+    # (mesmas chaves dos Extras da conexão, que eles substituem). Ver seguradoras/pottencial/formulario.py.
+    parametros_seguradoras: Mapped[dict | None] = mapped_column(JSON)
 
     observacoes: Mapped[str | None] = mapped_column(Text)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)

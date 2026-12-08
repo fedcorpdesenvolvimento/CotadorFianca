@@ -415,6 +415,17 @@ Regras da Pottencial respeitadas: a cotação sempre começa no plano `Tradition
 completo só podem ser escolhidos depois, entre os que a resposta trouxer em `availableplans`. Segurado
 e beneficiário (o locador) entram na atualização da cotação, antes da proposta.
 
+**Campos da Pottencial na tela da cotação.** Os mesmos parâmetros podem ser informados no fim da tela
+"Nova cotação", no bloco "Dados exigidos pela Pottencial", que só aparece com ela marcada. Tudo é
+opcional; o que for preenchido é gravado em `cotacoes.parametros_seguradoras` (JSON,
+`{"POTTENCIAL": {...}}`, com as chaves dos Extras) e vale só para aquela cotação, com preferência sobre os
+Extras da conexão (`PedidoCotacao.parametros`). Regras: a comissão só aparece e só é aceita para perfis
+com a área Financeiro (`PERFIS_FINANCEIRO`); o estipulante não é aceito do perfil Cliente; campos
+enviados sem a Pottencial marcada são ignorados. A ordem da comissão fica: tela → `comissao_por_multiplo`
+→ cadastro comercial. Leitura e validação em `app/seguradoras/pottencial/formulario.py`. Ainda não há
+pré-preenchimento: a decisão de trazer os valores da corretora × administradora ou da corretora ×
+seguradora fica para depois.
+
 Extras opcionais da conexão: `forma_pagamento` (`Boleto`, `Invoice` ou `AutomaticDebit`; padrão `Boleto`),
 `parcelas` (padrão 1), `multiplo_danos`, `multiplo_multa`, `multiplo_pintura`, `cobertura_nacional`,
 `estipulante_cnpj` (um CNPJ fixo, como o de teste da homologação, ou a palavra `ADMINISTRADORA` para enviar o
@@ -458,7 +469,17 @@ enviados pela Pottencial (ficam no e-mail da seguradora, não no repositório):
   subiu para 100 s. Se o prazo estourar, a cotação pode ter sido criada na Pottencial sem o portal saber.
 - Os valores vêm como número ou como texto ("988.86"); os dois são lidos em `Decimal`.
 
-Ainda a confirmar: unidade do desconto e do agravo (não testados), validade do token e limite de chamadas.
+Testes com os campos da tela (08/12/2026, à tarde):
+
+- Boleto em 2 parcelas, com danos ao imóvel em 6 vezes o aluguel: aceita (nº 51328), sem custo de
+  parcelamento; a cobertura de danos voltou com LMI de 6 x aluguel.
+- Fatura (`Invoice`) em 2 parcelas: recusada com 400 "For the given policy owner payment conditions,
+  Installments value must be 12". Com o estipulante de teste, a fatura só aceita 12 parcelas.
+- Fatura em 12 parcelas: HTTP 502 do Cloudflare após 62 s ("origin web server returned an invalid or
+  incomplete response"). Inconclusivo: a homologação pode ter criado a cotação sem devolver a resposta.
+
+Ainda a confirmar: unidade do desconto e do agravo (não testados), validade do token, limite de chamadas,
+regras de parcelas por forma de pagamento e estipulante, e se o 502 perto de 60 s é limite do gateway.
 
 **Ambiente de testes (Pottencial real, demais simuladas):** `SEGURADORAS_MODO=mock` com
 `SEGURADORAS_REAIS=POTTENCIAL`, mais a conexão Pottencial / Homologação da corretora com client_id,
@@ -500,7 +521,8 @@ Segurança e LGPD já aplicadas:
 - **Cabeçalhos**: `Cache-Control: no-store` em todas as páginas (dados pessoais fora do cache),
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`.
 - **Telas de cotação** (`/cotacoes...`): seleção de texto, copiar, recortar, menu de contexto e
-  impressão desabilitados, e marca d'água com o e-mail do usuário e a data/hora. Isso **inibe e
+  impressão desabilitados, e marca d'água com o e-mail do usuário e a data/hora (a marca d'água está
+  desligada por enquanto, pedido de 08/12/2026; liga com `MARCA_DAGUA=true`). Isso **inibe e
   rastreia**, mas não impede captura de tela pelo sistema operacional nem foto da tela — nenhum
   site consegue impedir.
 - Colunas novas em bancos já existentes são criadas na subida por `ajustar_banco_existente()`
@@ -700,6 +722,31 @@ Esses campos vão no `PedidoCotacao` para todos os adapters. `pedido_da_segurado
 (`services/cotacao_service.py`) monta o pedido de cada seguradora com as condições do cadastro
 comercial dela: a comissão da corretora e, quando a cotação não pediu desconto nem agravo, o desconto
 padrão daquela seguradora. Hoje só o adapter da Pottencial envia esses valores.
+
+**Resultado em cards e "Alterar e cotar" por seguradora**
+
+- A tela da cotação (`cotacoes/detalhe.html`) mostra um card por seguradora (`cotacoes/_card_resultado.html`):
+  logotipo, situação, caixa do PDF (só aceitas), prêmio mensal e total, parcelas, LMI, botões "Alterar e cotar"
+  e "Contratar", e embaixo o protocolo e a mensagem da seguradora (pendências e erros). Aceitas primeiro, por
+  prêmio.
+- Logotipo: `static/img/seguradoras/<codigo>.svg|png|webp|jpg`, procurado por `logo_seguradora`
+  (`templating.py`); sem arquivo, o card mostra as iniciais.
+- `GET/POST /cotacoes/{id}/seguradoras/{codigo}/alterar` (`exigir_operacao`, CSRF, escopo da cotação): muda o
+  múltiplo da garantia, o desconto ou agravo, o imóvel ocupado e as coberturas opcionais **só daquela
+  seguradora**; na Pottencial, também o bloco "Dados exigidos pela Pottencial", com as mesmas regras de perfil
+  (comissão e estipulante que o perfil não vê são mantidos). Pretendente, imóvel, vigência e valores da locação
+  continuam os da cotação.
+- Os ajustes ficam em `cotacoes.parametros_seguradoras[<SEG>]["ajustes"]`, só com o que difere da cotação
+  (`services/ajustes_seguradora.ler`). `pedido_da_seguradora(pedido, comercial, seguradora)` aplica os ajustes
+  antes das condições comerciais, na cotação, na nova cotação de uma seguradora e na consulta periódica.
+  `PedidoCotacao.parametros()` não devolve a chave `ajustes` (ela não vai para os Extras dos adapters).
+- Ao salvar, `recotar_seguradora` (`services/cotacao_service.py`) chama só aquela seguradora e atualiza o
+  mesmo `CotacaoResultado` (mesmo id; a consulta periódica recomeça). Numa seguradora real, isso cria outra
+  cotação na seguradora. O botão "Voltar às condições da cotação" apaga os ajustes e cota de novo.
+- Bloqueios: seguradora não consultada (404), cotação anonimizada ou com apólice (409), seguradora com
+  contratação solicitada (409: altere a contratação). A auditoria registra ALTERAR e REPROCESSAR com o código
+  da seguradora, sem valores.
+- O PDF da cotação ainda mostra as condições gerais da cotação, não os ajustes de cada seguradora.
 
 **Consulta da proposta** (`GET /cotacoes/{id}/proposta`)
 

@@ -91,7 +91,7 @@ senha com token de uso único (1 h, só o hash no banco) e boas-vindas com link 
 trilha de auditoria (`services/auditoria.py`, tela `/auditoria`, nunca grava dado pessoal) — TODA rota nova que
 cria, altera, exclui, exibe ou baixa dado restrito deve chamar `auditoria.registrar`; retenção em
 `services/retencao.py` (anonimiza cotações e apaga logs após RETENCAO_*_DIAS, padrão 5 anos); `Cache-Control: no-store`; telas `/cotacoes` com cópia/impressão desabilitadas e marca
-d'água. Colunas novas em banco existente: `ajustar_banco_existente()` em `app/main.py`.
+d'água (desligada por enquanto: `MARCA_DAGUA=false`, padrão). Colunas novas em banco existente: `ajustar_banco_existente()` em `app/main.py`.
 
 ### Comercial e financeiro
 
@@ -168,6 +168,18 @@ com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
 - **Coberturas opcionais**: danos ao imóvel, multa contratual, pintura interna
   (a cobertura básica de aluguel e encargos é sempre incluída).
 - **Seguradoras a consultar** (checkbox, padrão todas) e observações.
+- **Dados exigidos pela Pottencial** (fim da tela, só com ela marcada, tudo opcional): estipulante, comissão (só
+  perfis com Financeiro), forma de pagamento, parcelas, múltiplos de danos/multa/pintura e cobertura nacional.
+  Gravados em `Cotacao.parametros_seguradoras["POTTENCIAL"]` com as chaves dos Extras da conexão, que eles
+  substituem; em branco vale a conexão. Leitura e validação em `seguradoras/pottencial/formulario.py`.
+
+**Resultado em cards** (`cotacoes/_card_resultado.html`): um card por seguradora com logotipo
+(`static/img/seguradoras/<codigo>.svg|png`, senão iniciais), valores, botões e mensagens. **Alterar e cotar**
+(`GET/POST /cotacoes/{id}/seguradoras/{codigo}/alterar`) muda as condições só daquela seguradora (múltiplo,
+desconto/agravo, coberturas opcionais, imóvel ocupado e, na Pottencial, os campos dela) e cota só ela de novo,
+atualizando o mesmo `CotacaoResultado`. Os ajustes ficam em `parametros_seguradoras[<SEG>]["ajustes"]`, só com o que
+difere da cotação, e entram no pedido por `services/ajustes_seguradora.py` (via `pedido_da_seguradora`).
+Bloqueado com contratação solicitada para aquela seguradora, apólice registrada ou cotação anonimizada.
 
 **Contratação** (segunda tela, `GET/POST /cotacoes/{id}/contratar`, tabela `contratacoes`, uma por cotação):
 depois de escolher uma seguradora que ACEITOU, o usuário informa o pagamento e o proprietário (locador), tudo

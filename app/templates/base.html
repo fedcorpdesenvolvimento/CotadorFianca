@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}{{ app_name }}{% endblock %}</title>
   <link rel="icon" type="image/png" href="/static/img/simbolo-fedcorp.png">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ estatico('style.css') }}">
 </head>
-<body{% if usuario and (request.url.path.startswith('/cotacoes') or request.url.path == '/') %} class="protegido" data-marca="{{ usuario.email }}"{% endif %}>
+<body{% if usuario and (request.url.path.startswith('/cotacoes') or request.url.path == '/') %} class="protegido"{% if marca_dagua %} data-marca="{{ usuario.email }}"{% endif %}{% endif %}>
 {% if usuario %}
 <header class="topo">
   <div class="topo-esq">
@@ -65,6 +65,6 @@
   </div>
 </div>
 {% endif %}
-<script src="/static/app.js"></script>
+<script src="{{ estatico('app.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,26 @@
+{# Bloco "Dados exigidos pela Pottencial": nova cotação e "Alterar e cotar" da Pottencial.
+   Precisa de: dados, erros, pot, pot_comissao, pot_estipulante (e das macros texto/selecao). #}
+{% from "partials/campo.html" import texto, selecao %}
+  <fieldset id="sec-pottencial">
+    <legend>Dados exigidos pela Pottencial</legend>
+    <p class="dica">Usados só na cotação da Pottencial. Em branco, valem os dados da conexão da corretora com a
+      Pottencial (Cadastros &gt; Corretoras).</p>
+    <div class="linha">
+      {% if pot_estipulante %}
+      {{ texto("pot_estipulante_cnpj", "Estipulante (CNPJ)", dados, erros, "c4", extra='data-mask="cpfcnpj" inputmode="numeric" placeholder="em branco: o da conexão" autocomplete="off"') }}
+      {% endif %}
+      {% if pot_comissao %}
+      {{ texto("pot_comissao_pct", "Comissão da corretora (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="em branco: tabela por múltiplo"') }}
+      {% endif %}
+      {{ selecao("pot_forma_pagamento", "Forma de pagamento", pot.FORMAS_PAGAMENTO, dados, erros, "c4", vazio="Da conexão (padrão: boleto)") }}
+      {{ texto("pot_parcelas", "Parcelas", dados, erros, "c3", "number", 'min="1" max="' ~ pot.PARCELAS_MAX ~ '" placeholder="1"') }}
+      {% for campo, rotulo, padrao in pot.MULTIPLOS_OPCIONAIS %}
+      {{ texto("pot_" ~ campo, "Múltiplo: " ~ rotulo, dados, erros, "c3", "number", 'min="1" max="' ~ pot.MULTIPLO_OPCIONAL_MAX ~ '" placeholder="' ~ padrao ~ '"') }}
+      {% endfor %}
+    </div>
+    <p class="dica">Os múltiplos de danos, multa e pintura valem só se a cobertura opcional estiver marcada e
+      multiplicam o valor do aluguel.</p>
+    <div class="checks">
+      <label class="check"><input type="checkbox" name="pot_cobertura_nacional" {{ 'checked' if dados.get('pot_cobertura_nacional') }}> Cobertura nacional</label>
+    </div>
+  </fieldset>

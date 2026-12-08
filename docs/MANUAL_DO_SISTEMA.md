@@ -80,17 +80,45 @@ o cadastro do cliente).
    fica garantido; o padrão é 30) e, se for o caso, o percentual de desconto ou de agravo. Só um dos
    dois pode ser preenchido; em branco, vale o desconto cadastrado para cada seguradora. Marque também
    se o locatário já ocupa o imóvel.
-6. Marque as coberturas opcionais e as seguradoras a consultar, e envie.
+6. Marque as coberturas opcionais e as seguradoras a consultar.
+7. Com a Pottencial marcada, aparece no fim da tela o bloco **"Dados exigidos pela Pottencial"**, todo
+   opcional: estipulante (CNPJ), comissão da corretora (%), forma de pagamento (boleto, fatura ou débito em
+   conta), parcelas, os múltiplos das coberturas de danos, multa e pintura, e cobertura nacional. Em branco,
+   vale o que está cadastrado na conexão da corretora com a Pottencial. A comissão só aparece para o
+   Administrador; o estipulante não aparece para o usuário Cliente.
+8. Envie. Enquanto as seguradoras respondem, a tela mostra o símbolo da Fedcorp girando e o tempo
+   decorrido. A Pottencial leva cerca de 40 a 50 segundos: aguarde sem fechar nem recarregar a página.
 
 A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
 
 ### Resultado e PDF
 
-Na tela da cotação aparecem as respostas de cada seguradora. Marque as aceitas que devem entrar no
-PDF e clique em "Gerar PDF". Os PDFs e anexos ficam em "Documentos".
+Na tela da cotação, cada seguradora aparece num **card**, lado a lado: as aceitas primeiro, da menor para a
+maior. Cada card mostra, de cima para baixo:
 
-Quando uma seguradora fica de responder depois, a linha dela mostra "Em análise" e a data da próxima
-consulta automática; o sino avisa quando a resposta chegar.
+- o logotipo (ou as iniciais) da seguradora, a situação e, nas aceitas, a caixa para incluí-la no PDF;
+- prêmio mensal, prêmio total, parcelas e LMI total;
+- nas não aceitas, no lugar dos valores, um quadro com a situação ("Não aceita: recusada pela seguradora",
+  "Ainda não aceita: em análise" ou "Não aceita: erro na consulta");
+- os botões **Alterar e cotar** e **Contratar** (este só nas aceitas). Nas não aceitas o botão vira
+  **Alterar e cotar de novo**, em destaque: uma recusa por condição (múltiplo, cobertura, desconto) pode
+  virar aceite depois do ajuste;
+- o protocolo e as pendências ou erros que a seguradora devolveu.
+
+Marque as aceitas que devem entrar no PDF e clique em "Gerar PDF". Os PDFs e anexos ficam em "Documentos".
+
+**Alterar e cotar** abre uma tela para mudar as condições **só daquela seguradora**: múltiplo da garantia,
+desconto ou agravo, imóvel já ocupado e coberturas opcionais (na Pottencial, também os dados exigidos por
+ela). Ao salvar, só aquela seguradora é cotada de novo e a resposta dela é substituída; as demais não mudam.
+O card passa a mostrar "Condições próprias" com o que foi alterado, e a mesma tela tem o botão para voltar às
+condições da cotação. Pretendente, imóvel, vigência e valores da locação não mudam por seguradora. Não dá
+para alterar a seguradora que já tem contratação solicitada nem cotação com apólice registrada.
+
+Quando uma seguradora fica de responder depois, o card mostra "Em análise" e a data da próxima consulta
+automática; o sino avisa quando a resposta chegar.
+
+Os logotipos ficam em `app/static/img/seguradoras/` (instruções no LEIA-ME da pasta); sem o arquivo, o card
+mostra as iniciais.
 
 ### Visualizar proposta
 
@@ -120,7 +148,7 @@ podem ser lidas e alteradas ali mesmo. Não registre senhas nem documentos nas o
 
 ### Contratação
 
-Depois de escolher a seguradora, clique em **Contratar** na linha dela (tela da cotação). A segunda tela
+Depois de escolher a seguradora, clique em **Contratar** no card dela (tela da cotação). A segunda tela
 mostra a seguradora e os valores escolhidos e pede o **pagamento** e os dados do proprietário do imóvel
 (locador). No pagamento, uma única lista traz a forma e o parcelamento, com o valor estimado de cada parcela:
 

@@ -20,8 +20,9 @@ from ..models import (
 from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
 from ..config import get_settings
 from ..seguradoras import pagamento
-from ..services import acesso, auditoria, comissoes, email, retencao
-from ..services.cotacao_service import processar_cotacao
+from ..seguradoras.pottencial import formulario as form_pottencial
+from ..services import acesso, ajustes_seguradora, auditoria, comissoes, email, retencao
+from ..services.cotacao_service import processar_cotacao, recotar_seguradora
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
 from ..templating import flash, render
 from .home import SITUACOES, situacao_da_cotacao
@@ -48,6 +49,8 @@ def _ctx_form(db: Session, usuario: Usuario) -> dict:
         indices=list(IndiceReajuste), finalidades=list(FinalidadeImovel), ufs=UFS,
         componentes=COMPONENTES_LOCACAO, opcionais=COBERTURAS_OPCIONAIS, seguradoras=list(Seguradora),
         multiplos=MULTIPLOS_GARANTIA, multiplo_padrao=MULTIPLO_GARANTIA_PADRAO,
+        pot=form_pottencial, pot_comissao=usuario.perfil in PERFIS_FINANCEIRO,
+        pot_estipulante=usuario.perfil != Perfil.CLIENTE,
     )
 
 
@@ -172,6 +175,15 @@ def _validar(form, usuario: Usuario, db: Session) -> tuple[dict, dict]:
         e["seguradoras"] = ("Selecione ao menos uma seguradora que atenda pessoa física."
                             if f["fora_por_pf"] else "Selecione ao menos uma seguradora.")
     f["seguradoras"] = validas
+
+    # Campos próprios da Pottencial (fim da tela): só contam se ela for consultada.
+    f["parametros_seguradoras"] = {}
+    if Seguradora.POTTENCIAL.value in validas:
+        params, erros_pot = form_pottencial.ler(f, permite_comissao=usuario.perfil in PERFIS_FINANCEIRO,
+                                               permite_estipulante=usuario.perfil != Perfil.CLIENTE)
+        e.update(erros_pot)
+        if params:
+            f["parametros_seguradoras"][Seguradora.POTTENCIAL.value] = params
     return f, e
 
 
@@ -194,6 +206,7 @@ async def nova(request: Request, db: Session = Depends(get_db), usuario: Usuario
         **{campo: campo in form for campo, _ in COBERTURAS_OPCIONAIS},
         multiplo_garantia=int(f["multiplo_garantia"]), imovel_habitado="imovel_habitado" in form,
         desconto_pct=parse_pct(f.get("desconto_pct")), agravo_pct=parse_pct(f.get("agravo_pct")),
+        parametros_seguradoras=f["parametros_seguradoras"] or None,
     )
     db.add(c)
     db.commit()
@@ -234,8 +247,9 @@ def detalhe(cotacao_id: int, request: Request, db: Session = Depends(get_db),
             corretores=db.query(Corretor).filter_by(ativo=True).order_by(Corretor.nome).all(),
             hoje=date.today().isoformat(),
             fim_vigencia=(c.inicio_vigencia + relativedelta(months=c.vigencia_meses)).isoformat())
+    ajustes = {r.seguradora: ajustes_seguradora.resumo(c, r.seguradora) for r in c.resultados}
     return render(request, "cotacoes/detalhe.html", c=c, componentes=COMPONENTES_LOCACAO,
-                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro, emissao=emissao)
+                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro, emissao=emissao, ajustes=ajustes)
 
 
 @router.post("/{cotacao_id}/pdf", dependencies=[Depends(validar_csrf)])
@@ -531,6 +545,99 @@ async def reprocessar(cotacao_id: int, request: Request, db: Session = Depends(g
                         "seguradoras: " + ", ".join(s.value for s in seguradoras))
     flash(request, f"Reprocessadas: {', '.join(s.rotulo for s in seguradoras)}.")
     return RedirectResponse(f"/cotacoes/{c.id}", status_code=303)
+
+
+# ---------------- alterar as condições de UMA seguradora e cotar só ela de novo ----------------
+
+def _resultado_para_ajustar(c: Cotacao, codigo: str) -> CotacaoResultado:
+    r = next((r for r in c.resultados if r.seguradora.value == codigo), None)
+    if r is None:
+        raise HTTPException(404, "Seguradora não consultada nesta cotação.")
+    if c.anonimizada_em:
+        raise HTTPException(409, "Cotação com os dados pessoais excluídos: não pode ser cotada de novo.")
+    if c.apolices:
+        raise HTTPException(409, "Esta cotação já tem apólice registrada: não pode ser cotada de novo.")
+    if c.contratacao and c.contratacao.resultado_id == r.id:
+        raise HTTPException(409, f"Já há contratação solicitada com a {r.seguradora.rotulo}: "
+                                 "altere os dados da contratação em vez de cotar de novo.")
+    return r
+
+
+def _tela_ajustar(request: Request, c: Cotacao, r: CotacaoResultado, usuario: Usuario, dados: dict,
+                  erros: dict, status: int = 200):
+    return render(request, "cotacoes/ajustar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
+                  multiplos=MULTIPLOS_GARANTIA, opcionais=COBERTURAS_OPCIONAIS, pot=form_pottencial,
+                  pot_comissao=usuario.perfil in PERFIS_FINANCEIRO, pot_estipulante=usuario.perfil != Perfil.CLIENTE,
+                  e_pottencial=r.seguradora == Seguradora.POTTENCIAL)
+
+
+@router.get("/{cotacao_id}/seguradoras/{codigo}/alterar")
+def ajustar_form(cotacao_id: int, codigo: str, request: Request, db: Session = Depends(get_db),
+                 usuario: Usuario = Depends(exigir_operacao)):
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    r = _resultado_para_ajustar(c, codigo)
+    v = ajustes_seguradora.valores(c, r.seguradora)
+    dados = {"multiplo_garantia": str(v["multiplo_garantia"]),
+             "desconto_pct": fmt_pct_campo(v["desconto_pct"]), "agravo_pct": fmt_pct_campo(v["agravo_pct"]),
+             **{campo: v[campo] for campo in ajustes_seguradora.CAMPOS_BOOL}}
+    if r.seguradora == Seguradora.POTTENCIAL:
+        params = dict((c.parametros_seguradoras or {}).get(r.seguradora.value) or {})
+        params.pop(ajustes_seguradora.CHAVE, None)
+        if usuario.perfil not in PERFIS_FINANCEIRO:
+            params.pop("comissao_pct", None)
+        if usuario.perfil == Perfil.CLIENTE:
+            params.pop("estipulante_cnpj", None)
+        dados |= {form_pottencial.PREFIXO + k: v for k, v in params.items()}
+    return _tela_ajustar(request, c, r, usuario, dados, {})
+
+
+def fmt_pct_campo(valor: Decimal) -> str:
+    return "" if not valor else f"{valor:.2f}".replace(".", ",")
+
+
+@router.post("/{cotacao_id}/seguradoras/{codigo}/alterar", dependencies=[Depends(validar_csrf)])
+async def ajustar(cotacao_id: int, codigo: str, request: Request, db: Session = Depends(get_db),
+                  usuario: Usuario = Depends(exigir_operacao)):
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    r = _resultado_para_ajustar(c, codigo)
+    form = await request.form()
+    s = r.seguradora
+    params = dict((c.parametros_seguradoras or {}).get(s.value) or {})
+
+    if form.get("acao") == "restaurar":  # volta às condições da cotação (mantém os campos da Pottencial)
+        params.pop(ajustes_seguradora.CHAVE, None)
+    else:
+        novos, erros = ajustes_seguradora.ler(form, c)
+        if s == Seguradora.POTTENCIAL:
+            pode_comissao, pode_estipulante = usuario.perfil in PERFIS_FINANCEIRO, usuario.perfil != Perfil.CLIENTE
+            pot, erros_pot = form_pottencial.ler({k: str(v).strip() for k, v in form.items()},
+                                                 permite_comissao=pode_comissao, permite_estipulante=pode_estipulante)
+            erros |= erros_pot
+            # O que o perfil não vê (comissão, estipulante) continua como estava.
+            preservar = [k for k, pode in (("comissao_pct", pode_comissao), ("estipulante_cnpj", pode_estipulante))
+                         if not pode and k in params]
+            params = {**pot, **{k: params[k] for k in preservar}}
+        if erros:
+            dados = {k: str(v).strip() for k, v in form.items()}
+            return _tela_ajustar(request, c, r, usuario, dados, erros, status=422)
+        params.pop(ajustes_seguradora.CHAVE, None)
+        if novos:
+            params[ajustes_seguradora.CHAVE] = novos
+
+    todos = dict(c.parametros_seguradoras or {})  # dicionário novo: o SQLAlchemy só grava JSON reatribuído
+    if params:
+        todos[s.value] = params
+    else:
+        todos.pop(s.value, None)
+    c.parametros_seguradoras = todos or None
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "Cotacao", c.id,
+                        f"condições da seguradora {s.value}")
+    recotar_seguradora(db, c, r)
+    auditoria.registrar(db, request, usuario, auditoria.REPROCESSAR, "Cotacao", c.id, f"seguradoras: {s.value}")
+    situacao = r.status.value.replace("_", " ").lower()
+    flash(request, f"{s.rotulo} cotada de novo: {situacao}.", "ok" if r.status != StatusResultado.ERRO else "erro")
+    return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{s.value}", status_code=303)
 
 
 @router.post("/{cotacao_id}/anonimizar", dependencies=[Depends(validar_csrf)])

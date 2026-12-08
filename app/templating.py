@@ -27,6 +27,29 @@ def fmt_data_hora(valor: datetime | None, formato: str = "%d/%m/%Y %H:%M") -> st
     return valor.astimezone(TZ).strftime(formato)
 
 
+PASTA_ESTATICOS = Path(__file__).parent / "static"
+PASTA_LOGOS = PASTA_ESTATICOS / "img" / "seguradoras"
+
+
+def estatico(nome: str) -> str:
+    """Endereço de um arquivo de /static com a data de alteração no fim (?v=...). Quando o CSS ou o JS muda,
+    o endereço muda junto e o navegador baixa a versão nova em vez de usar a do cache."""
+    try:
+        versao = int((PASTA_ESTATICOS / nome).stat().st_mtime)
+    except OSError:
+        versao = 0
+    return f"/static/{nome}?v={versao}"
+
+
+def logo_seguradora(codigo: str) -> str | None:
+    """Endereço do logotipo da seguradora, se o arquivo existir em static/img/seguradoras/<codigo>.<ext>
+    (ex.: pottencial.png). Sem arquivo, a tela mostra as iniciais."""
+    for ext in ("svg", "png", "webp", "jpg"):
+        if (PASTA_LOGOS / f"{codigo.lower()}.{ext}").is_file():
+            return f"/static/img/seguradoras/{codigo.lower()}.{ext}"
+    return None
+
+
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters.update(moeda=fmt_moeda, pct=fmt_pct, cpf=fmt_cpf_cnpj, rotulo_doc=rotulo_documento, cnpj=fmt_cnpj, telefone=fmt_telefone,
                              zip=lambda a, b: zip(a, b), dt=fmt_data_hora)
@@ -35,9 +58,12 @@ templates.env.globals.update(
     Perfil=enums.Perfil,
     Seguradora=enums.Seguradora,
     StatusResultado=enums.StatusResultado,
+    logo_seguradora=logo_seguradora,
+    estatico=estatico,
     app_name=get_settings().app_name,
     modo_seguradoras=get_settings().seguradoras_modo,
     homologacao=get_settings().homologacao,
+    marca_dagua=get_settings().marca_dagua,
     banco_temporario=banco_temporario(get_settings().database_url),
     sinistros_url=get_settings().sinistros_base_url.rstrip("/"),
 )
