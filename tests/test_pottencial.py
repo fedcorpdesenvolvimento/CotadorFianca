@@ -33,6 +33,7 @@ PEDIDO = PedidoCotacao(
     indice_reajuste="IGP-M", valor_aluguel=D("750.00"), valor_condominio=D("344.83"), valor_iptu=D("60.18"),
     valor_agua=D("0"), valor_energia=D("0"), valor_gas=D("0"), cob_danos_imovel=True, cob_multa_contratual=True,
     cob_pintura_interna=True, corretora_cnpj="10864690000180", administradora_cnpj="11222333000181",
+    comissao_pct=D("10.00"),
 )
 CRED = CredencialConexao(seguradora=Seguradora.POTTENCIAL, ambiente="HOMOLOGACAO", base_url=None,
                          client_id="app-teste", client_secret="segredo-teste", codigo_corretor=None)
@@ -91,7 +92,7 @@ def test_payload_agravo_comercial_extras_e_validacoes():
                        {"forma_pagamento": "Invoice", "parcelas": "2", "multiplo_danos": 12})
     risco = p["riskObjects"][0]
     assert p["commercialLoadingFee"] == 2.5 and "discountPercentage" not in p
-    assert "commissionPercentage" not in p["commissionedAgents"][0]
+    assert p["commissionedAgents"][0]["commissionPercentage"] == 0.1
     assert risco["occupation"] == "Commercial" and risco["riskLocation"]["address"]["type"] == "Business"
     assert risco["inhabited"] is True and risco["multiple"] == 12
     assert {c["key"]: c["insuredAmount"] for c in risco["coverages"]}["danos"] == 9000.0
@@ -173,6 +174,55 @@ def test_erro_de_validacao_mostra_a_mensagem_da_pottencial():
         PottencialAdapter().cotar(PEDIDO, CRED)
     assert erro.value.status == 400
     assert len(responses.calls) == 2  # POST não é repetido
+
+
+@responses.activate
+def test_recusa_cadastral_chega_como_422_e_vira_recusada():
+    """Como a homologação respondeu ao CPF reprovado de teste em 08/12/2026."""
+    _token()
+    responses.add(responses.POST, COTACOES, status=422, json={"errors": [
+        {"code": "422", "message": "Algo deu errado ! Entre em contato conosco através dos nossos Canais de Atendimento."}]})
+    r = PottencialAdapter().cotar(PEDIDO, CRED)
+    assert r.status == StatusResultado.RECUSADA and "análise cadastral" in r.mensagem
+    assert r.protocolo is None and not r.reconsultar and r.resposta_bruta["status"] == 422
+
+
+def test_comissao_e_obrigatoria_e_pode_vir_da_tabela_por_multiplo():
+    with pytest.raises(PottencialErro, match="exige o percentual de comissão"):
+        montar_payload(replace(PEDIDO, comissao_pct=D(0)))
+    tabela = {"comissao_por_multiplo": {"12": 11, "30": "25"}}
+    assert montar_payload(replace(PEDIDO, comissao_pct=D(0)), tabela)["commissionedAgents"][0]["commissionPercentage"] == 0.25
+    doze = montar_payload(replace(PEDIDO, multiplo_garantia=12), tabela)
+    assert doze["commissionedAgents"][0]["commissionPercentage"] == 0.11
+    fora = montar_payload(replace(PEDIDO, multiplo_garantia=45), tabela)  # múltiplo fora da tabela: cadastro comercial
+    assert fora["commissionedAgents"][0]["commissionPercentage"] == 0.1
+    with pytest.raises(PottencialErro, match="comissao_por_multiplo"):
+        montar_payload(PEDIDO, {"comissao_por_multiplo": {"30": "vinte"}})
+
+
+def test_estipulante_vem_dos_extras_da_conexao():
+    corretora = montar_payload(PEDIDO)["commissionedAgents"]
+    assert [a["role"] for a in corretora] == ["Broker"]  # sem a opção, a cotação vai sem estipulante
+    fixo = montar_payload(PEDIDO, {"estipulante_cnpj": "11.444.777/0001-61"})["commissionedAgents"]
+    assert fixo[1] == {"documentNumber": "11444777000161", "role": "PolicyOwner", "isPayer": False}
+    da_cotacao = montar_payload(PEDIDO, {"estipulante_cnpj": "administradora"})["commissionedAgents"]
+    assert da_cotacao[1]["documentNumber"] == "11222333000181"
+    with pytest.raises(PottencialErro, match="estipulante_cnpj"):
+        montar_payload(PEDIDO, {"estipulante_cnpj": "123"})
+
+
+@responses.activate
+def test_valores_em_texto_e_espera_minima_como_na_homologacao():
+    _token()
+    responses.add(responses.POST, COTACOES, json=dict(APROVADA, status="PendingBiometry", grossPremium="1061.84",
+                                                      commercialPremium="988.86", iof="72.98"))
+    adapter = PottencialAdapter()
+    r = adapter.cotar(PEDIDO, CRED)
+    assert r.premio_total == D("1061.84") and "988,86" in r.mensagem
+    json.dumps(r.resposta_bruta)  # vai para uma coluna JSON: nada de Decimal (o client lê 774.99 como Decimal)
+    assert r.lmi_total == D("37344.90")
+    assert adapter._client(replace(CRED, timeout_segundos=30)).config.timeout == 90  # a cotação leva 40 a 52 s
+    assert adapter._client(replace(CRED, timeout_segundos=120)).config.timeout == 120
 
 
 @responses.activate

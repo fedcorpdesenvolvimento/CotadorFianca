@@ -27,7 +27,7 @@ Grupo Fedcorp e as administradoras (imobiliárias) clientes.
 | --- | --- | --- |
 | `PORTO` | Porto Seguro | Pendente — aguardando documentação da API |
 | `TOO` | Too Seguros | **Autenticação pronta** (OAuth2 client_credentials); endpoint de cotação pendente |
-| `POTTENCIAL` | Pottencial | **Cotação e consulta programadas** (API REST, homologação); aguardando client_id e client_secret |
+| `POTTENCIAL` | Pottencial | **Cotação e consulta funcionando na homologação** (API REST, testes reais em 08/12/2026); faltam as etapas de contratação |
 | `TOKIO` | Tokio Marine | Pendente |
 | `JUNTO` | Junto Seguros | **Conexão com o conector MCP pronta** (login OAuth, listar/chamar ferramentas); cotação a mapear |
 | `ALLIANZ` | Allianz | Pendente |
@@ -72,9 +72,13 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
   os cabeçalhos `client_id` e `access_token`.
 - Cotação: `POST /insurance/v1/fianca-locaticia/quotes`, sempre no plano `Traditional` (regra da Pottencial);
   consulta periódica por `GET .../quotes/{quote_id}` (o `quoteId` fica em `protocolo`).
-- Desconto e agravo são mutuamente exclusivos e vão em pontos percentuais; comissão vai em fração.
-- Pendências: receber as credenciais de homologação; etapas seguintes do fluxo (atualizar cotação com
-  locador e plano, biometria, proposta, emissão). Detalhes na seção 6.4 da documentação técnica.
+- Desconto e agravo são mutuamente exclusivos e vão em pontos percentuais; comissão vai em fração e é obrigatória.
+- A criação da cotação leva 40 a 52 s (o adapter espera no mínimo 90 s); recusa cadastral chega como HTTP 422.
+- Extras da conexão: `estipulante_cnpj` (CNPJ fixo ou `ADMINISTRADORA`) e `comissao_por_multiplo`.
+- Ambiente de testes: `SEGURADORAS_REAIS=POTTENCIAL` (as demais seguem simuladas). CPFs de teste e
+  credenciais nunca entram no repositório.
+- Pendências: etapas seguintes do fluxo (atualizar cotação com locador e plano, biometria, proposta,
+  emissão) e credenciais de produção. Detalhes na seção 6.4 da documentação técnica.
 
 ### BigData, LGPD e segurança — Consultas automáticas (BigData) e proteção de dados
 

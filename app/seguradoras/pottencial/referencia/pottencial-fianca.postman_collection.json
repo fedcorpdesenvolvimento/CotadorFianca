@@ -1,0 +1,168 @@
+{
+  "info": {
+    "name": "Pottencial - Fiança Locatícia (homologação)",
+    "description": "Chamadas usadas pelo portal Fedcorp Fiança na API de Fiança Locatícia da Pottencial.\n\nAntes de usar, preencha as variáveis da coleção (aba Variables): client_id, client_secret, corretora_cnpj, estipulante_cnpj e cpf_locatario. As credenciais e os CPFs de teste estão no e-mail da Pottencial; não grave esses valores neste arquivo.\n\nOrdem: 1. Autenticar (guarda o access_token sozinho), 2. Consultar planos, 3. Solicitar cotação (guarda o quote_id), 4. Consultar cotação.\n\nA criação da cotação leva de 40 a 52 s na homologação. Cada envio da requisição 3 cria uma cotação nova: para repetir com o mesmo CPF, troque a variável numero_imovel.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://api-hml.pottencial.com.br" },
+    { "key": "client_id", "value": "" },
+    { "key": "client_secret", "value": "" },
+    { "key": "access_token", "value": "" },
+    { "key": "corretora_cnpj", "value": "" },
+    { "key": "estipulante_cnpj", "value": "" },
+    { "key": "cpf_locatario", "value": "" },
+    { "key": "numero_imovel", "value": "301" },
+    { "key": "multiplo", "value": "12" },
+    { "key": "comissao", "value": "0.11" },
+    { "key": "quote_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticar (token)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Token recebido (HTTP 200 ou 201)', function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "var corpo = pm.response.json();",
+              "pm.collectionVariables.set('access_token', corpo.access_token);",
+              "console.log('Token válido por ' + corpo.expires_in + ' s');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Authorization: Basic base64(client_id:client_secret), sem corpo. A resposta traz o access_token, guardado na variável da coleção.",
+        "auth": {
+          "type": "basic",
+          "basic": [
+            { "key": "username", "value": "{{client_id}}", "type": "string" },
+            { "key": "password", "value": "{{client_secret}}", "type": "string" }
+          ]
+        },
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/oauth/v3/access-token",
+          "host": ["{{base_url}}"],
+          "path": ["oauth", "v3", "access-token"]
+        }
+      }
+    },
+    {
+      "name": "2. Consultar planos",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Planos listados', function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "É a chamada do botão \"Testar\" do portal. Esperado: basic, complete e traditional.",
+        "auth": { "type": "noauth" },
+        "header": [
+          { "key": "client_id", "value": "{{client_id}}" },
+          { "key": "access_token", "value": "{{access_token}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/riskobject/v1/products/fianca-locaticia/plans",
+          "host": ["{{base_url}}"],
+          "path": ["riskobject", "v1", "products", "fianca-locaticia", "plans"]
+        }
+      }
+    },
+    {
+      "name": "3. Solicitar cotação",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 422) {",
+              "    console.log('HTTP 422: a Pottencial não aprovou o locatário (recusa cadastral, sem motivo informado).');",
+              "} else {",
+              "    pm.test('Cotação criada', function () {",
+              "        pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "    });",
+              "    var corpo = pm.response.json();",
+              "    pm.collectionVariables.set('quote_id', corpo.quoteId);",
+              "    console.log('Cotação nº ' + corpo.quoteNumber + ' | situação ' + corpo.status + ' | prêmio com IOF ' + corpo.grossPremium);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "description": "Mesmo corpo que o portal envia: plano Traditional, uma cobertura por verba (valor mensal x múltiplo), corretora com comissão em fração (obrigatória) e estipulante como PolicyOwner.\n\nExemplo: aluguel 2.000, condomínio 400, IPTU 100, múltiplo 12, vigência de 12 meses. Se mudar o múltiplo, ajuste também os insuredAmount e a comissão (12 -> 0.11, 15 -> 0.12, 18 -> 0.15, 24 -> 0.20, 30 -> 0.25).\n\nRespostas: PendingBiometry ou Approved = aceita; HTTP 422 = recusa cadastral; HTTP 400 = dado inválido.\n\nAumente o tempo limite do Postman (Settings > Request timeout) para pelo menos 90 s.",
+        "auth": { "type": "noauth" },
+        "header": [
+          { "key": "client_id", "value": "{{client_id}}" },
+          { "key": "access_token", "value": "{{access_token}}" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"policyType\": \"Unique\",\n  \"policyPeriodStart\": \"2026-12-20\",\n  \"policyPeriodEnd\": \"2027-12-20\",\n  \"externalControlNumber\": \"POSTMAN-{{numero_imovel}}\",\n  \"commissionedAgents\": [\n    {\n      \"documentNumber\": \"{{corretora_cnpj}}\",\n      \"role\": \"Broker\",\n      \"lead\": true,\n      \"isPayer\": false,\n      \"commissionPercentage\": {{comissao}}\n    },\n    {\n      \"documentNumber\": \"{{estipulante_cnpj}}\",\n      \"role\": \"PolicyOwner\",\n      \"isPayer\": false\n    }\n  ],\n  \"participants\": [\n    {\n      \"documentNumber\": \"{{cpf_locatario}}\",\n      \"role\": \"PolicyHolder\",\n      \"main\": true,\n      \"address\": {\n        \"street\": \"Av. Raja Gabaglia\",\n        \"number\": \"{{numero_imovel}}\",\n        \"district\": \"Luxemburgo\",\n        \"city\": \"Belo Horizonte\",\n        \"state\": \"MG\",\n        \"zipCode\": \"30380403\",\n        \"country\": \"BRA\",\n        \"type\": \"Residential\"\n      },\n      \"contact\": {\n        \"name\": \"Locatario Teste\",\n        \"email\": \"teste.teste@gmail.com\",\n        \"cellPhoneNumber\": \"31999999999\"\n      }\n    }\n  ],\n  \"riskObjects\": [\n    {\n      \"type\": \"FiancaLocaticia\",\n      \"tenantDocumentNumber\": \"{{cpf_locatario}}\",\n      \"startLeaseContract\": \"2026-12-20\",\n      \"endLeaseContract\": \"2027-12-20\",\n      \"coverages\": [\n        { \"key\": \"basica\", \"insuredAmount\": 24000 },\n        { \"key\": \"condominio\", \"insuredAmount\": 4800 },\n        { \"key\": \"iptu\", \"insuredAmount\": 1200 }\n      ],\n      \"expenses\": [\n        { \"description\": \"VALOR_ALUGUEL\", \"value\": 2000 },\n        { \"description\": \"VALOR_CONDOMINIO\", \"value\": 400 },\n        { \"description\": \"VALOR_IPTU\", \"value\": 100 }\n      ],\n      \"planKey\": \"Traditional\",\n      \"multiple\": {{multiplo}},\n      \"occupation\": \"Residencial\",\n      \"inhabited\": false,\n      \"riskLocation\": {\n        \"nationalCoverage\": false,\n        \"address\": {\n          \"street\": \"Av. Raja Gabaglia\",\n          \"number\": \"{{numero_imovel}}\",\n          \"district\": \"Luxemburgo\",\n          \"city\": \"Belo Horizonte\",\n          \"state\": \"MG\",\n          \"zipCode\": \"30380403\",\n          \"country\": \"BRA\",\n          \"type\": \"Residential\"\n        }\n      }\n    }\n  ],\n  \"paymentConditions\": {\n    \"paymentType\": \"Boleto\",\n    \"installments\": 1\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{base_url}}/insurance/v1/fianca-locaticia/quotes",
+          "host": ["{{base_url}}"],
+          "path": ["insurance", "v1", "fianca-locaticia", "quotes"]
+        }
+      }
+    },
+    {
+      "name": "4. Consultar cotação",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Cotação encontrada', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var corpo = pm.response.json();",
+              "console.log('Cotação nº ' + corpo.quoteNumber + ' | situação ' + corpo.status);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "description": "Usa o quote_id guardado pela requisição 3. É a chamada da consulta periódica do portal; não cria outra cotação.",
+        "auth": { "type": "noauth" },
+        "header": [
+          { "key": "client_id", "value": "{{client_id}}" },
+          { "key": "access_token", "value": "{{access_token}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/insurance/v1/fianca-locaticia/quotes/{{quote_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["insurance", "v1", "fianca-locaticia", "quotes", "{{quote_id}}"]
+        }
+      }
+    }
+  ]
+}

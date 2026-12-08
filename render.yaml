@@ -32,8 +32,8 @@ services:
       # ---------- comportamento ----------
       - key: SEGURADORAS_MODO    # mock = respostas simuladas; real = chama as seguradoras
         value: mock
-      - key: SEGURADORAS_REAIS   # opcional: reais mesmo em modo mock, ex.: JUNTO
-        value: ""
+      - key: SEGURADORAS_REAIS   # reais mesmo em modo mock; as demais seguem simuladas
+        value: POTTENCIAL
       - key: HOMOLOGACAO         # botão "Sair" na tela de login e apólice a partir de cotação simulada; "false" em produção
         value: "true"
 

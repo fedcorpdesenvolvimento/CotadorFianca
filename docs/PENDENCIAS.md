@@ -1,12 +1,12 @@
 # Fedcorp Fiança — Pendências
 
-Atualizado em 01/12/2026. Marque com `[x]` o que for concluído e registre a data ao lado.
+Atualizado em 08/12/2026. Marque com `[x]` o que for concluído e registre a data ao lado.
 
 ## 1. Conseguir as APIs das seguradoras
 
 | # | Seguradora | Situação | Próximo passo |
 | --- | --- | --- | --- |
-| 1.1 | Pottencial | Documentação recebida em 01/12/2026; cotação e consulta já programadas | Receber client_id e client_secret de homologação e fazer a primeira cotação real |
+| 1.1 | Pottencial | Credenciais de homologação recebidas em 08/12/2026; cotação e consulta funcionando com a API real | Programar as etapas seguintes (locador, plano, pagamento, biometria, proposta, emissão) e pedir as credenciais de produção |
 | 1.2 | Too Seguros | Aguardando a comunicação da seguradora | Receber a especificação dos endpoints de fiança e o endereço de produção. A autenticação em homologação já funciona no portal |
 | 1.3 | Porto Seguro | Aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor |
 | 1.4 | Tokio Marine | Sistema de API fora do ar | Continuar testando. Falta também o caminho do serviço de fiança (só o de condomínio é conhecido) |
@@ -20,11 +20,15 @@ Atualizado em 01/12/2026. Marque com `[x]` o que for concluído e registre a dat
 
 Passos da Pottencial (1.1) quando as credenciais chegarem:
 
-- [ ] Em Cadastros > Corretoras > Peaga, criar a conexão Pottencial / Homologação com client_id e client_secret.
-- [ ] Em Cadastros > Seguradoras, usar "Testar" na conexão (pede o token e lista os planos).
-- [ ] Ligar a Pottencial real (`SEGURADORAS_REAIS=POTTENCIAL`) e fazer uma cotação de teste.
-- [ ] Confirmar com a Pottencial: unidade dos percentuais de desconto, agravo e comissão; validade do token;
-      se o endereço do locatário pode ser o do imóvel.
+- [x] Criar a conexão Pottencial / Homologação da Peaga com client_id e client_secret — feito no
+      computador local em 08/12/2026.
+- [x] Testar a conexão (token e lista de planos) — 08/12/2026.
+- [x] Ligar a Pottencial real (`SEGURADORAS_REAIS=POTTENCIAL`) e fazer cotações de teste — 08/12/2026:
+      CPFs aprovados aceitos, CPF reprovado recusado, as demais seguradoras seguem simuladas.
+- [ ] Repetir no Render: criar a mesma conexão em Cadastros > Corretoras (com os Extras do estipulante e da
+      comissão por múltiplo) e conferir `SEGURADORAS_REAIS=POTTENCIAL` nas variáveis.
+- [ ] Confirmar com a Pottencial: se todo HTTP 422 é recusa cadastral; unidade do desconto e do agravo;
+      validade do token; se o tempo de 40 a 52 s por cotação é normal; em produção, quem é o estipulante.
 - [ ] Programar as etapas seguintes: atualizar cotação (locador, plano e pagamento), biometria facial,
       carta de aprovação ou recusa, reanálise, proposta e emissão.
 

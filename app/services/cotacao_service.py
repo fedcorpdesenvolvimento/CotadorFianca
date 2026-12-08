@@ -18,7 +18,7 @@ from .conexoes import ambiente_ativo, montar_conexao
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_POR_SEGURADORA = 60  # segundos
+TIMEOUT_POR_SEGURADORA = 100  # segundos; a Pottencial leva de 40 a 52 s na homologação
 
 
 def montar_pedido(c: Cotacao) -> PedidoCotacao:

@@ -32,10 +32,26 @@ segurada (valor mensal x múltiplo); o locatário é o tomador; desconto e agrav
 Atualizar cotação (segurado, beneficiário, plano e pagamento), biometria facial do locatário, carta de
 aprovação ou recusa, reanálise, minuta, simulador de pagamento, proposta, emissão e renovação.
 
-## A confirmar com a Pottencial no primeiro teste real
+## Testes reais na homologação (08/12/2026)
 
-- Unidade dos percentuais: o portal envia desconto e agravo em pontos percentuais (5% = 5.0) e a
-  comissão em fração (10% = 0.1), como nos exemplos do guia.
-- Se o endereço do locatário pode ser o do imóvel em análise (o portal não tem outro).
-- Se a autenticação pede corpo na chamada (a coleção Postman publicada não envia nenhum).
+Feitos com as credenciais de homologação e os CPFs fictícios enviados pela Pottencial (guardados no e-mail
+da seguradora; não entram no repositório).
+
+- Token e lista de planos (`basic`, `complete`, `traditional`): funcionam, sem corpo na autenticação.
+- CPF aprovado: `PendingBiometry`, com prêmio e coberturas; o portal mostra como Aceita.
+- Comissão em fração confirmada (0.11 = 11%) e **obrigatória** (400 se faltar).
+- Estipulante: agente `PolicyOwner` com o CNPJ de teste, aceito.
+- CPF reprovado: HTTP 422 genérico, sem cotação criada; o portal mostra como Recusada.
+- CPF de menor de idade: aceito na cotação; a recusa deve vir na biometria.
+- Tempo de resposta da criação: 40 a 52 s. O adapter espera no mínimo 90 s.
+
+Extras da conexão usados no teste:
+
+    {"estipulante_cnpj": "<CNPJ de teste>", "comissao_por_multiplo": {"12": 11, "15": 12, "18": 15, "24": 20, "30": 25}}
+
+## A confirmar com a Pottencial
+
+- Se todo HTTP 422 na criação da cotação é recusa cadastral.
+- Unidade do desconto e do agravo (o portal envia em pontos percentuais, 5% = 5.0; ainda não testado).
 - Validade do token (`expires_in`) e limite de chamadas.
+- Em produção, se o estipulante é sempre a imobiliária da cotação (Extras `"estipulante_cnpj": "ADMINISTRADORA"`).

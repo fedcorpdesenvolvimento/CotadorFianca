@@ -1,0 +1,215 @@
+# Fedcorp Fiança — Pesquisa de mercado para as pendências
+
+Registro das pesquisas feitas fora do expediente sobre os itens abertos de `docs/PENDENCIAS.md`.
+Uma entrada por pesquisa: data, item, o que foi encontrado, fontes, grau de confiança e próximo passo.
+As buscas usam só os nomes públicos das seguradoras; nenhum dado do projeto ou de pessoas.
+
+## 01/12/2026 — Item 1.3 Porto Seguro: existe API de fiança locatícia?
+
+**Resultado: não encontrei documentação pública de API nem portal de desenvolvedor da Porto para fiança
+locatícia.** Cinco buscas, nenhuma com endpoint, autenticação ou manual de integração.
+
+O que foi encontrado:
+
+- A Porto atende corretores e imobiliárias por portais próprios, não por API pública: o **Portal das
+  Imobiliárias** (Porto Bank), com gestão da carteira e contratação de fiança, e a plataforma
+  **Soluções para Locação**, com parametrização, análise cadastral do inquilino, contratação e sinistro.
+- Uma matéria fala em "integração de sistemas com o corretor" para levar a aprovação cadastral à
+  imobiliária. É declaração de intenção, sem detalhe técnico, mas indica que a integração existe sob
+  acordo comercial.
+- Outras seguradoras publicam portal de APIs aberto (Bradesco Seguros, Pottencial, allseg). A ausência
+  de um equivalente da Porto nas buscas sugere que, se houver API de fiança, ela é fechada e liberada
+  caso a caso.
+- Não apareceu nenhum multicálculo ou agregador que cote fiança locatícia da Porto por API. Os
+  multicálculos citados (ex.: Agger) tratam de outros ramos.
+
+Achados que servem a outros itens:
+
+- **Tokio Marine (1.4):** matéria cita integração por "API e Web Service" para cotação e emissão de
+  fiança em tempo real para corretores e imobiliárias. Confirma que o serviço existe; falta o caminho.
+- **Junto Seguros (1.5):** matéria diz que a Junto construiu APIs de fiança locatícia para as
+  imobiliárias se conectarem. Reforça que a cotação da modalidade 123 passa por outra API, não pelo
+  conector MCP de garantia.
+
+Fontes:
+
+- https://www.revistaapolice.com.br/2023/05/porto-bank-oferece-portal-de-contratacao-para-corretores-e-imobiliarias/
+- https://revistaapolice.com.br/?p=96146
+- https://revistaapolice.com.br/?p=76327
+- https://www.portoseguro.com.br/sites/institucional/seguro-fianca
+- https://revistaapolice.com.br/?p=122236
+- https://cqcs.com.br/noticia/tokio-marine-atualiza-portfolio-e-reforca-presenca-no-segmento-imobiliario/
+- https://www.baguete.com.br/noticias/junto-seguros-novo-mercado-com-tecnologia-de-casa
+- https://www.bradescoseguros.com.br/portalapis/Portal/assets/img/ONBOARDING_PARCEIRO_BS_v2.pdf
+- https://www.baguete.com.br/noticias/pottencial-adota-solucao-da-sensedia
+- https://monitormercantil.com.br/tres-perguntas-agger-e-a-plataforma-de-multicalculo-de-seguros/
+
+Grau de confiança: **médio** de que não há API pública; **baixo** sobre haver ou não API fechada para
+parceiros. A conclusão vem dos resumos das buscas; as matérias não foram lidas na íntegra, e o que não
+aparece em busca pode existir sob contrato.
+
+Próximo passo sugerido:
+
+1. Na conversa com a Nona, perguntar de forma direta: existe API ou web service de fiança locatícia para
+   corretoras com sistema próprio (análise cadastral, cotação, proposta)? Quem é o contato técnico e
+   qual é o processo de credenciamento?
+2. Perguntar se o Portal das Imobiliárias ou o Soluções para Locação têm integração sistema a sistema.
+3. Se a resposta for "só portal", decidir entre deixar a Porto fora da cotação automática (com atalho
+   para o portal dela) ou avaliar automação do portal, que depende de autorização da Porto.
+
+## 02/12/2026 — Item 1.5 Junto Seguros: existe API para a Fiança Locatícia?
+
+**Resultado: há indícios consistentes de que a Junto tem API própria de fiança locatícia, mas não
+encontrei a documentação técnica pública** (endpoints, autenticação ou cadastro de desenvolvedor).
+
+O que foi encontrado:
+
+- Matéria de tecnologia diz que a Junto desenvolveu internamente uma plataforma de fiança locatícia e
+  "construiu APIs onde as imobiliárias podem se conectar", com as mesmas funções da plataforma. O
+  gerenciador de APIs citado é o da Sensedia (o mesmo fornecedor da Pottencial).
+- O site da Junto tem no rodapé um item "API Junto Seguros", e matérias de 2026 falam na expansão do
+  "canal API Junto". O conteúdo dessa página não apareceu nas buscas.
+- Em 2025 a Junto lançou uma plataforma para assessorias que atende Fiança Locatícia e Seguro Garantia,
+  com integração de sistemas.
+- Uma matéria descreve a fiança da Junto como produto para empresas ("de todos os portes"). Bate com a
+  pendência registrada ("só faz pessoa jurídica"): o locatário pessoa física pode estar fora do produto.
+
+Isso confirma a leitura dos testes de 30/11/2026: a modalidade 123 não é cotada pelo conector MCP de
+garantia; o caminho é a API da plataforma de fiança, liberada pelo canal de APIs da Junto.
+
+Fontes:
+
+- https://www.baguete.com.br/noticias/junto-seguros-novo-mercado-com-tecnologia-de-casa
+- https://www.juntoseguros.com/storage/2024/08/Politica-de-Privacidade-Junto-Seguros-2024.pdf
+- https://revistaapolice.com.br/2026/05/junto-seguros-apoia-corretores-que-desejam-atuar-em-seguro-garantia/
+- https://revistaapolice.com.br/2026/01/estamos-estruturados-para-um-novo-ciclo-do-mercado-em-2026-afirma-ceo-da-junto/
+- https://revistaapolice.com.br/2025/05/junto-seguros-lanca-plataforma-para-assessorias-e-reforca-foco-em-tecnologia/
+- https://legismap.com.br/conteudos/artigos-e-noticias/junto-seguros-amplia-atuacao-em-fianca-locaticia-e-atende-empresas-de-todos-os-portes-com-solucoes-modulares
+
+Grau de confiança: **médio** de que existe API de fiança separada do conector de garantia; **baixo**
+sobre o que ela cobre (pessoa física ou só jurídica, cotação ou só emissão). A conclusão vem dos
+resumos das buscas; as matérias não foram lidas na íntegra.
+
+Próximo passo sugerido:
+
+1. Abrir o item "API Junto Seguros" no site da Junto e ver se há cadastro ou documentação.
+2. Perguntar ao contato comercial da Junto: qual API cota a Fiança Locatícia (modalidade 123), se ela
+   atende locatário pessoa física e como se obtém acesso de homologação.
+3. Se o produto for só para pessoa jurídica, no portal a Junto deve aparecer apenas para pretendente
+   com CNPJ, o que hoje o formulário de cotação não tem (o pretendente é sempre CPF).
+
+## 03/12/2026 — Item 1.4 Tokio Marine: caminho do serviço de fiança locatícia
+
+**Resultado: a API de fiança existe, mas não encontrei nada público sobre o caminho do serviço**
+(endpoints, autenticação, homologação). Não há portal de desenvolvedor aberto da Tokio Marine.
+
+O que foi encontrado:
+
+- Matéria de 2025 afirma que a Tokio desenvolveu "integração via API e Web Service" para corretores e
+  imobiliárias, com cotação e emissão de fiança em tempo real. Outras matérias repetem a integração por
+  API entre as iniciativas do segmento imobiliário.
+- A contratação da fiança passou a exigir **biometria facial** (2025). A integração terá essa etapa,
+  como na Pottencial.
+- O cadastro de imobiliárias foi refeito: o corretor cadastra e configura a imobiliária parceira numa
+  jornada única. É provável que a imobiliária precise estar cadastrada na Tokio antes de cotar pela API.
+- A Tokio também oferece portais de cotação "que podem ser integrados aos sites dos parceiros": uma
+  alternativa de menor esforço se a API demorar, embora fora da cotação comparativa.
+- Os documentos técnicos ficam no portal do corretor (área logada); nenhum apareceu nas buscas.
+
+Fontes:
+
+- https://revistaapolice.com.br/?p=122236
+- https://cqcs.com.br/noticia/tokio-marine-atualiza-portfolio-e-reforca-presenca-no-segmento-imobiliario/
+- https://cqcs.com.br/noticia/tokio-marine-anuncia-novidades-em-produtos/
+- https://revistaapolice.com.br/2025/06/expertise-tokio-marine-apresenta-novidades-no-seguro-imobiliario/
+- https://revistaapolice.com.br/?p=77759
+
+Grau de confiança: **alto** de que existe API de cotação e emissão de fiança; **nenhuma informação
+confiável** sobre o caminho do serviço. A conclusão vem dos resumos das buscas; as matérias não foram
+lidas na íntegra.
+
+Próximo passo sugerido:
+
+1. Pedir ao gerente comercial da Tokio a documentação da "integração via API e Web Service" do produto
+   Aluguel/Fiança, citando que a de condomínio já é conhecida, e o contato do suporte de integração.
+2. Perguntar se a instabilidade atual atinge também a homologação e se há janela prevista de retorno.
+3. Perguntar como a biometria facial e o cadastro da imobiliária entram no fluxo por API.
+
+## 04/12/2026 — Item 1.2 Too Seguros: endpoints de fiança locatícia
+
+**Resultado: não encontrei nada confiável.** Nenhuma documentação pública dos endpoints de fiança da Too,
+nem menção na imprensa a API de fiança para corretores ou imobiliárias. O que o projeto já tem
+(autenticação em homologação no portal `openapi-uat`) continua sendo a melhor informação disponível.
+
+O que apareceu, de valor limitado:
+
+- O produto de fiança da Too é chamado comercialmente de **"Fiança Fácil"**; as condições gerais na
+  SUSEP têm versão de dezembro de 2025. Pode ser o nome do produto na especificação da API.
+- Uma matéria cita a Too entre as garantidoras parceiras de uma plataforma gratuita para imobiliárias
+  (Plek), paga pelas garantidoras. Sugere que a Too já integra com plataformas de terceiros, mas não há
+  detalhe técnico, e não confirmei se a integração é por API.
+- Não há multicálculo de fiança que publique integração com a Too.
+
+Fontes:
+
+- https://pordentrodeminas.com.br/?p=270050
+- https://www2.susep.gov.br/safe/menumercado/REP2/Produto.aspx/DownloadConsultaPublica/483899
+- https://www.revistaapolice.com.br/2022/08/too-seguros-lanca-campanha-para-promover-o-seguro-fianca-locaticia/
+
+Grau de confiança: **baixo**. A conclusão vem dos resumos das buscas; as matérias não foram lidas na
+íntegra, e a ausência de resultado não prova que a API não exista (o portal de homologação existe).
+
+Próximo passo sugerido:
+
+1. Entrar no portal de desenvolvedor da Too com o acesso de homologação e procurar a lista de APIs do
+   produto Fiança Fácil; se não houver, é sinal de que a liberação é por produto.
+2. Na cobrança à Too, pedir pelo nome do produto: especificação da API do Fiança Fácil (análise
+   cadastral, cotação, proposta, emissão), endereço de produção e limites de uso.
+
+Com esta, todas as seguradoras da seção 1 têm pesquisa registrada (a Pottencial já tem documentação).
+
+## 07/12/2026 — Seção 3: layout do arquivo de baixa de parcelas e consulta de pagamentos
+
+**Resultado: não existe um layout padrão de mercado para o extrato de comissões das seguradoras.** Cada
+seguradora entrega o extrato do jeito dela, em geral pelo portal do corretor; não achei especificação
+pública de nenhuma das cinco.
+
+O que foi encontrado:
+
+- Os sistemas de gestão de corretoras resolvem isso com **importação do extrato de comissões por
+  seguradora**: o sistema lê o arquivo de cada uma, aponta divergências e dá baixa nas comissões (a
+  Agger anuncia esse módulo). É o mesmo desenho já previsto no portal: um leitor por seguradora
+  alimentando a baixa de `comissoes_pagar`.
+- A Tokio Marine tem extrato de comissões no portal do corretor, com resumo por tipo de comissão,
+  síntese mensal para emissão de nota e as antecipações numa linha só. O formato de exportação não
+  aparece nas fontes.
+- Outras seguradoras (ex.: Mitsui) também só oferecem o extrato na área logada do corretor, com acesso
+  separado para o financeiro.
+- Na especificação da Pottencial guardada no projeto não há operação de parcelas pagas nem de
+  comissões; só uma simulação de pagamento, e de outro produto (mensalizado PF).
+- Para parcelas pagas pelo segurado não apareceu nenhuma API de consulta. Os padrões bancários (CNAB
+  240/400, OFX) servem para conciliar o que a Fedcorp recebe no banco, não o que o segurado paga à
+  seguradora.
+
+Fontes:
+
+- https://www.agger.com.br/?p=391
+- https://revistaapolice.com.br/?p=29601
+- https://www4.msig.com.br/kitonline/manuais/administracaoUsuarios.pdf
+- https://www.portoseguro.com.br/consulta-de-clientes/comissao-para-corretor
+- `app/seguradoras/pottencial/referencia/openapi-fianca-locaticia.json` (consulta local)
+
+Grau de confiança: **médio-alto** de que não há padrão único e de que o caminho é um leitor por
+seguradora; **baixo** sobre o formato de cada extrato. A conclusão vem dos resumos das buscas; as
+páginas não foram lidas na íntegra.
+
+Próximo passo sugerido:
+
+1. Pedir ao financeiro um extrato de comissões real de cada seguradora, baixado do portal do corretor
+   (Excel, CSV ou PDF), com os dados pessoais removidos. O layout de importação sai desses arquivos.
+2. Enquanto isso, definir um layout próprio simples (CSV: seguradora, apólice, parcela, data do
+   pagamento, prêmio líquido, comissão) para a baixa em lote; cada leitor de seguradora converte para ele.
+3. Nas conversas de API com cada seguradora, incluir a pergunta: há consulta de parcelas pagas e de
+   extrato de comissões por API?
+
+Itens ainda sem pesquisa: Alembic, SPF/DKIM/DMARC.

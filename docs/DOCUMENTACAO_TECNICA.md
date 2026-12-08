@@ -27,7 +27,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 | `TOKIO` | Tokio Marine | A definir | Nada | Caminho e layout da API de fiança |
 | `ALLIANZ` | Allianz | A definir | Nada | Caminho e layout da API de fiança |
 | `PORTO` | Porto Seguro | A definir | Nada | Documentação de API (só há documentos comerciais) |
-| `POTTENCIAL` | Pottencial | API REST; token por client_id + client_secret | Cotação e consulta programadas e testadas sem rede | Credenciais de homologação; etapas seguintes (locador, plano, biometria, proposta, emissão) |
+| `POTTENCIAL` | Pottencial | API REST; token por client_id + client_secret | Cotação e consulta funcionando na homologação (testes reais em 08/12/2026) | Etapas seguintes (locador, plano, biometria, proposta, emissão); credenciais de produção |
 
 Enquanto `SEGURADORAS_MODO=mock` (padrão), todas as respostas são **simuladas** e determinísticas
 (mesmo CPF, mesmo resultado; CPF terminado em `00` é recusado por todas).
@@ -407,7 +407,8 @@ Como o pedido do portal vira o pedido da Pottencial (`montar_payload`):
 | Múltiplo da garantia | `multiple` |
 | Locatário já ocupa o imóvel | `inhabited` |
 | % de desconto / % de agravo | `discountPercentage` / `commercialLoadingFee`, em pontos percentuais; só um dos dois |
-| Corretora da cotação e a comissão dela na Pottencial (cadastro comercial) | `commissionedAgents` com `role = Broker`; comissão em fração (10% = 0.1) |
+| Corretora da cotação e a comissão dela na Pottencial (cadastro comercial ou tabela por múltiplo) | `commissionedAgents` com `role = Broker`; comissão em fração (10% = 0.1); **obrigatória** |
+| Estipulante (a imobiliária), se configurado nos Extras | `commissionedAgents` com `role = PolicyOwner` |
 | Número da cotação no portal | `externalControlNumber` |
 
 Regras da Pottencial respeitadas: a cotação sempre começa no plano `Traditional`; os planos básico e
@@ -415,7 +416,11 @@ completo só podem ser escolhidos depois, entre os que a resposta trouxer em `av
 e beneficiário (o locador) entram na atualização da cotação, antes da proposta.
 
 Extras opcionais da conexão: `forma_pagamento` (`Boleto`, `Invoice` ou `AutomaticDebit`; padrão `Boleto`),
-`parcelas` (padrão 1), `multiplo_danos`, `multiplo_multa`, `multiplo_pintura`, `cobertura_nacional`.
+`parcelas` (padrão 1), `multiplo_danos`, `multiplo_multa`, `multiplo_pintura`, `cobertura_nacional`,
+`estipulante_cnpj` (um CNPJ fixo, como o de teste da homologação, ou a palavra `ADMINISTRADORA` para enviar o
+CNPJ da administradora da cotação; vazio = sem estipulante) e `comissao_por_multiplo` (ex.:
+`{"12": 11, "15": 12, "18": 15, "24": 20, "30": 25}`: a Pottencial cadastra a taxa por múltiplo e comissão;
+quando o múltiplo da cotação está na tabela, essa comissão substitui a do cadastro comercial).
 
 Situação devolvida pela Pottencial e como aparece no portal:
 
@@ -424,6 +429,7 @@ Situação devolvida pela Pottencial e como aparece no portal:
 | `Approved`, `ApprovedBiometry`, `Performed` | Aceita |
 | `PendingBiometry` | Aceita, com o aviso de que falta a biometria facial do locatário |
 | `Refused`, `Denied`, `RefusedBiometry`, `Expired` | Recusada |
+| HTTP 422 na criação da cotação (texto genérico, sem cotação criada) | Recusada na análise cadastral, sem motivo informado |
 | `UnderAnalysis`, `Pending`, `Creating` | Em análise; entra na consulta periódica (seção 6-C) |
 
 O prêmio total do portal é o `grossPremium` (com IOF); o mensal é o total dividido pelos meses de
@@ -434,9 +440,30 @@ Comportamento do client (`cliente.py`): token em memória por endereço + client
 vencer; em 401 renova o token e repete uma vez; GET é repetido em 429/502/503/504; POST e PUT nunca são
 repetidos sozinhos; o log registra só método, caminho e status.
 
-A confirmar no primeiro teste real: unidade dos percentuais, validade do token, se o endereço do
-locatário pode ser o do imóvel e se a autenticação exige corpo na chamada. O ambiente de sandbox
-(`api-sandbox`) respondeu 401 sem credenciais em 01/12/2026.
+**Testes reais na homologação (08/12/2026)**, com as credenciais da corretora Peaga e os CPFs fictícios
+enviados pela Pottencial (ficam no e-mail da seguradora, não no repositório):
+
+- Autenticação sem corpo na chamada funciona; "Testar" lista os planos `basic`, `complete` e `traditional`.
+- CPF aprovado: a cotação volta `PendingBiometry` (aceita, falta a biometria), com prêmio por cobertura e
+  `availableplans`. O endereço do imóvel foi aceito como endereço do locatário.
+- A comissão em fração está certa (0.11 gerou 11% do prêmio líquido) e é obrigatória: sem ela a API responde
+  400 "CommissionPercentage must be greater than zero". O adapter avisa antes de chamar.
+- O estipulante de teste foi aceito como `PolicyOwner`. Comissão diferente da cadastrada para o múltiplo
+  também foi aceita.
+- CPF reprovado: HTTP 422 em menos de 1 s, com o texto genérico "Algo deu errado", sem cotação criada. O
+  portal mostra como Recusada. Confirmar com a Pottencial se todo 422 é recusa.
+- CPF de menor de idade: a cotação foi aceita (`PendingBiometry`); a recusa deve ocorrer na biometria.
+- **A criação da cotação leva de 40 a 52 s.** Por isso o adapter espera no mínimo 90 s
+  (`TIMEOUT_MINIMO`), mesmo que o cadastro do ambiente diga menos, e o limite por seguradora do portal
+  subiu para 100 s. Se o prazo estourar, a cotação pode ter sido criada na Pottencial sem o portal saber.
+- Os valores vêm como número ou como texto ("988.86"); os dois são lidos em `Decimal`.
+
+Ainda a confirmar: unidade do desconto e do agravo (não testados), validade do token e limite de chamadas.
+
+**Ambiente de testes (Pottencial real, demais simuladas):** `SEGURADORAS_MODO=mock` com
+`SEGURADORAS_REAIS=POTTENCIAL`, mais a conexão Pottencial / Homologação da corretora com client_id,
+client_secret e os Extras acima. Corretora sem essa conexão recebe o erro "Corretora sem conexão
+cadastrada para a Pottencial", sem afetar as outras seguradoras.
 
 Ainda não programado: atualizar cotação, biometria, carta de aprovação ou recusa, reanálise, minuta,
 simulador de pagamento, proposta, emissão e renovação.
@@ -780,8 +807,8 @@ No plano free o serviço dorme sem uso e o Postgres expira: serve para testes, n
 
 A lista de trabalho, com os próximos passos, fica em `docs/PENDENCIAS.md`. Resumo técnico:
 
-- Pottencial: credenciais de homologação, primeira cotação real e as etapas seguintes do fluxo
-  (atualizar cotação com o proprietário, biometria, proposta, emissão).
+- Pottencial: etapas seguintes do fluxo (atualizar cotação com o proprietário, biometria, proposta,
+  emissão) e credenciais de produção. Cotação e consulta já funcionam na homologação.
 - Too: URL de produção e especificação dos endpoints de fiança.
 - Junto: indicar a operação que cota Fiança Locatícia (grupo Financeiro).
 - Tokio, Allianz e Porto: documentação da API de fiança.

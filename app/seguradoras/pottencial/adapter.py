@@ -16,13 +16,20 @@ Regras do guia aplicadas aqui:
 O que o formulário do portal não tem pode vir dos "Extras" da conexão da corretora (JSON), tudo opcional:
 
     {"forma_pagamento": "Boleto", "parcelas": 1, "multiplo_danos": 6, "multiplo_multa": 3,
-     "multiplo_pintura": 3, "cobertura_nacional": false, "access_token": "..."}
+     "multiplo_pintura": 3, "cobertura_nacional": false, "access_token": "...",
+     "estipulante_cnpj": "<CNPJ fixo>  ou  ADMINISTRADORA", "comissao_por_multiplo": {"12": 11, "30": 25}}
+
+`comissao_por_multiplo` ({"12": 11, "15": 12, ...}) troca a comissão do cadastro comercial pela cadastrada na
+Pottencial para aquele múltiplo. A comissão é obrigatória: sem ela a API recusa a cotação.
+`estipulante_cnpj` inclui o estipulante (a imobiliária) como agente `PolicyOwner`: um CNPJ fixo (o de teste,
+na homologação) ou a palavra ADMINISTRADORA, para mandar o CNPJ da administradora da cotação.
 
 A chamada CRIA uma cotação de verdade na Pottencial e nunca é repetida automaticamente.
 """
 
 from __future__ import annotations
 
+import json
 from decimal import ROUND_HALF_UP, Decimal
 
 from dateutil.relativedelta import relativedelta
@@ -35,6 +42,9 @@ COTACOES = "/insurance/v1/fianca-locaticia/quotes"
 PLANOS = "/riskobject/v1/products/fianca-locaticia/plans"
 
 CENT = Decimal("0.01")
+# Na homologação a criação da cotação levou de 40 a 52 s (testes de 08/12/2026): abaixo disto o portal
+# desistiria com a cotação já criada na Pottencial.
+TIMEOUT_MINIMO = 90
 MULTIPLOS_ACEITOS = (12, 15, 18, 24, 30, 45)  # enum `multiple` da especificação
 FORMAS_PAGAMENTO = ("Boleto", "Invoice", "AutomaticDebit")
 
@@ -74,6 +84,8 @@ AVISOS = {
     "pending": "Pendente na subscrição da Pottencial.",
     "creating": "Cotação criada, ainda não enviada à subscrição.",
 }
+RECUSA_422 = ("Não aprovada pela Pottencial na análise cadastral (a seguradora não informa o motivo). "
+              "Se achar que houve engano, fale com a seguradora.")
 RECUSA_PADRAO = ("Recusada pela Pottencial. Se o aluguel e os encargos passaram do limite liberado, "
                  "é possível pedir reanálise à seguradora.")
 
@@ -91,6 +103,37 @@ def _inteiro(extras: dict, nome: str, padrao: int) -> int:
         return int(valor)
     except (TypeError, ValueError):
         raise PottencialErro(f'"{nome}" nos Extras da conexão da Pottencial deve ser um número inteiro.') from None
+
+
+def _comissao(pedido: PedidoCotacao, extras: dict) -> Decimal:
+    """Comissão em pontos percentuais: a da tabela "comissao_por_multiplo" dos Extras, se houver uma para
+    o múltiplo da cotação (a Pottencial cadastra a taxa por múltiplo e comissão); senão a do cadastro comercial."""
+    tabela = extras.get("comissao_por_multiplo")
+    if isinstance(tabela, dict):
+        valor = tabela.get(str(pedido.multiplo_garantia))
+        if valor not in (None, ""):
+            try:
+                return Decimal(str(valor).replace(",", "."))
+            except ArithmeticError:
+                raise PottencialErro('"comissao_por_multiplo" nos Extras da conexão da Pottencial deve ter '
+                                     'percentuais numéricos, ex.: {"12": 11, "30": 25}.') from None
+    return Decimal(pedido.comissao_pct or 0)
+
+
+def _estipulante(pedido: PedidoCotacao, extras: dict) -> str | None:
+    """CNPJ do estipulante (a imobiliária), conforme "estipulante_cnpj" nos Extras da conexão:
+    um CNPJ fixo (o de teste, na homologação), "ADMINISTRADORA" (o CNPJ da administradora da cotação)
+    ou vazio (a cotação vai sem estipulante)."""
+    valor = str(extras.get("estipulante_cnpj") or "").strip()
+    if not valor:
+        return None
+    if valor.upper() == "ADMINISTRADORA":
+        return pedido.administradora_cnpj or None
+    digitos = "".join(ch for ch in valor if ch.isdigit())
+    if len(digitos) != 14:
+        raise PottencialErro('"estipulante_cnpj" nos Extras da conexão da Pottencial deve ser um CNPJ '
+                             'ou a palavra ADMINISTRADORA.')
+    return digitos
 
 
 def _endereco(pedido: PedidoCotacao) -> dict:
@@ -132,10 +175,19 @@ def montar_payload(pedido: PedidoCotacao, extras: dict | None = None) -> dict:
             coberturas.append({"key": chave,
                                "insuredAmount": _numero(pedido.valor_aluguel * _inteiro(extras, nome_extra, padrao))})
 
-    corretora = {"documentNumber": pedido.corretora_cnpj, "role": "Broker", "lead": True, "isPayer": False}
-    if pedido.comissao_pct:
-        # comissão vai em fração com até 3 casas (10% = 0.1), como nos exemplos da Pottencial
-        corretora["commissionPercentage"] = float((Decimal(pedido.comissao_pct) / 100).quantize(Decimal("0.001")))
+    comissao = _comissao(pedido, extras)
+    if comissao <= 0:
+        # A API recusa a cotação sem comissão ("CommissionPercentage must be greater than zero").
+        raise PottencialErro("A Pottencial exige o percentual de comissão da corretora: informe-o nas condições "
+                             "comerciais da seguradora (Cadastros > Seguradoras > Pottencial).")
+    # comissão vai em fração com até 3 casas (10% = 0.1), como nos exemplos da Pottencial
+    corretora = {"documentNumber": pedido.corretora_cnpj, "role": "Broker", "lead": True, "isPayer": False,
+                 "commissionPercentage": float((comissao / 100).quantize(Decimal("0.001")))}
+
+    agentes = [corretora]
+    estipulante = _estipulante(pedido, extras)
+    if estipulante:
+        agentes.append({"documentNumber": estipulante, "role": "PolicyOwner", "isPayer": False})
 
     contato = {"name": pedido.nome, "email": pedido.email}
     contato["cellPhoneNumber" if len(pedido.telefone) == 11 else "phoneNumber"] = pedido.telefone
@@ -145,7 +197,7 @@ def montar_payload(pedido: PedidoCotacao, extras: dict | None = None) -> dict:
         "policyPeriodStart": inicio.isoformat(),
         "policyPeriodEnd": fim.isoformat(),
         "externalControlNumber": f"FIANCA-{pedido.cotacao_id}",
-        "commissionedAgents": [corretora],
+        "commissionedAgents": agentes,
         # O portal só tem o endereço do imóvel em análise; ele vai também como endereço do locatário.
         "participants": [{"documentNumber": pedido.cpf, "role": "PolicyHolder", "main": True,
                           "address": _endereco(pedido), "contact": contato}],
@@ -186,6 +238,8 @@ def interpretar(dados: dict, pedido: PedidoCotacao) -> RespostaCotacao:
     """Traduz a cotação devolvida pela Pottencial (Quote) para o formato do portal."""
     if not isinstance(dados, dict):
         raise PottencialErro("Pottencial devolveu a cotação em um formato inesperado.")
+    # O client lê os números como Decimal; a coluna JSON do banco só aceita tipos simples.
+    dados = json.loads(json.dumps(dados, default=str))
     situacao_original = str(dados.get("status") or "")
     situacao = situacao_original.lower()
     protocolo = str(dados.get("quoteId") or "") or None
@@ -248,7 +302,7 @@ class PottencialAdapter(SeguradoraAdapter):
         return PottencialClient(PottencialConfig(
             base_url=base_url, client_id=cred.client_id or "", client_secret=cred.client_secret,
             access_token=(cred.extras or {}).get("access_token") or None,
-            token_path=cred.token_path or TOKEN_PATH, timeout=float(cred.timeout_segundos or 30),
+            token_path=cred.token_path or TOKEN_PATH, timeout=float(max(cred.timeout_segundos or 0, TIMEOUT_MINIMO)),
             token_skew=cred.token_skew_segundos if cred.token_skew_segundos is not None else 300,
         ))
 
@@ -262,7 +316,16 @@ class PottencialAdapter(SeguradoraAdapter):
     def cotar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None) -> RespostaCotacao:
         cliente = self._client(credencial)
         payload = montar_payload(pedido, credencial.extras)
-        return interpretar(cliente.post(COTACOES, payload), pedido)
+        try:
+            dados = cliente.post(COTACOES, payload)
+        except PottencialErro as exc:
+            if exc.status != 422:
+                raise
+            # A recusa na análise de crédito chega como HTTP 422 com um texto genérico, sem cotação criada
+            # (CPF reprovado de teste, 08/12/2026). Dado inválido volta como 400.
+            return RespostaCotacao(Seguradora.POTTENCIAL, StatusResultado.RECUSADA, mensagem=RECUSA_422,
+                                   resposta_bruta={"status": 422, "errors": exc.erros})
+        return interpretar(dados, pedido)
 
     def consultar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
                   protocolo: str | None) -> RespostaCotacao:
