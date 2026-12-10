@@ -15,3 +15,7 @@ Porto Seguros Doc/
 
 # Cópias de segurança do banco local (contêm dados e credenciais)
 *.db.bak-*
+
+# Cópias locais com dados de teste (CPFs, credenciais): nunca no repositório
+*.privado.md
+docs/documentacao_inicial_*.txt
