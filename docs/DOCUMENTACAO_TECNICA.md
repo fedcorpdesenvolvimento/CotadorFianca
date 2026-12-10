@@ -765,6 +765,22 @@ na seção 6-G.
 
 ## 6-G. Condições da cotação, consulta da proposta e contratação
 
+**Documento da seguradora (10/12/2026).** Botão "Proposta da seguradora (PDF)" no card de resposta real aceita.
+`POST /cotacoes/{id}/seguradoras/{codigo}/documento` chama `cotacao_service.baixar_documento_seguradora`, que usa
+`documento_proposta` do adapter. A rota grava o arquivo como `Documento` (tipo `PROPOSTA`), registra `BAIXAR` na
+auditoria e entrega o download.
+
+- O portal não gera o arquivo: só baixa o que a seguradora disponibiliza.
+- PDF binário ou em Base64 dentro de JSON é lido por `seguradoras/documentos.py`.
+- **Pottencial:**
+  - com `proposalId` na resposta guardada: `GET /insurance/v1/fianca-locaticia/proposals/{id}/document`;
+  - antes disso: a minuta da cotação, `GET .../quotes/{quote_id}/draft`.
+- **Too:**
+  - PDF da cotação (passo 6.1, com o link da biometria);
+  - depois da contratação: o PDF da proposta (passo 8).
+- Sem documento na seguradora, a tela mostra um aviso.
+- Simulador e integrações pendentes não mostram o botão (`documento_rotulo = None`).
+
 **Campos de garantia e condições comerciais da cotação** (`cotacoes`)
 
 | Campo | Coluna | Regra |

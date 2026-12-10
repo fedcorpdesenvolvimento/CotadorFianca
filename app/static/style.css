@@ -315,3 +315,10 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 @media (max-width: 900px) { .prop-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .prop-grade { grid-template-columns: 1fr; } .prop-larga { grid-column: auto; } }
 .btn.pequeno { padding: 3px 10px; font-size: 12.5px; margin-top: 4px; }
+
+/* Download do documento da seguradora (proposta / minuta / PDF da cotação) no card do resultado */
+.seg-doc { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 10px;
+  font: inherit; font-size: 13px; font-weight: 600; color: #0f4c81; background: #eef4fa;
+  border: 1px solid #c9d9ea; border-radius: 6px; cursor: pointer; }
+.seg-doc:hover { background: #dde9f5; }
+.seg-doc svg { flex: none; }

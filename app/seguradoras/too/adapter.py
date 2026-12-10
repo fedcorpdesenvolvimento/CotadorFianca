@@ -38,7 +38,9 @@ from dateutil.relativedelta import relativedelta
 
 from ...enums import Seguradora, StatusResultado
 from ...validators import so_digitos
-from ..base import Cobertura, CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
+from ..base import (Cobertura, CredencialConexao, DocumentoSeguradora, PedidoCotacao, RespostaCotacao,
+                    SeguradoraAdapter)
+from ..documentos import extrair_pdf
 from . import formulario
 from .api import TooFiancaApi
 from .cliente import ApiError, AuthenticationError, TokenProvider, TooSegurosClient, TooSegurosConfig
@@ -320,6 +322,7 @@ class TooAdapter(SeguradoraAdapter):
     seguradora = Seguradora.TOO
     # Com client_id e client_secret na conexão da corretora, a Too deixa de ser simulada (registry.py).
     real_com_credencial = True
+    documento_rotulo = "Proposta da seguradora"
 
     def __init__(self, espera_analise: int | None = None, dormir=time.sleep):
         self._espera_analise = espera_analise
@@ -503,3 +506,34 @@ class TooAdapter(SeguradoraAdapter):
             protocolo=protocolo,
             mensagem=" ".join(partes)[:500], resposta_bruta=bruta,
         )
+
+    # ---- documento da seguradora ----
+
+    def documento_proposta(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
+                           protocolo: str | None, resposta_bruta: dict | None) -> DocumentoSeguradora:
+        """PDF da cotação da Too (passo 6.1, com o link e o QR Code da biometria facial). Depois da contratação
+        (passo 7, ainda por ligar à tela) a Too gera também o PDF da proposta (passo 8): ele é usado quando a
+        resposta guardada marcar `proposta_atualizada`."""
+        if credencial is None:
+            raise TooErro("Corretora sem conexão cadastrada para a Too Seguros.")
+        numero, _, cotacao = (protocolo or "").partition("/")
+        if not numero:
+            raise TooErro("Cotação sem o número da proposta da Too; não há documento a baixar.")
+        api = self._api(credencial)
+        bruta = resposta_bruta if isinstance(resposta_bruta, dict) else {}
+        if bruta.get("proposta_atualizada"):
+            chamada, tipo, nome = (lambda: api.pdf_proposta(pedido.cpf, numero)), "Proposta", f"proposta-{numero}"
+        elif cotacao:
+            corpo = {"numeroFicha": int(numero) if numero.isdigit() else numero,
+                     "formaPagamento": {"tipoPagamento": 1, "tipoEntrada": 2,
+                                        "opcaoParcelamento": [{"tipoOpcaoParcelamento": 1, "quantidadeParcelas": 1}]}}
+            chamada, tipo, nome = (lambda: api.pdf_cotacao(cotacao, corpo)), "Cotação", f"cotacao-{cotacao}"
+        else:
+            raise TooErro("A Too ainda não cotou esta proposta (crédito em análise): não há documento a baixar.")
+        conteudo = self._tratar(credencial, chamada)
+        try:
+            pdf = extrair_pdf(conteudo)
+        except ValueError as exc:
+            raise TooErro(str(exc)) from None
+        return DocumentoSeguradora(nome_arquivo=f"too-{nome}.pdf", conteudo=pdf,
+                                   descricao=f"{tipo} da Too Seguros nº {cotacao or numero}")

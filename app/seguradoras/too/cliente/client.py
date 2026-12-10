@@ -80,6 +80,16 @@ class TooSegurosClient:
             resp = self._send(method, path, force_refresh=True, **kwargs)
         return self._handle(resp, method, path)
 
+    def baixar(self, method: str, path: str, **kwargs: Any) -> requests.Response:
+        """Como `request`, mas devolve a resposta crua (documentos em PDF não podem passar por `resp.text`)."""
+        resp = self._send(method, path, force_refresh=False, **kwargs)
+        if resp.status_code == 401:
+            resp = self._send(method, path, force_refresh=True, **kwargs)
+        if 200 <= resp.status_code < 300:
+            return resp
+        raise ApiError(f"{method} {path} falhou com HTTP {resp.status_code}", status_code=resp.status_code,
+                       body=resp.text[:1000])
+
     # ---- internos ----------------------------------------------------------
 
     def _url(self, path: str) -> str:

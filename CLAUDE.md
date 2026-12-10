@@ -190,6 +190,11 @@ desconto/agravo, coberturas opcionais, imóvel ocupado e, na Pottencial, os camp
 atualizando o mesmo `CotacaoResultado`. Os ajustes ficam em `parametros_seguradoras[<SEG>]["ajustes"]`, só com o que
 difere da cotação, e entram no pedido por `services/ajustes_seguradora.py` (via `pedido_da_seguradora`).
 Bloqueado com contratação solicitada para aquela seguradora, apólice registrada ou cotação anonimizada.
+**Proposta da seguradora (PDF)**: botão no card de resposta REAL aceita (`POST /cotacoes/{id}/seguradoras/{codigo}/documento`).
+O portal não monta nada: baixa na hora o documento que a seguradora disponibiliza na API (`documento_proposta` do
+adapter, `documento_rotulo` liga o botão) e guarda uma cópia em Documentos (tipo PROPOSTA). Pottencial: documento da
+proposta ou, antes dela, a minuta da cotação (`quotes/{id}/draft`); Too: PDF da cotação (passo 6.1) e, depois da
+contratação, o da proposta (passo 8). Indisponível na seguradora = aviso na tela. Seguradora nova: implementar os dois.
 
 **Contratação** (segunda tela, `GET/POST /cotacoes/{id}/contratar`, tabela `contratacoes`, uma por cotação):
 depois de escolher uma seguradora que ACEITOU, o usuário informa o pagamento e o proprietário (locador), tudo

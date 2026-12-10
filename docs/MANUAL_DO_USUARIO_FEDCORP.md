@@ -390,6 +390,7 @@ avisos importantes, como a necessidade de biometria.
 | Alterar e cotar de novo | Cards não aceitos (em destaque) | Mesmo recurso; uma recusa por condição pode virar aceite |
 | Contratar | Cards aceitos | Abre a tela de contratação com esta seguradora |
 | Contratação solicitada | Card da seguradora escolhida | Abre a contratação para conferir ou alterar |
+| Proposta da seguradora (PDF) | Cards aceitos de resposta real (não aparece nas simuladas) | Baixa o documento que a própria seguradora disponibiliza (na Pottencial, a minuta da cotação enquanto não há proposta; na Too, o PDF da cotação com o link da biometria). O portal não cria esse documento: se a seguradora ainda não o disponibilizou, aparece um aviso. Uma cópia fica em Documentos |
 
 Os botões somem quando a cotação já tem apólice registrada ou teve os dados pessoais excluídos. No card com
 contratação solicitada, "Alterar e cotar" não aparece: altere a contratação em vez de cotar de novo.

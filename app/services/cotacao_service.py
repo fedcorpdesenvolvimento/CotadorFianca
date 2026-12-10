@@ -158,6 +158,30 @@ def recotar_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultad
     return resultado
 
 
+# ---------------- documento da seguradora (proposta / minuta / PDF da cotação) ----------------
+
+def rotulo_documento_seguradora(resultado: CotacaoResultado) -> str | None:
+    """Rótulo do botão de download no card, ou None se não há documento a buscar: só respostas reais (não
+    simuladas), aceitas, com protocolo e de uma integração que oferece o documento."""
+    from ..seguradoras.registry import ADAPTERS_REAIS
+    if resultado.simulado or resultado.status != StatusResultado.ACEITA or not resultado.protocolo:
+        return None
+    adapter = ADAPTERS_REAIS.get(resultado.seguradora)
+    return adapter.documento_rotulo if adapter else None
+
+
+def baixar_documento_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultado):
+    """Pede à seguradora, na hora, o documento da proposta. Devolve `DocumentoSeguradora`; erro vira exceção."""
+    from ..seguradoras.registry import ADAPTERS_REAIS
+    s = resultado.seguradora
+    cred = carregar_credencial(db, cotacao.corretora_id, s)
+    pedido = pedido_da_seguradora(montar_pedido(cotacao), _comerciais(db, [s]).get(s), s)
+    adapter = ADAPTERS_REAIS[s]()
+    with ThreadPoolExecutor(max_workers=1) as pool:  # mesmo limite de tempo das cotações
+        return pool.submit(adapter.documento_proposta, pedido, cred, resultado.protocolo,
+                           resultado.resposta_bruta).result(timeout=TIMEOUT_POR_SEGURADORA)
+
+
 # ---------------- consulta periódica das cotações pendentes ----------------
 
 def _com_fuso(valor: datetime) -> datetime:

@@ -46,6 +46,13 @@
     {% endif %}
 
     {% if r.protocolo %}<p class="seg-protocolo" title="{{ r.protocolo }}">Nº {{ r.protocolo }}</p>{% endif %}
+    {% if docs_seguradora and docs_seguradora.get(r.id) %}
+    {# Fica dentro do formulário do PDF: o botão envia para outra rota (formaction), com o mesmo csrf_token. #}
+    <button type="submit" class="seg-doc" formaction="/cotacoes/{{ c.id }}/seguradoras/{{ r.seguradora.value }}/documento"
+            formnovalidate title="Baixar da {{ r.seguradora.rotulo }} o documento da proposta (PDF)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      {{ docs_seguradora[r.id] }} (PDF)</button>
+    {% endif %}
     {% if ajustes.get(r.seguradora) %}
     <p class="seg-ajustes" title="Condições alteradas só para esta seguradora">Condições próprias: {{ ajustes[r.seguradora]|join(' · ') }}</p>
     {% endif %}

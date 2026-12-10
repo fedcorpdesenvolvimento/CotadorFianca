@@ -147,9 +147,19 @@ class PottencialClient:
     def put(self, caminho: str, corpo: dict) -> Any:
         return self._chamar("PUT", caminho, corpo)
 
-    def _enviar(self, metodo: str, caminho: str, corpo: dict | None, renovar: bool) -> requests.Response:
+    def baixar(self, caminho: str) -> tuple[bytes, str]:
+        """Documento (PDF) da Pottencial: devolve (conteúdo, tipo do conteúdo)."""
+        resp = self._enviar("GET", caminho, None, renovar=False, aceitar="application/pdf, application/json")
+        if resp.status_code == 401 and not self.config.access_token:
+            resp = self._enviar("GET", caminho, None, renovar=True, aceitar="application/pdf, application/json")
+        if 200 <= resp.status_code < 300:
+            return resp.content, resp.headers.get("Content-Type", "")
+        self._erro(resp, "GET", caminho)
+
+    def _enviar(self, metodo: str, caminho: str, corpo: dict | None, renovar: bool,
+                aceitar: str = "application/json") -> requests.Response:
         cabecalhos = {"client_id": self.config.client_id, "access_token": self.token(renovar),
-                      "Accept": "application/json"}
+                      "Accept": aceitar}
         if corpo is not None:
             cabecalhos["Content-Type"] = "application/json"
         try:
@@ -171,6 +181,10 @@ class PottencialClient:
                 return json.loads(resp.text, parse_float=Decimal)  # valores em Decimal, nunca float
             except ValueError:
                 raise PottencialErro("Pottencial devolveu uma resposta que não é JSON.", status=resp.status_code) from None
+        self._erro(resp, metodo, caminho)
+
+    @staticmethod
+    def _erro(resp: requests.Response, metodo: str, caminho: str) -> None:
         logger.warning("Pottencial: %s %s -> HTTP %s", metodo, caminho.split("/quotes/")[0], resp.status_code)
         erros = _mensagens(resp)
         detalhe = "; ".join(str(e.get("message") or e.get("code")) for e in erros)[:400]

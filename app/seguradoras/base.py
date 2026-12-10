@@ -121,8 +121,19 @@ class RespostaCotacao:
     reconsultar: bool = False
 
 
+@dataclass
+class DocumentoSeguradora:
+    """Arquivo devolvido pela seguradora (proposta, minuta, PDF da cotação), já pronto para gravar em Documento."""
+    nome_arquivo: str
+    conteudo: bytes
+    descricao: str
+    mime: str = "application/pdf"
+
+
 class SeguradoraAdapter(ABC):
     seguradora: Seguradora
+    # Rótulo do botão de download do documento da seguradora no card; None = a integração não oferece.
+    documento_rotulo: str | None = None
     # True = com client_id e client_secret na conexão da corretora, a seguradora deixa de ser simulada mesmo
     # sem SEGURADORAS_REAIS (registry.adapter_da_conexao).
     real_com_credencial: bool = False
@@ -139,6 +150,11 @@ class SeguradoraAdapter(ABC):
         devolveu na primeira chamada. Padrão: cotar de novo; quem tem operação de consulta sobrescreve
         (para não criar outra cotação na seguradora)."""
         return self.cotar(pedido, credencial)
+
+    def documento_proposta(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
+                           protocolo: str | None, resposta_bruta: dict | None) -> DocumentoSeguradora:
+        """Baixa da seguradora o documento da proposta (ou, antes dela, o da cotação), na hora do clique."""
+        raise NotImplementedError(f"{self.seguradora.rotulo} não oferece download de documento pela API.")
 
 
 class AdapterPendente(SeguradoraAdapter):

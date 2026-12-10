@@ -23,7 +23,8 @@ from ..seguradoras import pagamento
 from ..seguradoras.pottencial import formulario as form_pottencial
 from ..seguradoras.too import formulario as form_too
 from ..services import acesso, ajustes_seguradora, auditoria, comissoes, email, retencao
-from ..services.cotacao_service import processar_cotacao, recotar_seguradora
+from ..services.cotacao_service import (baixar_documento_seguradora, processar_cotacao, recotar_seguradora,
+                                        rotulo_documento_seguradora)
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
 from ..templating import flash, render
 from .home import SITUACOES, situacao_da_cotacao
@@ -255,8 +256,35 @@ def detalhe(cotacao_id: int, request: Request, db: Session = Depends(get_db),
             hoje=date.today().isoformat(),
             fim_vigencia=(c.inicio_vigencia + relativedelta(months=c.vigencia_meses)).isoformat())
     ajustes = {r.seguradora: ajustes_seguradora.resumo(c, r.seguradora) for r in c.resultados}
+    docs_seguradora = {r.id: rotulo for r in c.resultados
+                       if not c.anonimizada_em and (rotulo := rotulo_documento_seguradora(r))}
     return render(request, "cotacoes/detalhe.html", c=c, componentes=COMPONENTES_LOCACAO,
-                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro, emissao=emissao, ajustes=ajustes)
+                  opcionais=COBERTURAS_OPCIONAIS, financeiro=financeiro, emissao=emissao, ajustes=ajustes,
+                  docs_seguradora=docs_seguradora)
+
+
+@router.post("/{cotacao_id}/seguradoras/{codigo}/documento", dependencies=[Depends(validar_csrf)])
+def documento_seguradora(cotacao_id: int, codigo: str, request: Request, db: Session = Depends(get_db),
+                         usuario: Usuario = Depends(exigir_operacao)):
+    """Baixa da seguradora o documento da proposta (na Pottencial, a minuta enquanto a proposta não existe; na Too,
+    o PDF da cotação), guarda em Documentos e entrega o arquivo."""
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    r = next((x for x in c.resultados if x.seguradora.value == codigo), None)
+    if r is None or c.anonimizada_em or not rotulo_documento_seguradora(r):
+        raise HTTPException(404, "Documento da seguradora indisponível.")
+    try:
+        arquivo = baixar_documento_seguradora(db, c, r)
+    except Exception as exc:  # noqa: BLE001 — falha da seguradora vira aviso na tela
+        flash(request, f"{r.seguradora.rotulo}: não foi possível baixar o documento. {str(exc)[:300]}", "erro")
+        return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{codigo}", status_code=303)
+    doc = Documento(cotacao_id=c.id, tipo=TipoDocumento.PROPOSTA, nome_arquivo=arquivo.nome_arquivo,
+                    mime=arquivo.mime, conteudo=arquivo.conteudo, descricao=arquivo.descricao[:300],
+                    usuario_id=usuario.id)
+    db.add(doc)
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.BAIXAR, "Cotacao", c.id,
+                        f"documento da seguradora {r.seguradora.value}; documento {doc.id}")
+    return RedirectResponse(f"/documentos/{doc.id}/download", status_code=303)
 
 
 @router.post("/{cotacao_id}/pdf", dependencies=[Depends(validar_csrf)])

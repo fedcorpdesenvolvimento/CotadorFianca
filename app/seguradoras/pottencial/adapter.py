@@ -38,11 +38,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from dateutil.relativedelta import relativedelta
 
 from ...enums import Seguradora, StatusResultado
-from ..base import Cobertura, CredencialConexao, PedidoCotacao, RespostaCotacao, SeguradoraAdapter
+from ..base import (Cobertura, CredencialConexao, DocumentoSeguradora, PedidoCotacao, RespostaCotacao,
+                    SeguradoraAdapter)
+from ..documentos import extrair_pdf
 from .cliente import TOKEN_PATH, URL_HOMOLOGACAO, PottencialClient, PottencialConfig, PottencialErro
 
 COTACOES = "/insurance/v1/fianca-locaticia/quotes"
 PLANOS = "/riskobject/v1/products/fianca-locaticia/plans"
+PROPOSTAS = "/insurance/v1/fianca-locaticia/proposals"
 
 CENT = Decimal("0.01")
 # Na homologação a criação da cotação levou de 40 a 52 s (testes de 08/12/2026): abaixo disto o portal
@@ -300,6 +303,7 @@ def interpretar(dados: dict, pedido: PedidoCotacao) -> RespostaCotacao:
 
 class PottencialAdapter(SeguradoraAdapter):
     seguradora = Seguradora.POTTENCIAL
+    documento_rotulo = "Proposta da seguradora"
 
     def _client(self, cred: CredencialConexao | None) -> PottencialClient:
         if cred is None:
@@ -342,3 +346,23 @@ class PottencialAdapter(SeguradoraAdapter):
         if not protocolo:
             raise PottencialErro("Cotação sem o identificador da Pottencial; não há o que consultar.")
         return interpretar(self._client(credencial).get(f"{COTACOES}/{protocolo}"), pedido)
+
+    def documento_proposta(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
+                           protocolo: str | None, resposta_bruta: dict | None) -> DocumentoSeguradora:
+        """Com proposta enviada (etapa de contratação, ainda por programar), o documento da proposta; antes disso,
+        a minuta da cotação (`GET .../quotes/{quote_id}/draft`), que a Pottencial gera para a cotação aceita."""
+        if not protocolo:
+            raise PottencialErro("Cotação sem o identificador da Pottencial; não há documento a baixar.")
+        bruta = resposta_bruta if isinstance(resposta_bruta, dict) else {}
+        proposta = bruta.get("proposalId") or bruta.get("proposal_id")
+        if proposta:
+            caminho, tipo, nome = f"{PROPOSTAS}/{proposta}/document", "Proposta", f"proposta-{proposta}"
+        else:
+            caminho, tipo, nome = f"{COTACOES}/{protocolo}/draft", "Minuta da cotação", f"minuta-{protocolo}"
+        conteudo, _ = self._client(credencial).baixar(caminho)
+        try:
+            pdf = extrair_pdf(conteudo)
+        except ValueError as exc:
+            raise PottencialErro(str(exc)) from None
+        return DocumentoSeguradora(nome_arquivo=f"pottencial-{nome}.pdf"[:200], conteudo=pdf,
+                                   descricao=f"{tipo} da Pottencial nº {proposta or protocolo}")

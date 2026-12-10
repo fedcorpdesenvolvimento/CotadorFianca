@@ -69,19 +69,20 @@ class TooFiancaApi:
     def formas_pagamento(self, numero_cotacao: str) -> Any:                       # passo 6
         return self.client.get(f"/fianca/proposta/formaspagamento/{numero_cotacao}")
 
-    def pdf_cotacao(self, numero_cotacao: str, corpo: dict | None = None) -> Any:  # passo 6.1
+    def pdf_cotacao(self, numero_cotacao: str, corpo: dict | None = None) -> bytes:  # passo 6.1
+        """Conteúdo cru (PDF ou JSON com o PDF em Base64, conforme o guia)."""
         caminho = f"/fianca/proposta/cotacao/{numero_cotacao}/pdf"
         if self.pdf_cotacao_post:
-            return self.client.post(caminho, json=corpo or {})
-        return self.client.get(caminho)
+            return self.client.baixar("POST", caminho, json=corpo or {}).content
+        return self.client.baixar("GET", caminho).content
 
     # ---- contratação e emissão (passos 7 a 9) ----
 
     def atualizar_proposta(self, numero_proposta: str, corpo: dict) -> Any:      # passo 7
         return self.client.put(f"/fianca/proposta/ficha/{numero_proposta}", json=corpo)
 
-    def pdf_proposta(self, cpf: str, numero_proposta: str) -> Any:               # passo 8
-        return self.client.get(f"/fianca/proposta/{cpf}/{numero_proposta}/pdf")
+    def pdf_proposta(self, cpf: str, numero_proposta: str) -> bytes:             # passo 8
+        return self.client.baixar("GET", f"/fianca/proposta/{cpf}/{numero_proposta}/pdf").content
 
     def transmitir(self, numero_proposta: str) -> Any:                            # passo 9
         return self.client.post(f"/fianca/proposta/{numero_proposta}/transmitir")
