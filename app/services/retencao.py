@@ -40,6 +40,10 @@ def anonimizar_cotacao(db: Session, c: Cotacao, usuario: Usuario | None, motivo:
     c.cep, c.logradouro, c.numero, c.complemento, c.bairro = "0" * 8, ANONIMO, "", None, ""
     c.observacoes = None  # texto livre pode conter dado pessoal
     c.contratacao = None  # dados pessoais do proprietário (cascade apaga do banco)
+    if c.parametros_seguradoras and "TOO" in c.parametros_seguradoras:
+        # Nascimento, renda e profissão do pretendente (ficha de crédito da Too). Dicionário novo: o SQLAlchemy
+        # só grava JSON reatribuído.
+        c.parametros_seguradoras = {k: v for k, v in c.parametros_seguradoras.items() if k != "TOO"} or None
     for r in c.resultados:
         r.resposta_bruta = None  # traz o documento enviado à seguradora
         r.protocolo = None

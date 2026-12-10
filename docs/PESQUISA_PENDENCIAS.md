@@ -213,3 +213,97 @@ Próximo passo sugerido:
    extrato de comissões por API?
 
 Itens ainda sem pesquisa: Alembic, SPF/DKIM/DMARC.
+
+## 08/12/2026 — Item 1.1 Pottencial: etapas depois da cotação (proposta, biometria, emissão)
+
+**Resultado: não há documentação pública nova; o caminho completo já está na especificação guardada no
+projeto.** A busca na web só trouxe notícias, nenhuma página do portal de desenvolvedores.
+
+O que foi encontrado:
+
+- Na especificação local (`openapi-fianca-locaticia.json`) o fluxo inteiro já existe:
+  1. `PUT /insurance/v1/fianca-locaticia/quotes/{quote_id}` — atualizar cotação (locador, plano, pagamento);
+  2. `GET /riskobject/v1/products/fianca-locaticia/plans` — consultar planos;
+  3. `GET .../quotes/{quote_id}/draft` (minuta) e `.../letters` (carta de aprovação/recusa);
+  4. `POST /insurance/v1/fianca-locaticia/proposals`, depois `POST .../proposals/{proposal_id}/accept`,
+     com consulta e documento da proposta;
+  5. `POST /policiesmanagement/v1/policies` — emitir apólice; consulta e documento em
+     `.../fianca-locaticia/policies/{policy_id}`;
+  6. extras: reanálise de cotação recusada (`POST .../quotes/reanalysis`) e cotação de renovação.
+- A biometria facial na especificação só aparece no produto **mensalizado PF**
+  (`.../fianca-locaticia-mensalizado-pf/quotes/facial-biometrics/{quote_id}`). Não está claro se o
+  produto tradicional usado aqui também exige biometria.
+- Notícias confirmam que a Pottencial usa biometria facial do locatário em novos contratos de fiança
+  desde 2023/2024, que o portal de APIs roda sobre o gateway da Sensedia e que as apólices são registradas
+  na B3 (InsurConnect) para a SUSEP. Em nov/2026 a seguradora anunciou ajustes nos fluxos de aprovação e
+  contratação para encurtar o tempo entre cotação e emissão.
+- As condições gerais da fiança da Pottencial foram revisadas pela Lei 15.040/2024 (vale para riscos a
+  partir de 11/12/2025).
+
+Fontes:
+
+- `app/seguradoras/pottencial/referencia/openapi-fianca-locaticia.json` (consulta local)
+- https://economicnewsbrasil.com.br/2024/04/21/biometria-facial-e-utilizada-em-fianca-locaticia/
+- https://www.baguete.com.br/noticias/pottencial-adota-solucao-da-sensedia
+- https://www.b3.com.br/pt_br/noticias/b3-e-pottencial-seguradora-registram-apolices-do-seu-seguro-fianca-locaticia-junto-a-susep.htm
+- https://cqcs.com.br/noticia/pottencial-cresce-mais-de-50-em-seguro-fiancalocaticia-e-amplia-atuacao-para-pessoa-juridica/
+
+Grau de confiança: **alto** quanto às operações existentes (vêm da especificação oficial guardada);
+**baixo** sobre a biometria no produto tradicional e sobre a ordem exata exigida (só as notícias, lidas
+pelos resumos da busca).
+
+Próximo passo sugerido:
+
+1. Implementar no adapter, nessa ordem e só em homologação: atualizar cotação → enviar proposta → aceitar
+   proposta → emitir apólice → baixar documentos (o envio da contratação já tem os dados do locador).
+2. Perguntar à Pottencial: o produto tradicional exige biometria facial? Se sim, por qual operação vem o
+   link? A emissão é síncrona ou precisa de consulta periódica? Há webhook?
+3. Usar a reanálise de cotação recusada como opção no card "Alterar e cotar" das recusadas.
+
+Itens ainda sem pesquisa: Alembic, SPF/DKIM/DMARC.
+
+## 09/12/2026 — Seção 3: SPF/DKIM/DMARC do domínio remetente (e-mails pela Brevo)
+
+**Resultado: o caminho é padrão e bem documentado.** Para os e-mails do portal não caírem em spam, o domínio
+do remetente (`MAIL_FROM`) precisa estar **autenticado na Brevo**, com DKIM e um registro DMARC publicados no DNS.
+
+O que foi encontrado:
+
+- Na Brevo, o domínio é adicionado em *Senders & IP > Domains* (ou pela API `POST /v3/senders/domains`). Ela
+  devolve os registros a publicar no DNS: o código de verificação da Brevo, o **DKIM** e uma sugestão de
+  **DMARC**. Depois de publicar, aparece uma marca verde ao lado de DKIM e DMARC. A propagação pode levar até 48 h.
+- O DMARC passa pelo **DKIM alinhado**. Sem subdomínio próprio, o SPF passa pelo domínio da Brevo e não pelo
+  nosso, mas isso basta para o DMARC.
+- O endereço remetente precisa ser **do domínio autenticado ou de um subdomínio dele**. Sem DKIM, a Brevo pode
+  trocar o remetente por um endereço genérico dela (fonte de terceiro, não confirmada).
+- **Sem DMARC, a Microsoft (outlook.com, hotmail.com, live.com) marca como spam ou rejeita** (Brevo). Gmail e Yahoo
+  exigem SPF/DKIM/DMARC de quem manda em volume desde fev/2024; a Microsoft, desde 05/05/2025. O limite de "volume"
+  citado é cerca de 5.000 e-mails/dia, muito acima do portal, mas a autenticação já melhora a entrega.
+- O domínio só pode ter **um** registro DMARC. Se ele já existir (por causa do e-mail corporativo), não criar outro.
+- Se já houver SPF do e-mail corporativo, também deve existir um único registro SPF; acrescentar o da Brevo nele,
+  se for usado, em vez de criar outro.
+- Descadastro com um clique (List-Unsubscribe) é exigido para e-mail de marketing em volume; os e-mails do portal são
+  transacionais (contratação, senha), então não se aplica por enquanto.
+
+Fontes:
+
+- https://www.brevo.com/pt/ai/dkim-and-domain-setup/
+- https://www.brevo.com/pt/ai/email-deliverability-for-developers/
+- https://help.brevo.com/hc/es/articles/14925263522578-Cumplir-los-requisitos-de-Gmail-Yahoo-y-Microsoft-para-remitentes-de-email
+- https://www.suped.com/learn/dmarc/how-to-set-up-dmarc-dkim-spf-for-brevo
+- https://www.captaindns.com/pt/blog/brevo-transactional-email-technical-guide
+- https://easydmarc.com/blog/google-yahoo-microsoft-icloud/
+- https://redsift.com/guides/bulk-email-sender-requirements
+
+Grau de confiança: **alto** no procedimento geral (documentação da própria Brevo); **médio** nos detalhes de cada
+provedor (vêm de blogs de fornecedores, lidos pelos resumos da busca).
+
+Próximo passo sugerido:
+
+1. No painel da Brevo, abrir *Senders & IP > Domains* e ver se o domínio do `MAIL_FROM` já aparece como autenticado.
+2. Se não, pedir a quem cuida do DNS do domínio para publicar os registros que a Brevo mostrar, **sem** duplicar
+   SPF ou DMARC que já existam para o e-mail corporativo.
+3. Conferir com um verificador de DMARC/SPF público (só o domínio, sem dados pessoais) e mandar um e-mail de teste
+   para uma conta Gmail e uma Outlook; no Gmail, "Mostrar original" deve indicar SPF, DKIM e DMARC = PASS.
+
+Itens ainda sem pesquisa: Alembic.

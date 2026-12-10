@@ -7,7 +7,7 @@ Atualizado em 08/12/2026. Marque com `[x]` o que for concluído e registre a dat
 | # | Seguradora | Situação | Próximo passo |
 | --- | --- | --- | --- |
 | 1.1 | Pottencial | Credenciais de homologação recebidas em 08/12/2026; cotação e consulta funcionando com a API real | Programar as etapas seguintes (locador, plano, pagamento, biometria, proposta, emissão) e pedir as credenciais de produção |
-| 1.2 | Too Seguros | Aguardando a comunicação da seguradora | Receber a especificação dos endpoints de fiança e o endereço de produção. A autenticação em homologação já funciona no portal |
+| 1.2 | Too Seguros | Fiança V2 programada em 10/12/2026 a partir do guia de homologação (ficha, análise de crédito, cotação); aguardando as credenciais de homologação | Cadastrar as credenciais na conexão da corretora e fazer os testes do guia (seção 12) |
 | 1.3 | Porto Seguro | Aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor |
 | 1.4 | Tokio Marine | Sistema de API fora do ar | Continuar testando. Falta também o caminho do serviço de fiança (só o de condomínio é conhecido) |
 | 1.5 | Junto Seguros | Só faz pessoa jurídica | Testar o MCP com CNPJ |
@@ -39,6 +39,20 @@ Passos da Pottencial (1.1) quando as credenciais chegarem:
       validade do token; se o tempo de 40 a 52 s por cotação é normal; em produção, quem é o estipulante.
 - [ ] Programar as etapas seguintes: atualizar cotação (locador, plano e pagamento), biometria facial,
       carta de aprovação ou recusa, reanálise, proposta e emissão.
+
+Passos da Too (1.2) quando as credenciais chegarem:
+
+- [ ] Cadastrar em Cadastros > Corretoras > Conexões: Too / Homologação, com Client ID e Client secret. A partir
+      daí as cotações dessa corretora deixam de ser simuladas na Too. Se houver Assessor Digital, informar o
+      X-Tenant no bloco "Só para a Too Seguros".
+- [ ] Clicar em "Testar" na conexão: confere o token e uma leitura na API de fiança.
+- [ ] Cotar em dia útil, entre 8h30 e 20h: CEP de SP ou MG aprova o crédito; CEP de PE reprova. Usar os CPFs de
+      teste da Too e preencher o bloco "Dados exigidos pela Too".
+- [ ] Conferir na primeira resposta real os pontos da seção 11 do guia (rota da situação, formato da comissão e das
+      datas, formato da resposta da cotação). As opções já estão na tela da conexão.
+- [ ] Programar a contratação na Too (atualizar proposta, PDF, transmitir) e o webhook; as chamadas já existem em
+      `app/seguradoras/too/api.py`.
+- [ ] Cadastrar a mesma conexão no Render.
 
 Observações sobre a Junto (1.5), dos testes de 30/11/2026:
 

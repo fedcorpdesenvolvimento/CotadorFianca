@@ -1,0 +1,14 @@
+{# Bloco "Dados exigidos pela Too": nova cotação e "Alterar e cotar" da Too. Precisa de: dados, erros, too. #}
+{% from "partials/campo.html" import texto, selecao %}
+  <fieldset id="sec-too">
+    <legend>Dados exigidos pela Too</legend>
+    <p class="dica">A Too analisa o crédito do pretendente antes de cotar e pede estes dados na ficha. Na cotação
+      simulada não são usados; na integração real, sem eles a Too não cota (dá para completar depois em
+      "Alterar e cotar").</p>
+    <div class="linha">
+      {{ texto("too_data_nascimento", "Data de nascimento", dados, erros, "c3", "date") }}
+      {{ texto("too_renda_mensal", "Renda mensal (R$)", dados, erros, "c3", extra='data-mask="moeda" inputmode="decimal"') }}
+      {{ selecao("too_vinculo", "Vínculo empregatício", too.VINCULOS, dados, erros, "c3", vazio="Selecione") }}
+      {{ texto("too_profissao", "Profissão", dados, erros, "c3", extra='maxlength="' ~ too.PROFISSAO_MAX ~ '"') }}
+    </div>
+  </fieldset>

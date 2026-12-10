@@ -69,6 +69,7 @@ class PedidoCotacao:
     # corretora / administradora
     corretora_cnpj: str
     administradora_cnpj: str
+    corretora_razao_social: str = ""
     # condições da garantia e comerciais (percentuais de 0 a 100)
     multiplo_garantia: int = 30          # garantia de cada verba = valor mensal x este múltiplo
     imovel_habitado: bool = False        # o locatário já ocupa o imóvel
@@ -122,6 +123,9 @@ class RespostaCotacao:
 
 class SeguradoraAdapter(ABC):
     seguradora: Seguradora
+    # True = com client_id e client_secret na conexão da corretora, a seguradora deixa de ser simulada mesmo
+    # sem SEGURADORAS_REAIS (registry.adapter_da_conexao).
+    real_com_credencial: bool = False
 
     @abstractmethod
     def cotar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None) -> RespostaCotacao:

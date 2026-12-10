@@ -25,6 +25,7 @@ from ..security import (
 )
 from ..seguradoras.pottencial import PottencialAdapter
 from ..seguradoras.too import TooAdapter
+from ..seguradoras.too import formulario as form_too
 from ..services import acesso, auditoria, junto_conector
 from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
 from ..services.junto_conector import CHAVES_INTERNAS
@@ -150,7 +151,14 @@ def cor_form(request: Request, item_id: int | None = None, db: Session = Depends
         raise HTTPException(404)
     dados = {c.name: getattr(item, c.name) for c in Corretora.__table__.columns} if item else {"ativa": True}
     return render(request, "cadastros/corretora_form.html", item=item, dados=dados, erros={},
-                  seguradoras=list(Seguradora), ambientes=list(Ambiente))
+                  seguradoras=list(Seguradora), ambientes=list(Ambiente), **_ctx_conexoes(item))
+
+
+def _ctx_conexoes(item: Corretora | None) -> dict:
+    """Campos e resumo das opções da Too nas conexões (sem segredo: só o que foi escolhido)."""
+    resumo = {cr.id: form_too.resumo_conexao(descriptografar_json(cr.extras_enc))
+              for cr in (item.credenciais if item else []) if cr.seguradora == Seguradora.TOO}
+    return {"too_cx": form_too, "too_resumo": resumo}
 
 
 @router.post("/corretoras/{item_id}", dependencies=[Depends(validar_csrf)])
@@ -170,7 +178,8 @@ async def cor_salvar(request: Request, item_id: int | None = None, db: Session =
     item = db.get(Corretora, item_id) if item_id else Corretora()
     if erros:
         return render(request, "cadastros/corretora_form.html", status_code=422, item=item if item_id else None,
-                      dados=f, erros=erros, seguradoras=list(Seguradora), ambientes=list(Ambiente))
+                      dados=f, erros=erros, seguradoras=list(Seguradora), ambientes=list(Ambiente),
+                      **_ctx_conexoes(item if item_id else None))
     item.razao_social = f["razao_social"]
     item.nome_fantasia = f.get("nome_fantasia") or None
     item.cnpj = so_digitos(f["cnpj"])
@@ -227,6 +236,14 @@ async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends
         extras = {k: v for k, v in extras.items() if k not in CHAVES_INTERNAS}
         extras.update({k: atuais[k] for k in CHAVES_INTERNAS if k in atuais})
         cred.extras_enc = criptografar_json(extras)
+    if seguradora == Seguradora.TOO:
+        # Opções próprias da Too (X-Tenant e as divergências da documentação), por cima dos Extras.
+        too_extras, erro = form_too.ler_conexao(f, descriptografar_json(cred.extras_enc))
+        if erro:
+            db.rollback()
+            flash(request, erro, "erro")
+            return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
+        cred.extras_enc = criptografar_json(too_extras) if too_extras else None
     cred.ativa = f.get("ativa", "on") == "on"
     db.add(cred)
     db.commit()

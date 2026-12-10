@@ -208,6 +208,7 @@ def test_testar_conexao_too_usa_parametros_do_ambiente(client):
         "csrf_token": csrf(client, f"/cadastros/corretoras/{cor_id}")})
     _salvar_ambiente(client, token_path="/auth-teste")
     responses.post(f"{UAT}/auth-teste", json={"access_token": "abc", "token_type": "Bearer", "expires_in": 100})
+    responses.get(f"{UAT}/fianca/credito/motivos-reanalise", json=[{"codigo": 1}])
     try:
         with SessionLocal() as db:
             cred_id = db.query(CredencialSeguradora).filter_by(
@@ -215,7 +216,8 @@ def test_testar_conexao_too_usa_parametros_do_ambiente(client):
         r = client.post(f"/cadastros/credenciais/{cred_id}/testar", data={
             "voltar": "/cadastros/seguradoras/TOO", "csrf_token": csrf(client, "/cadastros/seguradoras/TOO")})
         assert r.url.path == "/cadastros/seguradoras/TOO" and "conexão OK" in r.text
-        assert len(responses.calls) == 1
+        assert responses.calls[-1].request.url.endswith("/fianca/credito/motivos-reanalise")  # confere a API de fiança
+        assert responses.calls[-1].request.headers["clientid"] == "meu-id"
     finally:
         _salvar_ambiente(client)  # volta o caminho padrão
 

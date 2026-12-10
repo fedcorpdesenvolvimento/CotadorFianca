@@ -114,6 +114,7 @@
     <textarea name="observacoes" rows="2">{{ dados.get('observacoes') or '' }}</textarea>
   </fieldset>
 
+  {% include "cotacoes/_campos_too.html" %}
   {% include "cotacoes/_campos_pottencial.html" %}
 
   <div class="acoes"><button class="btn" id="btn-enviar">Enviar cotação</button><a class="btn sec" href="/cotacoes">Cancelar</a></div>

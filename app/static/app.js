@@ -228,14 +228,16 @@
     });
   });
 
-  // Campos da Pottencial só aparecem quando ela está entre as seguradoras consultadas.
-  const secPot = document.getElementById("sec-pottencial");
-  const marcaPot = document.querySelector('input[name="seguradoras"][value="POTTENCIAL"]');
-  if (secPot && marcaPot) {
-    const mostrar = () => { secPot.hidden = !marcaPot.checked; };
-    marcaPot.addEventListener("change", mostrar);
-    mostrar();
-  }
+  // Campos próprios de uma seguradora (Pottencial, Too) só aparecem quando ela está entre as consultadas.
+  [["sec-pottencial", "POTTENCIAL"], ["sec-too", "TOO"]].forEach(([id, codigo]) => {
+    const secao = document.getElementById(id);
+    const marca = document.querySelector(`input[name="seguradoras"][value="${codigo}"]`);
+    if (secao && marca) {
+      const mostrar = () => { secao.hidden = !marca.checked; };
+      marca.addEventListener("change", mostrar);
+      mostrar();
+    }
+  });
 
   // Formulários que chamam as seguradoras (data-carregando): camada com o símbolo Fedcorp girando enquanto o
   // servidor espera as respostas. A camada cobre a tela, o que também evita o clique duplo.

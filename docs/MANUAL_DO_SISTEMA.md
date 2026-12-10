@@ -86,10 +86,24 @@ o cadastro do cliente).
    conta), parcelas, os múltiplos das coberturas de danos, multa e pintura, e cobertura nacional. Em branco,
    vale o que está cadastrado na conexão da corretora com a Pottencial. A comissão só aparece para o
    Administrador; o estipulante não aparece para o usuário Cliente.
+   Com a Too marcada, aparece o bloco **"Dados exigidos pela Too"**: data de nascimento, renda mensal,
+   vínculo empregatício e profissão do pretendente. A Too analisa o crédito antes de cotar e só cota com
+   esses dados; se faltarem, o quadro da Too avisa e dá para completar em "Alterar e cotar".
 8. Envie. Enquanto as seguradoras respondem, a tela mostra o símbolo da Fedcorp girando e o tempo
    decorrido. A Pottencial leva cerca de 40 a 50 segundos: aguarde sem fechar nem recarregar a página.
 
 A Junto Seguros só atende pessoa jurídica: com CPF ela fica desabilitada.
+
+**Too Seguros.** Enquanto a corretora não tiver a conexão da Too com Client ID e Client secret, a Too é
+simulada. Com as credenciais cadastradas (Cadastros > Corretoras > Conexões), as cotações passam a ir para a
+Too. A Too primeiro analisa o crédito do pretendente:
+
+- se a análise automática responder em poucos segundos, a cotação já aparece no quadro;
+- se cair na mesa de crédito (até 2 horas úteis), o quadro fica "Em análise" e o sistema consulta sozinho,
+  avisando no sino quando houver resposta;
+- crédito pré-aprovado traz o aviso de que o locatário precisa fazer a biometria facial antes da contratação.
+
+A homologação da Too só funciona de segunda a sexta, das 8h30 às 20h.
 
 ### Resultado e PDF
 

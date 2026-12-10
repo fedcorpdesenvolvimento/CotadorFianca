@@ -14,6 +14,7 @@ from ..config import get_settings
 from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
 from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, SeguradoraComercial, agora
 from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
+from ..seguradoras.registry import adapter_da_conexao
 from . import ajustes_seguradora
 from .conexoes import ambiente_ativo, montar_conexao
 
@@ -34,6 +35,7 @@ def montar_pedido(c: Cotacao) -> PedidoCotacao:
         cob_danos_imovel=c.cob_danos_imovel, cob_multa_contratual=c.cob_multa_contratual,
         cob_pintura_interna=c.cob_pintura_interna,
         corretora_cnpj=c.corretora.cnpj, administradora_cnpj=c.administradora.cnpj,
+        corretora_razao_social=c.corretora.razao_social or "",
         multiplo_garantia=c.multiplo_garantia or 30, imovel_habitado=bool(c.imovel_habitado),
         desconto_pct=c.desconto_pct or Decimal(0), agravo_pct=c.agravo_pct or Decimal(0),
         parametros_seguradoras=dict(c.parametros_seguradoras or {}),
@@ -80,7 +82,7 @@ def _executar(seguradora: Seguradora, pedido: PedidoCotacao, cred: CredencialCon
               protocolo: str | None = None) -> RespostaCotacao:
     """Primeira chamada: cotar. Com `protocolo` (consulta periódica): consultar a cotação que já existe."""
     try:
-        adapter = get_adapter(seguradora)
+        adapter = adapter_da_conexao(get_adapter(seguradora), seguradora, cred)
         return adapter.consultar(pedido, cred, protocolo) if protocolo else adapter.cotar(pedido, cred)
     except Exception as exc:  # falha técnica vira ERRO, não derruba as outras seguradoras
         # Só o tipo do erro: a mensagem e o traceback podem conter dados do pedido (LGPD).

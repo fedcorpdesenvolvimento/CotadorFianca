@@ -45,10 +45,14 @@ class TooSegurosClient:
         config: TooSegurosConfig,
         session: requests.Session | None = None,
         token_provider: TokenProvider | None = None,
+        default_headers: dict[str, str] | None = None,
     ):
         self.config = config
         self.session = session or _build_session()
         self.tokens = token_provider or TokenProvider(config, session=self.session)
+        # Cabeçalhos enviados em toda chamada de negócio (a API de fiança exige clientid/clientsecret
+        # além do Bearer, e X-Tenant quando a corretora tem Assessor Digital). Nunca vão para o log.
+        self.default_headers = dict(default_headers or {})
 
     @classmethod
     def from_env(cls) -> "TooSegurosClient":
@@ -84,6 +88,8 @@ class TooSegurosClient:
     def _send(self, method: str, path: str, force_refresh: bool, **kwargs: Any) -> requests.Response:
         token = self.tokens.get_token(force_refresh=force_refresh)
         headers = dict(kwargs.pop("headers", None) or {})
+        for nome, valor in self.default_headers.items():
+            headers.setdefault(nome, valor)
         headers.setdefault("Accept", "application/json")
         headers["Authorization"] = f"{token.token_type} {token.value}"
         headers.setdefault("X-Correlation-Id", str(uuid.uuid4()))

@@ -26,7 +26,7 @@ Grupo Fedcorp e as administradoras (imobiliárias) clientes.
 | Código | Seguradora | Situação da integração |
 | --- | --- | --- |
 | `PORTO` | Porto Seguro | Pendente — aguardando documentação da API |
-| `TOO` | Too Seguros | **Autenticação pronta** (OAuth2 client_credentials); endpoint de cotação pendente |
+| `TOO` | Too Seguros | **Fiança V2 programada** (ficha → análise de crédito → cotação); aguardando as credenciais de homologação |
 | `POTTENCIAL` | Pottencial | **Cotação e consulta funcionando na homologação** (API REST, testes reais em 08/12/2026); faltam as etapas de contratação |
 | `TOKIO` | Tokio Marine | Pendente |
 | `JUNTO` | Junto Seguros | **Conexão com o conector MCP pronta** (login OAuth, listar/chamar ferramentas); cotação a mapear |
@@ -45,8 +45,18 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
 - O diagrama da Too fala em "URL de callback": não se aplica a client_credentials.
 - Client em `app/seguradoras/too/cliente/` (cache de token thread-safe, retry em 429/5xx,
   renovação em 401, POST nunca repetido automaticamente).
-- Pendências com a Too: URL de produção, especificação dos endpoints de fiança, rate limit,
-  allowlist de IP, idempotência em POST.
+- Fiança V2 (guia em `docs/guia-testes-homologacao-fianca-too-v2.md`):
+  - fluxo da cotação: ficha → análise de crédito → situação → (8/16) cotação + formas de pagamento;
+  - em análise, a consulta periódica acompanha pelo número da proposta (`protocolo`);
+  - uma função por passo em `too/api.py`;
+  - dados do pretendente no bloco "Dados exigidos pela Too" (`too/formulario.py`);
+  - opções para as divergências da documentação nos Extras da conexão (bloco "Só para a Too Seguros").
+- **Simulada × real:** com Client ID e Client secret na conexão da corretora, a Too deixa de ser simulada
+  (`real_com_credencial` + `registry.adapter_da_conexao`), sem `SEGURADORAS_REAIS`. Os testes apagam as
+  conexões da Too ao fim de cada teste (`tests/conftest.py`).
+- Produção `https://open-api.tooseguros.com.br`, desativada até a homologação terminar. A homologação
+  funciona de segunda a sexta, das 8h30 às 20h.
+- Pendências com a Too: credenciais e os pontos da seção 11 do guia.
 
 ### Junto Seguros (conector MCP)
 

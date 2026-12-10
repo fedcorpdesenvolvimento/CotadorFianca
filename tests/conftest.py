@@ -52,6 +52,21 @@ def _app():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _sem_conexao_too_real():
+    """Conexão da Too com client_id e client_secret faz a Too deixar de ser simulada (registry.adapter_da_conexao).
+    Cada teste que cria uma começa e termina sem ela, para não mandar as cotações dos outros testes à API."""
+    yield
+    from app.enums import Seguradora
+    from app.database import SessionLocal
+    from app.models import CredencialSeguradora
+    from app.seguradoras.too import adapter as too_adapter
+    with SessionLocal() as db:
+        db.query(CredencialSeguradora).filter_by(seguradora=Seguradora.TOO).delete()
+        db.commit()
+    too_adapter._tokens.clear()
+
+
 @pytest.fixture
 def client():
     with TestClient(app) as c:

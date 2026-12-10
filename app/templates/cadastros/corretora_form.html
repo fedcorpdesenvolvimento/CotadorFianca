@@ -26,7 +26,7 @@
   <table class="grade" style="margin-bottom:16px">
     <thead><tr><th>Seguradora</th><th>Ambiente</th><th>Base URL</th><th>Client ID</th><th>Cód. corretor</th><th>Segredo</th><th>Situação</th><th></th></tr></thead>
     <tbody>{% for cr in item.credenciais|sort(attribute='seguradora.value') %}
-      <tr><td>{{ cr.seguradora.rotulo }}</td><td>{{ cr.ambiente.rotulo }}</td><td class="dica">{{ cr.base_url or 'do cadastro da seguradora' }}</td>
+      <tr><td>{{ cr.seguradora.rotulo }}{% if cr.id in too_resumo %}<br><span class="dica">{{ too_resumo[cr.id] }}</span>{% endif %}</td><td>{{ cr.ambiente.rotulo }}</td><td class="dica">{{ cr.base_url or 'do cadastro da seguradora' }}</td>
         <td>{{ cr.client_id or '' }}</td><td>{{ cr.codigo_corretor or '' }}</td>
         <td>{{ '••••••• (salvo)' if cr.client_secret_enc else '—' }}</td>
         <td><span class="tag {{ 'ok' if cr.ativa else 'inativo' }}">{{ 'Ativa' if cr.ativa else 'Inativa' }}</span></td>
@@ -49,6 +49,21 @@
         <div class="c4"><label>Client secret / senha</label><input type="password" name="client_secret" autocomplete="new-password"></div>
         <div class="c4"><label>Código do corretor na seguradora</label><input type="text" name="codigo_corretor"></div>
         <div class="c12"><label>Extras (JSON, opcional — ex.: {"produto": "123", "subscription_key": "..."})</label><textarea name="extras" rows="2"></textarea></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Só para a Too Seguros</legend>
+      <p class="dica">Com Client ID e Client secret preenchidos, as cotações desta corretora deixam de ser simuladas na
+        Too e vão para a API (homologação ou produção, conforme o ambiente). Os campos abaixo valem só para a Too;
+        em branco, mantêm o que já estava. As opções existem porque a documentação da Too diverge nesses pontos
+        (guia de homologação, seção 11): a primeira de cada lista é a do guia V2.</p>
+      <div class="linha">
+        <div class="c4"><label>X-Tenant (CNPJ, só com Assessor Digital)</label><input type="text" name="too_cx_x_tenant" data-mask="cpfcnpj" inputmode="numeric" autocomplete="off"></div>
+        <div class="c4"><label class="check" style="margin-top:26px"><input type="checkbox" name="too_cx_sem_tenant"> Sem Assessor Digital (remover X-Tenant)</label></div>
+        <div class="c4"><label>Espera pela análise ao cotar (segundos)</label><input type="number" name="too_cx_espera" min="0" max="{{ too_cx.ESPERA_MAX }}" placeholder="20"></div>
+        {% for chave, rotulo, opcoes in too_cx.OPCOES_CONEXAO %}
+        <div class="c4"><label>{{ rotulo }}</label><select name="too_cx_{{ chave }}"><option value="">Manter</option>{% for valor, texto in opcoes %}<option value="{{ valor }}">{{ texto }}{{ ' — padrão' if loop.first }}</option>{% endfor %}</select></div>
+        {% endfor %}
       </div>
     </fieldset>
     <button class="btn">Salvar conexão</button>

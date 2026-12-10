@@ -22,7 +22,7 @@ consulta as seguradoras em paralelo, mostra o resultado de cada uma e gera um PD
 
 | Código | Seguradora | Como conecta | O que funciona hoje | O que falta |
 | --- | --- | --- | --- | --- |
-| `TOO` | Too Seguros | API REST, OAuth2 client_credentials | Autenticação em homologação (teste de conexão) | Especificação dos endpoints de fiança; URL de produção |
+| `TOO` | Too Seguros | API REST, OAuth2 client_credentials | Fiança V2 programada: ficha, análise de crédito, situação, cotação e formas de pagamento (seção 6.1); deixa de ser simulada assim que a conexão tem as credenciais | Credenciais de homologação; testes reais; contratação e emissão (passos 7 a 15) |
 | `JUNTO` | Junto Seguros | Conector MCP, OAuth2 com login no navegador | Conexão real da Peaga; fluxo tomador → limite → cotação; só pessoa jurídica | A Junto indicar a operação que cota Fiança Locatícia (seção 6.2) |
 | `TOKIO` | Tokio Marine | A definir | Nada | Caminho e layout da API de fiança |
 | `ALLIANZ` | Allianz | A definir | Nada | Caminho e layout da API de fiança |
@@ -315,8 +315,64 @@ Comportamento do client (`app/seguradoras/too/cliente/`):
 
 Onde entram as credenciais: conexão da corretora, campos Client ID e Client secret.
 
-Pendências com a Too: URL de produção, especificação dos endpoints de fiança, limite de
-requisições, liberação de IP, idempotência em POST.
+**Fiança Locatícia V2 (10/12/2026).** Roteiro completo em `docs/guia-testes-homologacao-fianca-too-v2.md`.
+Produção: `https://open-api.tooseguros.com.br`, criada **desativada** no cadastro de seguradoras até a
+homologação terminar.
+
+- **Simulada × real:** a Too deixa de ser simulada para uma corretora assim que a conexão dela tem Client ID e
+  Client secret (`real_com_credencial` no adapter, `registry.adapter_da_conexao`), sem precisar de
+  `SEGURADORAS_REAIS`. Conexão em ambiente desativado não conta.
+- **Cabeçalhos das chamadas de negócio:** `Authorization: Bearer`, `clientid`, `clientsecret` e, só com Assessor
+  Digital, `X-Tenant` (CNPJ). O token fica em cache entre as cotações.
+- **Fluxo na cotação** (`too/adapter.py`; uma função por passo em `too/api.py`):
+  1. ficha (passo 1);
+  2. enviar para análise (passo 3);
+  3. situação (passo 4), esperando até 20 s pela análise automática;
+  4. com a situação 16 (pré-aprovada) ou 8 (aprovada): cotação (passo 5) e formas de pagamento (passo 6).
+  O número da proposta fica em `protocolo` (`proposta/cotação`). Em análise (1, 2, 5) ou pendenciada (7), o
+  card fica "Em análise" e a consulta periódica chama `consultar`, que só lê a situação, sem outra ficha.
+  Reprovada (6, 15), expirada ou cancelada vira RECUSADA com o motivo.
+- **Regras conferidas antes de chamar a Too** (viram RECUSADA com o motivo):
+  - só pessoa física;
+  - garantia de 12, 15, 18, 24 ou 30 vezes (vai como `periodoIndenitario`);
+  - contrato de 4 a 60 meses;
+  - aluguel de pelo menos R$ 200 e aluguel + encargos até R$ 24.999;
+  - encargo informado de pelo menos R$ 15;
+  - índices aceitos (IPC, INCC e IPC-FGV não existem na Too).
+
+  A comissão (cadastro comercial) deve estar entre 10% e 40%.
+- **Coberturas opcionais:** danos ao imóvel, multa e pintura interna vão com valor igual ao aluguel ou zero.
+  Danos a móveis e pintura externa, zero.
+- **Dados do pretendente** que a ficha exige e a cotação geral não tem (nascimento, renda, vínculo, profissão):
+  bloco "Dados exigidos pela Too" (`too/formulario.py`), gravado em `parametros_seguradoras["TOO"]` e
+  removido na anonimização.
+- **Divergências da documentação da Too** (seção 11 do guia), escolhidas por conexão na tela da corretora
+  (bloco "Só para a Too Seguros", gravado nos Extras), com o padrão do guia V2:
+  - rota da situação com ou sem `/v3`;
+  - PDF da cotação por POST ou GET;
+  - comissão como fração (0.15) ou percentual (15);
+  - data `aaaa-mm-dd` ou `aaaa/mm/dd`;
+  - encargos zerados enviados ou omitidos;
+  - segundos de espera pela análise.
+- **Resposta da cotação:** a V2 não tem especificação publicada. A leitura segue a V1
+  (`too/referencia/api/openapi-v1.yaml`):
+  - `numeroCotacao`;
+  - `condicoesPagamento.premioBrutoTotal` e `quantidadeParcelas`;
+  - `coberturas[]`: `tipo`, `verba`, `periodoIndenitario` e `contratada`.
+
+  Os campos são procurados em qualquer nível. Conferir com a primeira resposta real da homologação.
+- **Horário:** a homologação funciona de segunda a sexta, das 8h30 às 20h. Fora disso, o erro de conexão
+  avisa o horário.
+- **Ainda não ligados à tela** (já existem em `too/api.py`):
+  - anexar documentos;
+  - reanálise e pendência;
+  - PDF da cotação com o link da biometria;
+  - contratação (atualizar proposta, PDF, transmitir);
+  - apólice, parcelas e boletos;
+  - webhook.
+
+Pendências com a Too: as credenciais de homologação e os 18 pontos da seção 11 do guia (rota da situação,
+formato da comissão e das datas, `scope`, mTLS, limite de requisições, webhook etc.).
 
 ### 6.2 Junto Seguros (conector MCP)
 

@@ -21,6 +21,7 @@ from ..security import administradoras_permitidas, exigir_admin, exigir_operacao
 from ..config import get_settings
 from ..seguradoras import pagamento
 from ..seguradoras.pottencial import formulario as form_pottencial
+from ..seguradoras.too import formulario as form_too
 from ..services import acesso, ajustes_seguradora, auditoria, comissoes, email, retencao
 from ..services.cotacao_service import processar_cotacao, recotar_seguradora
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
@@ -50,7 +51,7 @@ def _ctx_form(db: Session, usuario: Usuario) -> dict:
         componentes=COMPONENTES_LOCACAO, opcionais=COBERTURAS_OPCIONAIS, seguradoras=list(Seguradora),
         multiplos=MULTIPLOS_GARANTIA, multiplo_padrao=MULTIPLO_GARANTIA_PADRAO,
         pot=form_pottencial, pot_comissao=usuario.perfil in PERFIS_FINANCEIRO,
-        pot_estipulante=usuario.perfil != Perfil.CLIENTE,
+        pot_estipulante=usuario.perfil != Perfil.CLIENTE, too=form_too,
     )
 
 
@@ -184,6 +185,12 @@ def _validar(form, usuario: Usuario, db: Session) -> tuple[dict, dict]:
         e.update(erros_pot)
         if params:
             f["parametros_seguradoras"][Seguradora.POTTENCIAL.value] = params
+    # Dados do pretendente para a ficha de crédito da Too: só contam se ela for consultada.
+    if Seguradora.TOO.value in validas:
+        params, erros_too = form_too.ler(f)
+        e.update(erros_too)
+        if params:
+            f["parametros_seguradoras"][Seguradora.TOO.value] = params
     return f, e
 
 
@@ -568,7 +575,8 @@ def _tela_ajustar(request: Request, c: Cotacao, r: CotacaoResultado, usuario: Us
     return render(request, "cotacoes/ajustar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
                   multiplos=MULTIPLOS_GARANTIA, opcionais=COBERTURAS_OPCIONAIS, pot=form_pottencial,
                   pot_comissao=usuario.perfil in PERFIS_FINANCEIRO, pot_estipulante=usuario.perfil != Perfil.CLIENTE,
-                  e_pottencial=r.seguradora == Seguradora.POTTENCIAL)
+                  e_pottencial=r.seguradora == Seguradora.POTTENCIAL, too=form_too,
+                  e_too=r.seguradora == Seguradora.TOO)
 
 
 @router.get("/{cotacao_id}/seguradoras/{codigo}/alterar")
@@ -588,6 +596,12 @@ def ajustar_form(cotacao_id: int, codigo: str, request: Request, db: Session = D
         if usuario.perfil == Perfil.CLIENTE:
             params.pop("estipulante_cnpj", None)
         dados |= {form_pottencial.PREFIXO + k: v for k, v in params.items()}
+    elif r.seguradora == Seguradora.TOO:
+        params = dict((c.parametros_seguradoras or {}).get(r.seguradora.value) or {})
+        params.pop(ajustes_seguradora.CHAVE, None)
+        if params.get("renda_mensal"):
+            params["renda_mensal"] = f"{Decimal(params['renda_mensal']):.2f}".replace(".", ",")
+        dados |= {form_too.PREFIXO + k: v for k, v in params.items()}
     return _tela_ajustar(request, c, r, usuario, dados, {})
 
 
@@ -617,6 +631,10 @@ async def ajustar(cotacao_id: int, codigo: str, request: Request, db: Session = 
             preservar = [k for k, pode in (("comissao_pct", pode_comissao), ("estipulante_cnpj", pode_estipulante))
                          if not pode and k in params]
             params = {**pot, **{k: params[k] for k in preservar}}
+        elif s == Seguradora.TOO:
+            too, erros_too = form_too.ler({k: str(v).strip() for k, v in form.items()})
+            erros |= erros_too
+            params = too
         if erros:
             dados = {k: str(v).strip() for k, v in form.items()}
             return _tela_ajustar(request, c, r, usuario, dados, erros, status=422)

@@ -20,7 +20,16 @@ AMBIENTES_PADRAO: dict[tuple[Seguradora, Ambiente], dict] = {
         "timeout_segundos": TIMEOUT_PADRAO,
         "token_skew_segundos": TOKEN_SKEW_PADRAO,
         "observacoes": "UAT. OAuth 2.0 client_credentials (Basic clientId:clientSecret). "
-                       "Endpoint de cotação aguardando especificação da Too.",
+                       "Fiança Locatícia V2: seg. a sex., 8h30 às 20h (Brasília).",
+    },
+    # Produção só depois da homologação (credenciais de produção são pedidas em outro chamado).
+    (Seguradora.TOO, Ambiente.PRODUCAO): {
+        "base_url": "https://open-api.tooseguros.com.br",
+        "token_path": "/authentication",
+        "timeout_segundos": TIMEOUT_PADRAO,
+        "token_skew_segundos": TOKEN_SKEW_PADRAO,
+        "ativo": False,
+        "observacoes": "Desativado até a homologação terminar. As credenciais de produção são outras.",
     },
     # Conector MCP: não usa caminho de token; o login é feito pelo botão "Conectar".
     (Seguradora.JUNTO, Ambiente.PRODUCAO): {
@@ -53,7 +62,8 @@ AMBIENTES_PADRAO: dict[tuple[Seguradora, Ambiente], dict] = {
 
 # O que cada integração real já faz (exibido no cadastro de seguradoras).
 SITUACAO_INTEGRACAO: dict[Seguradora, str] = {
-    Seguradora.TOO: "Autenticação pronta (teste de conexão); cotação aguardando especificação",
+    Seguradora.TOO: ("Fiança V2 programada (ficha, análise de crédito, situação e cotação), aguardando as "
+                     "credenciais de homologação; com client_id e client_secret na conexão, deixa de ser simulada"),
     Seguradora.POTTENCIAL: "Cotação e consulta funcionando na homologação (testadas em 08/12/2026); faltam as etapas de contratação",
     Seguradora.JUNTO: "Conector MCP conectado, mas sem operação para Fiança Locatícia (grupo Financeiro); aguardando a Junto",
 }
