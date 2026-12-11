@@ -10,10 +10,11 @@
     <td>{{ u.ultimo_login|dt('%d/%m/%Y %H:%M') if u.ultimo_login else 'nunca' }}</td>
     <td><span class="tag {{ 'ok' if u.ativo else 'inativo' }}">{{ 'Ativo' if u.ativo else 'Inativo' }}</span>
       {% if u.id in bloqueados %}<span class="tag inativo">Bloqueado até {{ u.bloqueado_ate|dt('%H:%M') }}</span>
-      {% elif u.tentativas_login %}<span class="dica">{{ u.tentativas_login }} tentativa(s) inválida(s)</span>{% endif %}</td>
+      {% elif u.tentativas_login %}<span class="dica">{{ u.tentativas_login }} tentativa(s) inválida(s)</span>{% endif %}
+      {% if u.senha_revertida_em %}<span class="tag inativo" title="O usuário disse &quot;Não fui eu&quot; para uma troca de senha em {{ u.senha_revertida_em|dt('%d/%m/%Y %H:%M') }}. O Esqueci minha senha fica travado até a TI desbloquear.">Senha revertida</span>{% endif %}</td>
     <td class="acoes"><a class="btn peq sec" href="/cadastros/usuarios/{{ u.id }}">Editar</a>
       {% if u.ativo %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/enviar-acesso" onsubmit="return confirm('Enviar a este usuário um e-mail com o link do portal para definir a senha?')"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq sec">Enviar acesso</button></form>{% endif %}
-      {% if u.id in bloqueados %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/desbloquear"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq">Desbloquear</button></form>{% endif %}</td></tr>
+      {% if u.id in bloqueados or (u.senha_revertida_em and usuario.perfil.value == 'ADMIN') %}<form method="post" action="/cadastros/usuarios/{{ u.id }}/desbloquear"{% if u.senha_revertida_em %} onsubmit="return confirm('Liberar o Esqueci minha senha desta conta? Faça isso só depois de analisar a reversão.')"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn peq">Desbloquear</button></form>{% endif %}</td></tr>
   {% endfor %}</tbody>
 </table>
 </div>

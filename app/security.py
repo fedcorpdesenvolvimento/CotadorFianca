@@ -17,12 +17,41 @@ from .enums import (
     PERFIS_CADASTROS, PERFIS_FINANCEIRO, PERFIS_GESTAO_USUARIOS, PERFIS_OPERACAO, PERFIS_RELATORIOS, Perfil,
 )
 from .models import Administradora, Usuario
+from .services import contexto
 
 
 # ---------------- senhas ----------------
 
 def hash_senha(senha: str) -> str:
     return bcrypt.hashpw(senha.encode(), bcrypt.gensalt()).decode()
+
+
+SENHA_MINIMA = 8
+SENHA_MAXIMA_BYTES = 72  # limite do bcrypt: o que passar disso seria ignorado
+SENHAS_COMUNS = {
+    "12345678", "123456789", "1234567890", "password", "password1", "senha123", "senha1234", "mudar123",
+    "qwerty123", "abc12345", "abcd1234", "admin123", "fedcorp1", "fedcorp123", "fianca123", "11111111",
+    "00000000", "iloveyou", "brasil123", "a1b2c3d4", "trocar123", "teste123", "teste1234",
+}
+
+
+def problema_na_senha(senha: str, email: str = "", senha_atual_hash: str | None = None) -> str | None:
+    """Regra única de senha (redefinição e cadastro). Devolve a mensagem do problema ou None se está boa."""
+    if len(senha) < SENHA_MINIMA:
+        return f"A senha precisa ter no mínimo {SENHA_MINIMA} caracteres."
+    if len(senha.encode()) > SENHA_MAXIMA_BYTES:
+        return f"A senha pode ter no máximo {SENHA_MAXIMA_BYTES} caracteres."
+    if not any(c.isalpha() for c in senha) or not any(c.isdigit() for c in senha):
+        return "A senha precisa ter letras e números."
+    minuscula = senha.lower()
+    if minuscula in SENHAS_COMUNS or len(set(minuscula)) < 4:
+        return "Senha fácil demais de adivinhar. Escolha outra."
+    usuario_email = (email or "").split("@")[0].lower()
+    if len(usuario_email) >= 4 and usuario_email in minuscula:
+        return "A senha não pode conter o seu e-mail."
+    if senha_atual_hash and verificar_senha(senha, senha_atual_hash):
+        return "A nova senha precisa ser diferente da atual."
+    return None
 
 
 def verificar_senha(senha: str, senha_hash: str) -> bool:
@@ -108,6 +137,7 @@ def usuario_atual(request: Request, db: Session = Depends(get_db)) -> Usuario:
         raise NaoAutenticado()
     _ = usuario.administradora  # carrega já: páginas de erro renderizam após a sessão fechar
     request.state.usuario = usuario  # disponível para os templates
+    contexto.definir_usuario(usuario)  # a auditoria das chamadas às seguradoras sabe quem disparou
     return usuario
 
 

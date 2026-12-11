@@ -20,6 +20,8 @@ from urllib.parse import urlencode
 
 import requests
 
+from .. import eventos
+
 TIMEOUT = 30
 VERSAO_PROTOCOLO = "2025-06-18"
 
@@ -64,14 +66,22 @@ def descobrir(mcp_url: str, session: requests.Session | None = None) -> dict:
 
 def registrar_cliente(meta: dict, redirect_uri: str, nome: str, session: requests.Session | None = None) -> dict:
     """Registro dinâmico (DCR). A Junto expira o registro; refazer a cada nova conexão."""
-    resp = (session or requests).post(meta["registration_endpoint"], timeout=TIMEOUT, json={
-        "client_name": nome, "redirect_uris": [redirect_uri],
-        "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
-        "token_endpoint_auth_method": "client_secret_post",
-    })
-    dados = _json(resp, "Registro do portal na Junto")
-    if not dados.get("client_id"):
-        raise JuntoMcpError("Registro na Junto não devolveu client_id.")
+    relogio, url = eventos.Cronometro(), meta["registration_endpoint"]
+    try:
+        resp = (session or requests).post(url, timeout=TIMEOUT, json={
+            "client_name": nome, "redirect_uris": [redirect_uri],
+            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+            "token_endpoint_auth_method": "client_secret_post",
+        })
+        dados = _json(resp, "Registro do portal na Junto")
+        if not dados.get("client_id"):
+            raise JuntoMcpError("Registro na Junto não devolveu client_id.")
+    except (requests.RequestException, JuntoMcpError) as exc:
+        eventos.evento("JUNTO", eventos.CLIENTE_REGISTRADO, eventos.FALHA, url, None, relogio,
+                       getattr(exc, "status_code", None), "registro dinâmico (DCR)", type(exc).__name__)
+        raise
+    eventos.evento("JUNTO", eventos.CLIENTE_REGISTRADO, eventos.OK, url, dados["client_id"], relogio,
+                   resp.status_code, "registro dinâmico (DCR)")
     return dados
 
 
@@ -89,11 +99,25 @@ def url_autorizacao(meta: dict, client_id: str, redirect_uri: str, challenge: st
 
 
 def _pedir_token(token_endpoint: str, dados: dict, session: requests.Session | None) -> dict:
-    resp = (session or requests).post(token_endpoint, data=dados, timeout=TIMEOUT,
-                                      headers={"Accept": "application/json"})
-    tokens = _json(resp, "Token da Junto")
-    if not tokens.get("access_token"):
-        raise JuntoMcpError("A Junto não devolveu access_token.")
+    """Pede o token e emite o evento de auditoria (sem token nem segredo)."""
+    renovacao = dados.get("grant_type") == "refresh_token"
+    tipo = eventos.TOKEN_RENOVADO if renovacao else eventos.TOKEN_OBTIDO
+    motivo = "renovação pelo refresh_token" if renovacao else "login OAuth (authorization_code + PKCE)"
+    relogio = eventos.Cronometro()
+    try:
+        resp = (session or requests).post(token_endpoint, data=dados, timeout=TIMEOUT,
+                                          headers={"Accept": "application/json"})
+        tokens = _json(resp, "Token da Junto")
+        if not tokens.get("access_token"):
+            raise JuntoMcpError("A Junto não devolveu access_token.", resp.status_code)
+    except (requests.RequestException, JuntoMcpError) as exc:
+        status = getattr(exc, "status_code", None)
+        recusado = status in (400, 401, 403)
+        eventos.evento("JUNTO", eventos.TOKEN_RECUSADO if recusado else eventos.TOKEN_FALHA,
+                       eventos.RECUSADO if recusado else eventos.FALHA, token_endpoint, dados.get("client_id"),
+                       relogio, status, motivo, type(exc).__name__)
+        raise
+    eventos.evento("JUNTO", tipo, eventos.OK, token_endpoint, dados.get("client_id"), relogio, resp.status_code, motivo)
     try:
         validade = int(tokens.get("expires_in") or 3600)
     except (TypeError, ValueError):

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}Não fui eu · {{ app_name }}{% endblock %}
+{% block publico %}
+<div class="login card">
+  <h1>Troca de senha</h1>
+  {% if feito %}
+    <div class="flash ok">Pronto. A troca de senha foi desfeita e a equipe de tecnologia da Fedcorp foi avisada.</div>
+    {% if restaurada %}
+    <p>A sua senha <b>anterior</b> voltou a valer. Todos os acessos abertos com a senha nova foram encerrados.</p>
+    {% else %}
+    <p>Como a senha já tinha sido trocada de novo depois, por segurança a conta ficou <b>sem senha válida</b>.
+      Todos os acessos abertos foram encerrados.</p>
+    {% endif %}
+    <p>O "Esqueci minha senha" desta conta fica bloqueado até a equipe de TI analisar o caso. Se precisar entrar
+      antes disso, fale com o suporte de TI da Fedcorp.</p>
+    <p>Troque também a senha do seu e-mail: quem pediu a redefinição pode ter acesso à sua caixa de entrada.</p>
+    <p style="text-align:center"><a href="/login">Ir para o login</a></p>
+  {% elif not valido %}
+    <div class="flash erro">Link inválido, vencido ou já utilizado.</div>
+    <p>Se você não reconhece uma troca de senha da sua conta, fale com o suporte de TI da Fedcorp.</p>
+    <p style="text-align:center"><a href="/login">Ir para o login</a></p>
+  {% else %}
+    {% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
+    <p>Você está informando que <b>não reconhece</b> a última troca de senha da sua conta. Ao confirmar:</p>
+    <ul>
+      <li>a troca é desfeita e todos os acessos abertos são encerrados;</li>
+      <li>a equipe de tecnologia da Fedcorp é avisada na hora;</li>
+      <li>o "Esqueci minha senha" desta conta fica bloqueado até a TI analisar.</li>
+    </ul>
+    <form method="post" action="/senha/reverter">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <button class="btn" style="width:100%">Não fui eu: desfazer a troca</button>
+    </form>
+    <p class="dica" style="text-align:center">Foi você? Então feche esta página; nada muda.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -611,6 +611,36 @@ Segurança e LGPD já aplicadas:
   10 trocas de senha por IP em 15 minutos.
 - Ao trocar a senha, os logins antigos do usuário caem: a sessão guarda uma marca da senha
   (`security.marca_da_sessao`) conferida a cada requisição.
+- **Só o link mais recente vale:** um pedido novo invalida os links de redefinição anteriores; redefinir
+  a senha invalida todos os links de redefinição e de boas-vindas da conta (`acesso.invalidar_tokens`).
+- **Regra de senha única** (`security.problema_na_senha`, usada na redefinição e no cadastro): mínimo de
+  8 caracteres, máximo de 72 bytes (limite do bcrypt), letras e números, fora de uma lista de senhas
+  óbvias, sem o e-mail do usuário e diferente da senha atual.
+- Páginas com token na URL respondem `Referrer-Policy: no-referrer`.
+- Todo pedido fica na auditoria com IP e navegador, inclusive para e-mail sem cadastro (sem guardar o que
+  foi digitado), limite atingido e usuário inativo (resultado `RECUSADO`).
+
+**"Foi você?" e "Não fui eu"** (`services/acesso.py`, `GET/POST /senha/reverter`)
+
+- Toda troca de senha (pelo "Esqueci minha senha" ou pelo cadastro de usuários) põe na fila um aviso ao
+  dono da conta com data, meio, IP e navegador da troca e o botão **"Não fui eu"**. O primeiro acesso
+  (boas-vindas) não gera aviso: não havia senha conhecida a proteger.
+- O link vale 7 dias e uma vez (`reset_senha`, tipo `REVERTER`). Ele guarda o hash bcrypt da senha
+  anterior, a marca da senha nova e o IP/navegador da troca; o hash é apagado assim que o link é usado,
+  e a retenção diária apaga links usados ou vencidos.
+- O GET só mostra a confirmação (leitores de e-mail abrem links sozinhos); a reversão é o POST, com CSRF
+  e limite de 10 por IP em 15 minutos. Ao confirmar:
+  - se a senha ainda é a definida naquela troca, a **senha anterior volta a valer**; se já mudou de novo,
+    a conta fica com uma senha aleatória que ninguém conhece (travada);
+  - todos os logins abertos caem e todos os outros links da conta deixam de valer;
+  - `usuarios.senha_revertida_em` é preenchido: o "Esqueci minha senha" não envia link para a conta
+    (`SENHA_PEDIDO_BLOQUEADO`), o "Enviar acesso" é recusado e só um `ADMIN` define a senha;
+  - a equipe de TI recebe um alerta (`EMAIL_TI_SEGURANCA`, padrão suporte.ti@, ti@ e
+    desenvolvimento@grupofedcorp.com.br) com usuário, perfil, administradora, IP e navegador da troca e da
+    reversão, e o link para a trilha de auditoria;
+  - a auditoria registra `SENHA_REVERTIDA`.
+- Só `ADMIN` libera a conta, pelo botão **Desbloquear** da lista de usuários (a lista mostra
+  "Senha revertida"). O gestor `CLIENTE` libera só o bloqueio por tentativas de login.
 
 **Boas-vindas ao criar usuário** (`routers/cadastros.py`)
 
@@ -621,15 +651,37 @@ Segurança e LGPD já aplicadas:
 
 **Trilha de auditoria** (tabela `auditoria`, `app/services/auditoria.py`, tela `/auditoria`, só `ADMIN`)
 
-Cada registro tem data/hora, usuário (id e e-mail), ação, entidade, identificador, detalhe curto e IP.
-Nunca guarda nome, CPF, senha ou token. Não há edição nem exclusão pela tela.
+Cada registro tem data/hora, usuário (id, e-mail e perfil), ação, resultado (`OK`, `FALHA`,
+`RECUSADO`), entidade, identificador, detalhe curto, IP, a cadeia `X-Forwarded-For` do proxy, navegador
+(User-Agent), rota chamada, origem (`portal` ou a tarefa automática, como `consulta periódica`), início,
+duração em ms e os **nomes** dos campos alterados. Nunca guarda nome, CPF, senha, token ou segredo. Não há
+edição nem exclusão pela tela; a tela filtra por resultado e mostra o contexto em "mais".
+
+O contexto vem de `services/contexto.py`: o middleware de `main.py` abre o contexto de cada requisição,
+`security.usuario_atual` acrescenta o usuário, `contexto.submeter` leva o contexto às threads das
+seguradoras e as tarefas de fundo usam `contexto.de_sistema(...)`.
+
+**Autenticação nas seguradoras.** Os clients (Too, Pottencial e conector da Junto) emitem um evento a cada
+token pedido, renovado (expiração, HTTP 401 ou refresh_token) ou recusado, e a cada registro dinâmico de
+cliente da Junto (`seguradoras/eventos.py`). O ouvinte registrado em `main.py`
+(`auditoria.registrar_evento_seguradora`) grava `SEG_AUTENTICACAO` com a seguradora, o servidor, o
+client_id mascarado (só os 4 últimos caracteres), o HTTP, o motivo, a duração e quem disparou. Nunca o
+token, o segredo ou o corpo da resposta. Uma falha na gravação não interrompe a chamada à seguradora.
+
+**Credenciais e ambientes das seguradoras.** Criar ou alterar uma conexão registra `CRIAR`/`ALTERAR` com
+os nomes dos campos que mudaram (`client_id`, `client_secret`, `base_url`, `extras.<chave>`...). O
+segredo é comparado por uma impressão digital em memória e nunca vai para a auditoria; o client_id aparece
+mascarado (antes → depois). Ambientes registram os valores antigos e novos (não são segredos). "Testar"
+conexão ou endereço registra `TESTAR_CONEXAO` com resultado e duração. O conector da Junto registra
+`CONECTAR` (início, retorno recusado ou inválido, conclusão) e `DESCONECTAR`.
 
 | O que é registrado | Ações |
 | --- | --- |
 | Cotações | `CRIAR`, `VISUALIZAR` (abrir o detalhe), `GERAR_PDF`, `REPROCESSAR`, `ANONIMIZAR` |
 | Documentos | `CRIAR` (anexo), `BAIXAR` |
 | Cadastros (administradora, corretora, usuário, ambiente de seguradora, conexão) | `CRIAR`, `ALTERAR`, `EXCLUIR` |
-| Acesso | `LOGIN`, `LOGIN_RECUSADO`, `LOGIN_BLOQUEADO`, `LOGOUT`, `DESBLOQUEAR`, `SENHA_PEDIDO`, `SENHA_REDEFINIDA` |
+| Conexões com seguradoras | `SEG_AUTENTICACAO`, `TESTAR_CONEXAO`, `CONECTAR`, `DESCONECTAR` |
+| Acesso | `LOGIN`, `LOGIN_RECUSADO`, `LOGIN_BLOQUEADO`, `LOGOUT`, `DESBLOQUEAR`, `SENHA_PEDIDO`, `SENHA_PEDIDO_BLOQUEADO`, `SENHA_REDEFINIDA`, `SENHA_ALTERADA`, `SENHA_REVERTIDA` |
 | Política de retenção | `RETENCAO` |
 
 As consultas à BigData ficam na tabela própria `consultas_externas`. A listagem de cotações não é registrada.

@@ -170,6 +170,9 @@ class Usuario(Base):
     # Bloqueio temporário após senhas erradas seguidas
     tentativas_login: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "Não fui eu": o usuário reverteu uma troca de senha. Enquanto preenchido, o "Esqueci minha senha"
+    # não envia link para esta conta; só a equipe de TI libera (botão Desbloquear do cadastro).
+    senha_revertida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     administradora: Mapped[Administradora | None] = relationship()
 
@@ -204,6 +207,18 @@ class Auditoria(Base):
     entidade_id: Mapped[int | None] = mapped_column(Integer)
     detalhe: Mapped[str | None] = mapped_column(String(300))
     ip: Mapped[str | None] = mapped_column(String(45))
+    # Contexto técnico (quem, de onde, como): perfil no momento da ação, cadeia X-Forwarded-For do proxy,
+    # navegador (User-Agent), rota chamada, origem (portal, consulta periódica...), início, duração e
+    # resultado da operação, e os NOMES dos campos alterados (nunca os valores secretos).
+    usuario_perfil: Mapped[str | None] = mapped_column(String(20))
+    ip_encaminhado: Mapped[str | None] = mapped_column(String(200))
+    navegador: Mapped[str | None] = mapped_column(String(300))
+    rota: Mapped[str | None] = mapped_column(String(200))
+    origem: Mapped[str | None] = mapped_column(String(60))
+    inicio_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duracao_ms: Mapped[int | None] = mapped_column(Integer)
+    resultado: Mapped[str | None] = mapped_column(String(20), index=True)
+    campos: Mapped[str | None] = mapped_column(String(500))
 
 
 class Cotacao(Base):
@@ -641,10 +656,18 @@ class ResetSenha(Base):
 
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 do token
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
-    tipo: Mapped[str] = mapped_column(String(20), default="RESET")  # RESET | BOAS_VINDAS
+    tipo: Mapped[str] = mapped_column(String(20), default="RESET")  # RESET | BOAS_VINDAS | REVERTER
     expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     usado: Mapped[bool] = mapped_column(Boolean, default=False)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    # Só no tipo REVERTER ("Não fui eu"): hash bcrypt da senha ANTERIOR (para restaurá-la), a marca da
+    # senha nova (a reversão só restaura se a senha ainda for aquela) e de onde veio a troca.
+    # Apagados assim que o link é usado ou vence.
+    senha_anterior_hash: Mapped[str | None] = mapped_column(String(200))
+    senha_nova_marca: Mapped[str | None] = mapped_column(String(16))
+    troca_ip: Mapped[str | None] = mapped_column(String(45))
+    troca_navegador: Mapped[str | None] = mapped_column(String(300))
+    troca_meio: Mapped[str | None] = mapped_column(String(60))  # "Esqueci minha senha", "cadastro de usuários"...
 
 
 class Limite(Base):

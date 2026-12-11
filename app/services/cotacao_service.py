@@ -15,7 +15,7 @@ from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
 from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, SeguradoraComercial, agora
 from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
 from ..seguradoras.registry import adapter_da_conexao
-from . import ajustes_seguradora
+from . import ajustes_seguradora, contexto
 from .conexoes import ambiente_ativo, montar_conexao
 
 logger = logging.getLogger(__name__)
@@ -122,7 +122,7 @@ def processar_cotacao(db: Session, cotacao: Cotacao, seguradoras: list[Segurador
     comerciais = _comerciais(db, seguradoras)
 
     with ThreadPoolExecutor(max_workers=len(seguradoras) or 1) as pool:
-        futuros = {s: pool.submit(_executar, s, pedido_da_seguradora(pedido, comerciais.get(s), s), creds[s])
+        futuros = {s: contexto.submeter(pool, _executar, s, pedido_da_seguradora(pedido, comerciais.get(s), s), creds[s])
                    for s in seguradoras}
         respostas = []
         for s, fut in futuros.items():
@@ -148,7 +148,7 @@ def recotar_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultad
     pedido = pedido_da_seguradora(montar_pedido(cotacao), _comerciais(db, [s]).get(s), s)
     with ThreadPoolExecutor(max_workers=1) as pool:
         try:
-            resposta = pool.submit(_executar, s, pedido, cred).result(timeout=TIMEOUT_POR_SEGURADORA)
+            resposta = contexto.submeter(pool, _executar, s, pedido, cred).result(timeout=TIMEOUT_POR_SEGURADORA)
         except Exception as exc:
             resposta = RespostaCotacao(s, StatusResultado.ERRO, mensagem=f"Tempo esgotado: {exc}")
     resultado.consultar_ate, resultado.consultas, resultado.criado_em = None, 0, agora()
@@ -178,7 +178,7 @@ def baixar_documento_seguradora(db: Session, cotacao: Cotacao, resultado: Cotaca
     pedido = pedido_da_seguradora(montar_pedido(cotacao), _comerciais(db, [s]).get(s), s)
     adapter = ADAPTERS_REAIS[s]()
     with ThreadPoolExecutor(max_workers=1) as pool:  # mesmo limite de tempo das cotações
-        return pool.submit(adapter.documento_proposta, pedido, cred, resultado.protocolo,
+        return contexto.submeter(pool, adapter.documento_proposta, pedido, cred, resultado.protocolo,
                            resultado.resposta_bruta).result(timeout=TIMEOUT_POR_SEGURADORA)
 
 

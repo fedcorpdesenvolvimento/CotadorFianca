@@ -28,6 +28,8 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from .. import eventos
+
 logger = logging.getLogger(__name__)
 
 URL_HOMOLOGACAO = "https://api-hml.pottencial.com.br"
@@ -109,19 +111,31 @@ class PottencialClient:
             guardado = _tokens.get(chave)
             if guardado and not renovar and guardado[1] > time.monotonic():
                 return guardado[0]
-            valor, validade = self._pedir_token()
+            motivo = ("renovação após HTTP 401" if renovar else
+                      "renovação antes de expirar" if guardado else "primeiro token")
+            valor, validade = self._pedir_token(motivo)
             _tokens[chave] = (valor, time.monotonic() + max(validade - self.config.token_skew, 30))
             return valor
 
-    def _pedir_token(self) -> tuple[str, int]:
+    def _pedir_token(self, motivo: str = "primeiro token") -> tuple[str, int]:
+        """Pede o token e emite o evento de auditoria (sem o token, sem o segredo)."""
         basic = base64.b64encode(f"{self.config.client_id}:{self.config.client_secret}".encode()).decode()
+        url, relogio = self._url(self.config.token_path), eventos.Cronometro()
+        tipo = eventos.TOKEN_OBTIDO if motivo == "primeiro token" else eventos.TOKEN_RENOVADO
+
+        def avisar(resultado: str, status: int | None = None, detalhe: str = "", tipo_evento: str = tipo) -> None:
+            eventos.evento("POTTENCIAL", tipo_evento, resultado, url, self.config.client_id, relogio, status, motivo,
+                           detalhe)
+
         try:
-            resp = self.sessao.post(self._url(self.config.token_path), timeout=self.config.timeout,
+            resp = self.sessao.post(url, timeout=self.config.timeout,
                                     headers={"Authorization": f"Basic {basic}", "Accept": "application/json"})
         except requests.RequestException as exc:
+            avisar(eventos.FALHA, detalhe=type(exc).__name__, tipo_evento=eventos.TOKEN_FALHA)
             raise PottencialErro(f"Pottencial fora do ar ou sem resposta na autenticação ({type(exc).__name__}).") from None
         if resp.status_code not in (200, 201):
             logger.warning("Pottencial: autenticação falhou com HTTP %s", resp.status_code)
+            avisar(eventos.RECUSADO, resp.status_code, tipo_evento=eventos.TOKEN_RECUSADO)
             raise PottencialErro(
                 f"Pottencial recusou a autenticação (HTTP {resp.status_code}). Confira client_id, client_secret "
                 "e se a credencial é deste ambiente.", status=resp.status_code, erros=_mensagens(resp))
@@ -129,11 +143,13 @@ class PottencialClient:
             corpo = resp.json()
             valor = corpo["access_token"]
         except (ValueError, KeyError, TypeError):
+            avisar(eventos.FALHA, resp.status_code, "resposta sem access_token", eventos.TOKEN_FALHA)
             raise PottencialErro("Pottencial respondeu à autenticação sem access_token.") from None
         try:
             validade = int(corpo.get("expires_in") or VALIDADE_PADRAO)
         except (TypeError, ValueError):
             validade = VALIDADE_PADRAO
+        avisar(eventos.OK, resp.status_code, f"validade {validade}s")
         return valor, validade
 
     # ---- chamadas ----

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import requests
 
+from ... import eventos
 from .config import TooSegurosConfig
 from .exceptions import AuthenticationError
 
@@ -72,15 +73,28 @@ class TokenProvider:
             token = self._token
             if not force_refresh and token and token.is_valid(self._config.token_skew_seconds):
                 return token
-            self._token = self._fetch_token()
+            if force_refresh:
+                motivo = "renovação após HTTP 401"
+            elif token is not None:
+                motivo = "renovação antes de expirar"
+            else:
+                motivo = "primeiro token"
+            self._token = self._fetch_token(motivo)
             return self._token
 
     def invalidate(self) -> None:
         with self._lock:
             self._token = None
 
-    def _fetch_token(self) -> AccessToken:
+    def _fetch_token(self, motivo: str = "primeiro token") -> AccessToken:
+        """Pede o token e emite o evento de auditoria (sem o token, sem o segredo)."""
         cfg = self._config
+        tipo = eventos.TOKEN_OBTIDO if motivo == "primeiro token" else eventos.TOKEN_RENOVADO
+        relogio = eventos.Cronometro()
+
+        def avisar(resultado: str, status: int | None = None, detalhe: str = "", tipo_evento: str = tipo) -> None:
+            eventos.evento("TOO", tipo_evento, resultado, cfg.token_url, cfg.client_id, relogio, status, motivo, detalhe)
+
         headers = {
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
@@ -95,9 +109,11 @@ class TokenProvider:
                 timeout=cfg.timeout_seconds,
             )
         except requests.RequestException as exc:
+            avisar(eventos.FALHA, detalhe=type(exc).__name__, tipo_evento=eventos.TOKEN_FALHA)
             raise AuthenticationError(f"Falha de rede ao obter token: {exc}") from exc
 
         if resp.status_code != 200:
+            avisar(eventos.RECUSADO, resp.status_code, tipo_evento=eventos.TOKEN_RECUSADO)
             # Não logamos o corpo completo para não vazar dados sensíveis.
             raise AuthenticationError(
                 f"Token recusado pela Too Seguros (HTTP {resp.status_code})",
@@ -109,11 +125,13 @@ class TokenProvider:
             payload = resp.json()
             access_token = payload["access_token"]
         except (ValueError, KeyError) as exc:
+            avisar(eventos.FALHA, resp.status_code, "resposta sem access_token", eventos.TOKEN_FALHA)
             raise AuthenticationError(
                 "Resposta de token sem access_token", status_code=resp.status_code
             ) from exc
 
         ttl = parse_ttl(payload)
+        avisar(eventos.OK, resp.status_code, f"validade {ttl}s")
         logger.info("Token Too Seguros obtido (env=%s, ttl=%ss)", cfg.env, ttl)
         return AccessToken(
             value=access_token,

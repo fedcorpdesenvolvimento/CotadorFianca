@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import secrets
-import time
 from datetime import timezone
 
 import requests
@@ -21,8 +21,9 @@ from ..models import (
     SeguradoraComercial, Usuario, agora,
 )
 from ..security import (
-    criptografar, criptografar_json, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, marca_da_sessao, hash_senha, validar_csrf,
+    criptografar, criptografar_json, descriptografar, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, marca_da_sessao, hash_senha, problema_na_senha, validar_csrf,
 )
+from ..seguradoras.eventos import Cronometro, mascarar
 from ..seguradoras.pottencial import PottencialAdapter
 from ..seguradoras.too import TooAdapter
 from ..seguradoras.too import formulario as form_too
@@ -201,6 +202,34 @@ async def cor_salvar(request: Request, item_id: int | None = None, db: Session =
 
 # ---- credenciais (somente ADMIN) ----
 
+def _impressao(valor) -> str:
+    """Impressão digital curta de um valor secreto: compara antes/depois sem guardar o valor."""
+    return hashlib.sha256(json.dumps(valor, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def _segredo(cifrado: str) -> str:
+    try:
+        return descriptografar(cifrado)
+    except Exception:  # noqa: BLE001 — chave trocada: compara pelo texto cifrado
+        return cifrado
+
+
+def _retrato_conexao(cred: CredencialSeguradora) -> dict:
+    """Estado da conexão para comparar antes/depois. Segredos e extras viram só impressões digitais."""
+    extras = descriptografar_json(cred.extras_enc) if cred.extras_enc else {}
+    return {
+        "base_url": cred.base_url, "client_id": cred.client_id, "codigo_corretor": cred.codigo_corretor,
+        "ativa": cred.ativa,
+        "client_secret": _impressao(_segredo(cred.client_secret_enc)) if cred.client_secret_enc else None,
+        **{f"extras.{k}": _impressao(v) for k, v in extras.items()},
+    }
+
+
+def _campos_alterados(antes: dict, depois: dict) -> list[str]:
+    """Nomes dos campos que mudaram (nunca os valores)."""
+    return [k for k in sorted(set(antes) | set(depois)) if antes.get(k) != depois.get(k)]
+
+
 @router.post("/corretoras/{corretora_id}/credenciais", dependencies=[Depends(validar_csrf)])
 async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends(get_db),
                       usuario: Usuario = Depends(exigir_admin)):
@@ -224,6 +253,8 @@ async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends
     cred = (db.query(CredencialSeguradora)
             .filter_by(corretora_id=corretora_id, seguradora=seguradora, ambiente=ambiente).first()
             or CredencialSeguradora(corretora_id=corretora_id, seguradora=seguradora, ambiente=ambiente))
+    nova = cred.id is None
+    antes = _retrato_conexao(cred)
     cred.base_url = f.get("base_url") or None
     cred.client_id = f.get("client_id") or None
     cred.codigo_corretor = f.get("codigo_corretor") or None
@@ -247,9 +278,14 @@ async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends
     cred.ativa = f.get("ativa", "on") == "on"
     db.add(cred)
     db.commit()
-    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "CredencialSeguradora", cred.id,
-                        f"{seguradora.value} {ambiente.value}; corretora {corretora_id}"
-                        + ("; segredo trocado" if f.get("client_secret") else ""))
+    campos = _campos_alterados(antes, _retrato_conexao(cred))
+    if f.get("client_secret") and "client_secret" not in campos:
+        campos.append("client_secret (mesmo valor informado de novo)")
+    detalhe = f"{seguradora.value} {ambiente.value}; corretora {corretora_id}"
+    if antes["client_id"] != cred.client_id:
+        detalhe += f"; client_id {mascarar(antes['client_id'])} -> {mascarar(cred.client_id)}"
+    auditoria.registrar(db, request, usuario, auditoria.CRIAR if nova else auditoria.ALTERAR, "CredencialSeguradora",
+                        cred.id, detalhe, resultado=auditoria.OK, campos=campos or ["nenhum campo mudou"])
     flash(request, f"Conexão {seguradora.rotulo} ({ambiente.value.lower()}) salva.")
     return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
 
@@ -261,10 +297,12 @@ async def cred_excluir(cred_id: int, request: Request, db: Session = Depends(get
     if not cred:
         raise HTTPException(404)
     corretora_id, descricao = cred.corretora_id, f"{cred.seguradora.value} {cred.ambiente.value}"
+    client_id = cred.client_id
     db.delete(cred)
     db.commit()
     auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "CredencialSeguradora", cred_id,
-                        f"{descricao}; corretora {corretora_id}")
+                        f"{descricao}; corretora {corretora_id}; client_id {mascarar(client_id)}",
+                        resultado=auditoria.OK)
     flash(request, "Conexão removida.")
     return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
 
@@ -278,6 +316,7 @@ async def cred_testar(cred_id: int, request: Request, db: Session = Depends(get_
     voltar = _form_dict(await request.form()).get("voltar", "")
     destino = voltar if voltar.startswith("/cadastros/seguradoras/") else f"/cadastros/corretoras/{cred.corretora_id}"
     conexao = montar_conexao(db, cred)
+    relogio, resultado, motivo = Cronometro(), auditoria.OK, ""
     try:
         if cred.seguradora == Seguradora.TOO:
             msg = TooAdapter().testar_conexao(conexao)
@@ -289,9 +328,15 @@ async def cred_testar(cred_id: int, request: Request, db: Session = Depends(get_
             flash(request, f"Junto Seguros: conexão OK. {len(nomes)} ferramenta(s) no conector: "
                            f"{', '.join(nomes[:15]) or 'nenhuma'}.")
         else:
+            resultado, motivo = auditoria.FALHA, "teste não implementado"
             flash(request, f"Teste de conexão de {cred.seguradora.rotulo} ainda não implementado.", "erro")
     except Exception as exc:  # noqa: BLE001
+        resultado, motivo = auditoria.FALHA, type(exc).__name__
         flash(request, f"Falha na conexão com {cred.seguradora.rotulo}: {exc}", "erro")
+    auditoria.registrar(db, request, usuario, auditoria.TESTAR_CONEXAO, "CredencialSeguradora", cred.id,
+                        f"{cred.seguradora.value} {cred.ambiente.value}; corretora {cred.corretora_id}; "
+                        f"client_id {mascarar(cred.client_id)}" + (f"; {motivo}" if motivo else ""),
+                        resultado=resultado, inicio=relogio.inicio, duracao_ms=relogio.ms)
     return RedirectResponse(destino, status_code=303)
 
 
@@ -312,11 +357,18 @@ def junto_conectar(cred_id: int, request: Request, db: Session = Depends(get_db)
                    usuario: Usuario = Depends(exigir_admin)):
     cred = _cred_junto_ou_404(db, cred_id)
     redirect_uri = str(request.base_url).rstrip("/") + "/cadastros/junto/callback"
+    relogio = Cronometro()
     try:
         url, state = junto_conector.iniciar_conexao(db, cred, redirect_uri, get_settings().app_name)
     except Exception as exc:  # noqa: BLE001
+        auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
+                            f"JUNTO: início do login OAuth falhou ({type(exc).__name__})",
+                            resultado=auditoria.FALHA, inicio=relogio.inicio, duracao_ms=relogio.ms)
         flash(request, f"Não foi possível iniciar a conexão com a Junto: {exc}", "erro")
         return RedirectResponse(URL_JUNTO, status_code=303)
+    auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
+                        "JUNTO: login OAuth iniciado (redirecionado à Junto)", resultado=auditoria.OK,
+                        inicio=relogio.inicio, duracao_ms=relogio.ms)
     request.session["junto_oauth"] = {"cred_id": cred.id, "state": state}
     return RedirectResponse(url, status_code=303)  # login na Junto
 
@@ -327,20 +379,31 @@ def junto_callback(request: Request, code: str = "", state: str = "", error: str
                    usuario: Usuario = Depends(exigir_admin)):
     pendente = request.session.pop("junto_oauth", None) or {}
     destino = RedirectResponse(URL_JUNTO, status_code=303)
+    cred_id = pendente.get("cred_id")
     if error:
+        auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred_id,
+                            f"JUNTO: login recusado na Junto ({error[:60]})", resultado=auditoria.RECUSADO)
         flash(request, f"A Junto não autorizou a conexão: {(error_description or error)[:200]}", "erro")
         return destino
     if not code or not state or not secrets.compare_digest(str(pendente.get("state", "")), state):
+        auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred_id,
+                            "JUNTO: retorno do login inválido ou expirado (state não confere)",
+                            resultado=auditoria.RECUSADO)
         flash(request, "Retorno da Junto inválido ou expirado. Clique em Conectar de novo.", "erro")
         return destino
     cred = _cred_junto_ou_404(db, int(pendente["cred_id"]))
+    relogio = Cronometro()
     try:
         junto_conector.concluir_conexao(db, cred, code, state)
-        auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "CredencialSeguradora", cred.id,
-                            "conector da Junto conectado")
+        auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
+                            "JUNTO: conector conectado (tokens gravados criptografados)", resultado=auditoria.OK,
+                            campos=["extras.mcp"], inicio=relogio.inicio, duracao_ms=relogio.ms)
         flash(request, f"Conector da Junto conectado para {cred.corretora.nome}. "
                        "Use \"Ferramentas\" para ver o que ele oferece.")
     except Exception as exc:  # noqa: BLE001
+        auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
+                            f"JUNTO: falha ao concluir a conexão ({type(exc).__name__})", resultado=auditoria.FALHA,
+                            inicio=relogio.inicio, duracao_ms=relogio.ms)
         flash(request, f"Falha ao concluir a conexão com a Junto: {exc}", "erro")
     return destino
 
@@ -349,8 +412,8 @@ def junto_callback(request: Request, code: str = "", state: str = "", error: str
 def junto_desconectar(cred_id: int, request: Request, db: Session = Depends(get_db),
                       usuario: Usuario = Depends(exigir_admin)):
     junto_conector.desconectar(db, _cred_junto_ou_404(db, cred_id))
-    auditoria.registrar(db, request, usuario, auditoria.EXCLUIR, "CredencialSeguradora", cred_id,
-                        "tokens do conector da Junto apagados")
+    auditoria.registrar(db, request, usuario, auditoria.DESCONECTAR, "CredencialSeguradora", cred_id,
+                        "JUNTO: tokens do conector apagados", resultado=auditoria.OK, campos=["extras.mcp"])
     flash(request, "Conector da Junto desconectado (tokens apagados do portal).")
     return RedirectResponse(URL_JUNTO, status_code=303)
 
@@ -387,6 +450,11 @@ async def junto_modalidades(cred_id: int, request: Request, db: Session = Depend
 
 
 # =============== SEGURADORAS: parâmetros de conexão por ambiente (somente ADMIN) ===============
+
+def _retrato_ambiente(amb: SeguradoraAmbiente) -> dict:
+    return {"base_url": amb.base_url, "token_path": amb.token_path, "timeout_segundos": amb.timeout_segundos,
+            "token_skew_segundos": amb.token_skew_segundos, "observacoes": amb.observacoes, "ativo": amb.ativo}
+
 
 def _seguradora_ou_404(codigo: str) -> Seguradora:
     try:
@@ -458,6 +526,8 @@ async def seg_ambiente_salvar(codigo: str, ambiente: str, request: Request, db: 
         flash(request, erro, "erro")
         return destino
     amb = obter_ambiente(db, seguradora, amb_enum) or SeguradoraAmbiente(seguradora=seguradora, ambiente=amb_enum)
+    novo = amb.id is None
+    antes = _retrato_ambiente(amb)
     amb.base_url = base_url
     amb.token_path = token_path or None
     amb.timeout_segundos = int(timeout)
@@ -466,8 +536,12 @@ async def seg_ambiente_salvar(codigo: str, ambiente: str, request: Request, db: 
     amb.ativo = "ativo" in form
     db.add(amb)
     db.commit()
-    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "SeguradoraAmbiente", amb.id,
-                        f"{seguradora.value} {amb_enum.value}")
+    depois = _retrato_ambiente(amb)
+    campos = _campos_alterados(antes, depois)
+    mudancas = "; ".join(f"{k}: {antes[k]} -> {depois[k]}" for k in campos if k != "observacoes")
+    auditoria.registrar(db, request, usuario, auditoria.CRIAR if novo else auditoria.ALTERAR, "SeguradoraAmbiente",
+                        amb.id, f"{seguradora.value} {amb_enum.value}" + (f"; {mudancas}" if mudancas else ""),
+                        resultado=auditoria.OK, campos=campos or ["nenhum campo mudou"])
     flash(request, f"Ambiente de {amb_enum.rotulo.lower()} da {seguradora.rotulo} salvo.")
     return destino
 
@@ -480,15 +554,20 @@ def seg_ambiente_testar(codigo: str, ambiente: str, request: Request, db: Sessio
     amb = obter_ambiente(db, seguradora, amb_enum)
     if not amb or not amb.base_url:
         raise HTTPException(404)
-    inicio = time.monotonic()
+    relogio = Cronometro()
     try:
         resp = requests.get(amb.base_url, timeout=min(amb.timeout_segundos, 15), allow_redirects=False)
-        ms = int((time.monotonic() - inicio) * 1000)
+        ms = relogio.ms
+        resultado, motivo = auditoria.OK, f"HTTP {resp.status_code}"
         flash(request, f"{seguradora.rotulo} ({amb_enum.rotulo.lower()}): endereço respondeu "
                        f"HTTP {resp.status_code} em {ms} ms.")
     except requests.RequestException as exc:
+        resultado, motivo = auditoria.FALHA, type(exc).__name__
         flash(request, f"{seguradora.rotulo} ({amb_enum.rotulo.lower()}): endereço não respondeu "
                        f"({type(exc).__name__}).", "erro")
+    auditoria.registrar(db, request, usuario, auditoria.TESTAR_CONEXAO, "SeguradoraAmbiente", amb.id,
+                        f"{seguradora.value} {amb_enum.value}; endereço {amb.base_url}; {motivo}",
+                        resultado=resultado, inicio=relogio.inicio, duracao_ms=relogio.ms)
     return RedirectResponse(f"/cadastros/seguradoras/{seguradora.value}", status_code=303)
 
 
@@ -565,8 +644,11 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
         erros["administradora_id"] = "Usuário cliente precisa de uma administradora."
     senha = f.get("senha", "")
     enviar_email = not item_id and "enviar_email" in form
-    if senha and len(senha) < 8:
-        erros["senha"] = "Senha com no mínimo 8 caracteres."
+    if senha and (problema := problema_na_senha(senha, f.get("email", ""), item.senha_hash if item_id else None)):
+        erros["senha"] = problema
+    elif senha and item_id and item.senha_revertida_em and usuario.perfil != Perfil.ADMIN:
+        erros["senha"] = ("Esta conta teve uma troca de senha revertida (\"Não fui eu\"). "
+                          "Só a equipe de TI da Fedcorp pode definir a senha.")
     elif not item_id and not senha and not enviar_email:
         erros["senha"] = "Informe uma senha ou deixe marcado o envio do e-mail de acesso."
     if item_id == usuario.id and (f.get("perfil") != usuario.perfil.value or not f["ativo"]):
@@ -579,6 +661,7 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
     item.perfil = Perfil(f["perfil"])
     item.administradora_id = int(f["administradora_id"]) if item.perfil == Perfil.CLIENTE else None
     item.ativo = f["ativo"]
+    senha_anterior = item.senha_hash if item_id else None
     if senha:
         item.senha_hash = hash_senha(senha)
     elif not item_id:
@@ -589,6 +672,14 @@ async def usr_salvar(request: Request, item_id: int | None = None, db: Session =
         db.flush()
         if enviar_email:  # o e-mail entra na fila na MESMA transação do cadastro
             acesso.enfileirar_boas_vindas(db, request, item)
+        if senha and item_id:
+            # Troca de senha pelo cadastro: links antigos deixam de valer e o dono recebe o "Foi você?".
+            acesso.invalidar_tokens(db, item, (acesso.RESET, acesso.BOAS_VINDAS))
+            acesso.notificar_troca_de_senha(db, request, item, senha_anterior, acesso.MEIO_CADASTRO)
+            auditoria.registrar(db, request, usuario, auditoria.SENHA_ALTERADA, "Usuario", item.id,
+                                "pelo cadastro de usuários" + ("" if item.id == usuario.id else f" (por outro usuário)")
+                                + "; aviso \"Foi você?\" enviado", commit=False, resultado=auditoria.OK,
+                                campos=["senha_hash"])
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -612,6 +703,9 @@ def usr_enviar_acesso(item_id: int, request: Request, db: Session = Depends(get_
     item = _usuario_gerenciavel(db, usuario, item_id)
     if not item.ativo:
         flash(request, "Usuário inativo: ative-o antes de enviar o acesso.", "erro")
+    elif item.senha_revertida_em:
+        flash(request, "Esta conta teve uma troca de senha revertida (\"Não fui eu\"). A equipe de TI precisa "
+                       "desbloqueá-la antes de enviar um novo acesso.", "erro")
     else:
         acesso.enfileirar_boas_vindas(db, request, item)
         auditoria.registrar(db, request, usuario, auditoria.SENHA_PEDIDO, "Usuario", item.id,
@@ -627,7 +721,18 @@ def usr_desbloquear(item_id: int, request: Request, db: Session = Depends(get_db
     """Libera na hora um usuário bloqueado por tentativas de login inválidas."""
     item = _usuario_gerenciavel(db, usuario, item_id)
     item.tentativas_login, item.bloqueado_ate = 0, None
-    auditoria.registrar(db, request, usuario, auditoria.DESBLOQUEAR, "Usuario", item.id, commit=False)
+    detalhe, aviso = "bloqueio por tentativas de login", (f"Usuário {item.nome} desbloqueado.", "ok")
+    if item.senha_revertida_em:
+        if usuario.perfil == Perfil.ADMIN:
+            # Só a TI (ADMIN) libera de novo o "Esqueci minha senha" depois de um "Não fui eu".
+            item.senha_revertida_em = None
+            detalhe += "; Esqueci minha senha liberado após a reversão"
+        else:
+            detalhe += "; reversão de senha mantida (só ADMIN libera)"
+            aviso = (f"Bloqueio de tentativas de login de {item.nome} liberado. O bloqueio por \"Não fui eu\" "
+                     "só pode ser liberado pela equipe de TI da Fedcorp.", "erro")
+    auditoria.registrar(db, request, usuario, auditoria.DESBLOQUEAR, "Usuario", item.id, detalhe, commit=False,
+                        resultado=auditoria.OK)
     db.commit()
-    flash(request, f"Usuário {item.nome} desbloqueado.")
+    flash(request, *aviso)
     return RedirectResponse("/cadastros/usuarios", status_code=303)

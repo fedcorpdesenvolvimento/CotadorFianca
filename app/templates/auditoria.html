@@ -18,6 +18,7 @@
   <div class="linha">
     <div class="c2"><label>Ação</label><select name="acao"><option value="">Todas</option>{% for a in acoes %}<option value="{{ a }}" {{ 'selected' if filtros.acao == a }}>{{ a }}</option>{% endfor %}</select></div>
     <div class="c2"><label>Entidade</label><select name="entidade"><option value="">Todas</option>{% for e in entidades %}<option value="{{ e }}" {{ 'selected' if filtros.entidade == e }}>{{ e }}</option>{% endfor %}</select></div>
+    <div class="c2"><label>Resultado</label><select name="resultado"><option value="">Todos</option>{% for r in ['OK', 'FALHA', 'RECUSADO'] %}<option value="{{ r }}" {{ 'selected' if filtros.resultado == r }}>{{ r }}</option>{% endfor %}</select></div>
     <div class="c3"><label>Usuário (e-mail)</label><input type="text" name="usuario_email" value="{{ filtros.usuario_email }}"></div>
     <div class="c2"><label>De</label><input type="date" name="de" value="{{ filtros.de }}"></div>
     <div class="c2"><label>Até</label><input type="date" name="ate" value="{{ filtros.ate }}"></div>
@@ -28,10 +29,24 @@
 <div class="card">
 {% if itens %}
 <table class="grade">
-  <thead><tr><th>Data e hora</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Nº</th><th>Detalhe</th><th>IP</th></tr></thead>
+  <thead><tr><th>Data e hora</th><th>Usuário</th><th>Ação</th><th>Resultado</th><th>Entidade</th><th>Nº</th><th>Detalhe</th><th>IP</th></tr></thead>
   <tbody>{% for a in itens %}
-  <tr><td>{{ a.criado_em|dt('%d/%m/%Y %H:%M:%S') }}</td><td>{{ a.usuario_email or 'sistema' }}</td><td>{{ a.acao }}</td>
-    <td>{{ a.entidade }}</td><td>{{ a.entidade_id or '' }}</td><td class="dica">{{ a.detalhe or '' }}</td><td class="dica">{{ a.ip or '' }}</td></tr>
+  <tr><td>{{ a.criado_em|dt('%d/%m/%Y %H:%M:%S') }}</td>
+    <td>{{ a.usuario_email or ('sistema' if not a.origem or a.origem == 'portal' else a.origem) }}{% if a.usuario_perfil %}<br><span class="dica">{{ a.usuario_perfil }}</span>{% endif %}</td>
+    <td>{{ a.acao }}</td>
+    <td>{% if a.resultado %}<span class="tag {{ 'ok' if a.resultado == 'OK' else 'inativo' }}">{{ a.resultado }}</span>{% endif %}</td>
+    <td>{{ a.entidade }}</td><td>{{ a.entidade_id or '' }}</td>
+    <td class="dica">{{ a.detalhe or '' }}
+      {% if a.campos or a.rota or a.navegador or a.duracao_ms is not none or a.inicio_em %}
+      <details><summary>mais</summary>
+        {% if a.campos %}Campos alterados: {{ a.campos }}<br>{% endif %}
+        {% if a.inicio_em %}Início: {{ a.inicio_em|dt('%d/%m/%Y %H:%M:%S') }}{% if a.duracao_ms is not none %} · duração {{ a.duracao_ms }} ms{% endif %}<br>{% endif %}
+        {% if a.rota %}Rota: {{ a.rota }}<br>{% endif %}
+        {% if a.origem %}Origem: {{ a.origem }}<br>{% endif %}
+        {% if a.ip_encaminhado %}Cadeia de IPs (proxy): {{ a.ip_encaminhado }}<br>{% endif %}
+        {% if a.navegador %}Navegador: {{ a.navegador }}{% endif %}
+      </details>{% endif %}</td>
+    <td class="dica">{{ a.ip or '' }}</td></tr>
   {% endfor %}</tbody>
 </table>
 <p class="dica">Mostrando até 500 registros mais recentes. Os registros não podem ser alterados nem apagados pela tela.</p>

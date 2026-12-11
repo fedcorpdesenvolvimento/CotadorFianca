@@ -23,9 +23,9 @@ from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
 from ..models import (
-    Auditoria, ConsultaExterna, Cotacao, EmailFila, Limite, Notificacao, ResetSenha, Sinistro, Usuario, agora,
+    Auditoria, ConsultaExterna, Cotacao, EmailFila, Limite, Notificacao, Sinistro, Usuario, agora,
 )
-from . import auditoria
+from . import acesso, auditoria
 
 ANONIMO = "[anonimizado]"
 DIAS_FILA_EMAIL = 90
@@ -76,7 +76,7 @@ def aplicar_retencao(db: Session, usuario: Usuario | None = None, request: Reque
     db.query(Notificacao).filter(Notificacao.criado_em < limite_logs).delete(synchronize_session=False)
     # E-mails: o HTML completo fica na fila, então 90 dias; links de acesso vencidos e contadores antigos saem em 1 dia
     db.query(EmailFila).filter(EmailFila.criado_em < agora() - timedelta(days=DIAS_FILA_EMAIL)).delete(synchronize_session=False)
-    db.query(ResetSenha).filter(ResetSenha.expira_em < agora() - timedelta(days=1)).delete(synchronize_session=False)
+    acesso.limpar_links_vencidos(db)  # usados ou vencidos (com o hash da senha anterior do "Não fui eu")
     db.query(Limite).filter(Limite.janela_fim < agora() - timedelta(days=1)).delete(synchronize_session=False)
 
     resultado = {"cotacoes_anonimizadas": len(vencidas), "logs_apagados": logs, "consultas_apagadas": consultas}

@@ -20,12 +20,14 @@ router = APIRouter(prefix="/auditoria")
 
 @router.get("")
 def listar(request: Request, acao: str = "", entidade: str = "", usuario_email: str = "", de: str = "",
-           ate: str = "", db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
+           ate: str = "", resultado: str = "", db: Session = Depends(get_db), usuario: Usuario = Depends(exigir_admin)):
     q = db.query(Auditoria)
     if acao:
         q = q.filter(Auditoria.acao == acao)
     if entidade:
         q = q.filter(Auditoria.entidade == entidade)
+    if resultado:
+        q = q.filter(Auditoria.resultado == resultado)
     if usuario_email.strip():
         q = q.filter(Auditoria.usuario_email.contains(usuario_email.strip().lower()))
     try:
@@ -40,7 +42,7 @@ def listar(request: Request, acao: str = "", entidade: str = "", usuario_email: 
         request, "auditoria.html", itens=q.order_by(Auditoria.id.desc()).limit(500).all(),
         acoes=[a for (a,) in db.query(Auditoria.acao).distinct().order_by(Auditoria.acao)],
         entidades=[e for (e,) in db.query(Auditoria.entidade).distinct().order_by(Auditoria.entidade)],
-        filtros=dict(acao=acao, entidade=entidade, usuario_email=usuario_email, de=de, ate=ate),
+        filtros=dict(acao=acao, entidade=entidade, usuario_email=usuario_email, de=de, ate=ate, resultado=resultado),
         retencao_cotacoes=cfg.retencao_cotacoes_dias, retencao_logs=cfg.retencao_logs_dias)
 
 

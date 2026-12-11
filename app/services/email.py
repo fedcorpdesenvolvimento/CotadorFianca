@@ -96,6 +96,43 @@ def email_boas_vindas(nome: str, login: str, link_senha: str, base_url: str, hor
 <p style="font-size:13px;color:#6b7280">Se o link vencer, abra o portal e use "Esqueci minha senha".</p>""", base_url)
 
 
+def _tabela(linhas: list[tuple[str, str]]) -> str:
+    celulas = "".join(
+        f'<tr><td style="padding:4px 12px 4px 0;color:#6b7280;font-size:13px;vertical-align:top;white-space:nowrap">'
+        f'{esc(rotulo)}</td><td style="padding:4px 0;font-size:14px">{esc(valor) or "—"}</td></tr>'
+        for rotulo, valor in linhas)
+    return f'<table cellpadding="0" cellspacing="0">{celulas}</table>'
+
+
+def email_senha_alterada(nome: str, detalhes: list[tuple[str, str]], link_reverter: str, base_url: str,
+                         dias: int) -> str:
+    """"Foi você?": aviso enviado ao dono da conta depois de cada troca de senha."""
+    return layout("A senha da sua conta foi alterada", f"""
+<p>Olá, {esc(nome)}.</p>
+<p>A senha do seu acesso ao portal acabou de ser alterada:</p>
+{_tabela(detalhes)}
+<p><b>Foi você?</b> Então não precisa fazer nada.</p>
+<p><b>Não foi você?</b> Clique no botão abaixo. A troca será desfeita, todos os acessos abertos com a senha nova
+serão encerrados e a equipe de tecnologia da Fedcorp será avisada na hora. O link vale por {dias} dias e só pode
+ser usado uma vez.</p>
+{_botao(link_reverter, "Não fui eu: reverter a troca")}
+<p style="font-size:13px;color:#6b7280">Se não reconhece esta troca, troque também a senha do seu e-mail: quem
+pediu o link de redefinição pode ter acesso à sua caixa de entrada.</p>""", base_url)
+
+
+def email_ti_reversao(linhas: list[tuple[str, str]], base_url: str, link_auditoria: str) -> str:
+    """Aviso à equipe de TI: um usuário disse "Não fui eu" para uma troca de senha."""
+    return layout("Alerta de segurança: troca de senha revertida pelo usuário", f"""
+<p>Um usuário informou que <b>não reconhece</b> uma troca de senha da própria conta e usou o link de reversão.</p>
+{_tabela(linhas)}
+<p>Verifique a trilha de auditoria (ações SENHA_PEDIDO, SENHA_REDEFINIDA e SENHA_REVERTIDA) e os acessos da
+conta. O "Esqueci minha senha" fica bloqueado para ela até alguém da TI usar <b>Desbloquear</b> no cadastro de
+usuários.</p>
+{_botao(link_auditoria, "Abrir a trilha de auditoria")}
+<p style="font-size:12px;color:#6b7280">Contém dados de segurança: não encaminhe fora da equipe de tecnologia.</p>""",
+                  base_url)
+
+
 # ---------------- fila ----------------
 
 def email_contratacao(titulo: str, blocos: list[tuple[str, list[tuple[str, str]]]], link: str, base_url: str) -> str:

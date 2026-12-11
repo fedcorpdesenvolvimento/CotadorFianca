@@ -22,6 +22,9 @@ def _normalize_db_url(url: str) -> str:
     return url
 
 
+EMAIL_TI_PADRAO = "suporte.ti@grupofedcorp.com.br,ti@grupofedcorp.com.br,desenvolvimento@grupofedcorp.com.br"
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Fedcorp Fiança"
@@ -48,6 +51,8 @@ class Settings:
     email_worker_segundos: int = 10  # intervalo do worker da fila; 0 desliga (testes)
     # Quem recebe o aviso de cada contratação confirmada (vazio = não avisa)
     email_contratacao: str = "segurofianca@grupofedcorp.com.br"
+    # Equipe de TI avisada quando um usuário reverte uma troca de senha ("Não fui eu"); separar por vírgula
+    email_ti_seguranca: str = EMAIL_TI_PADRAO
     # Endereço público do portal, usado nos links enviados por e-mail (ex.: https://fianca.exemplo.com.br)
     app_base_url: str = ""
     # LGPD: prazos de retenção em dias (validar com o encarregado de dados)
@@ -98,6 +103,7 @@ def get_settings() -> Settings:
         mail_from=(os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM", "")).strip(),
         email_worker_segundos=int(os.getenv("EMAIL_WORKER_SEGUNDOS", "10") or 0),
         email_contratacao=os.getenv("EMAIL_CONTRATACAO", "segurofianca@grupofedcorp.com.br").strip(),
+        email_ti_seguranca=os.getenv("EMAIL_TI_SEGURANCA", EMAIL_TI_PADRAO).strip(),
         # APP_URL é o nome usado no Sistema de Sinistros; aqui valem os dois
         app_base_url=(os.getenv("APP_BASE_URL") or os.getenv("APP_URL", "")).strip(),
         retencao_cotacoes_dias=int(os.getenv("RETENCAO_COTACOES_DIAS", "1825") or 1825),

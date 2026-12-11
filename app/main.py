@@ -25,8 +25,10 @@ from .routers import (
 from .security import NaoAutenticado, hash_senha
 from .services.conexoes import garantir_ambientes_padrao, garantir_seguradoras
 from .services.cotacao_service import reconsultar_pendentes
-from .services import email
+from .services import auditoria as servico_auditoria
+from .services import contexto, email
 from .services.retencao import aplicar_retencao
+from .seguradoras import eventos as eventos_seguradoras
 from .templating import render
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -85,6 +87,21 @@ def ajustar_banco_existente() -> None:
         ("cotacoes", "desconto_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
         ("cotacoes", "agravo_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
         ("cotacoes", "parametros_seguradoras", "JSON"),
+        ("auditoria", "usuario_perfil", "VARCHAR(20)"),
+        ("auditoria", "ip_encaminhado", "VARCHAR(200)"),
+        ("auditoria", "navegador", "VARCHAR(300)"),
+        ("auditoria", "rota", "VARCHAR(200)"),
+        ("auditoria", "origem", "VARCHAR(60)"),
+        ("auditoria", "inicio_em", data_hora),
+        ("auditoria", "duracao_ms", "INTEGER"),
+        ("auditoria", "resultado", "VARCHAR(20)"),
+        ("auditoria", "campos", "VARCHAR(500)"),
+        ("usuarios", "senha_revertida_em", data_hora),
+        ("reset_senha", "senha_anterior_hash", "VARCHAR(200)"),
+        ("reset_senha", "senha_nova_marca", "VARCHAR(16)"),
+        ("reset_senha", "troca_ip", "VARCHAR(45)"),
+        ("reset_senha", "troca_navegador", "VARCHAR(300)"),
+        ("reset_senha", "troca_meio", "VARCHAR(60)"),
     ]
     with engine.begin() as conn:
         inspetor = inspect(conn)
@@ -140,7 +157,7 @@ MINUTOS_ENTRE_VARREDURAS = 5
 
 
 def _reconsultar_pendentes() -> None:
-    with SessionLocal() as db:
+    with contexto.de_sistema("consulta periódica"), SessionLocal() as db:
         consultados = reconsultar_pendentes(db)
     if consultados:
         logger.info("Consulta periódica: %s resultado(s) consultado(s) de novo.", consultados)
@@ -192,9 +209,17 @@ for r in (auth.router, home.router, financeiro.router, cotacoes.router, document
     app.include_router(r)
 
 
+# Toda chamada a uma seguradora (token, renovação, conector) vai para a trilha de auditoria.
+eventos_seguradoras.registrar_ouvinte(servico_auditoria.registrar_evento_seguradora)
+
+
 @app.middleware("http")
 async def _cabecalhos_de_seguranca(request: Request, call_next):
-    resposta = await call_next(request)
+    marca = contexto.abrir(contexto.de_requisicao(request))  # quem/de onde, para a auditoria
+    try:
+        resposta = await call_next(request)
+    finally:
+        contexto.fechar(marca)
     resposta.headers.setdefault("X-Frame-Options", "DENY")            # não pode ser embutido em outro site
     resposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     resposta.headers.setdefault("Referrer-Policy", "same-origin")

@@ -97,7 +97,14 @@ flag `consulta_automatica` da administradora; rotas `POST /api/consultas/*` com 
 registro em `consultas_externas` com documento mascarado; limite de 60/h por usuário; login bloqueia após
 3 erros por 10 min; e-mails por fila no banco (`email_fila` + worker; Brevo ou SMTP; seção 6-B da documentação):
 toda rota que manda e-mail usa `email.enfileirar(db, ...)` na mesma transação, nunca envia direto; recuperação de
-senha com token de uso único (1 h, só o hash no banco) e boas-vindas com link para definir a senha;
+senha com token de uso único (1 h, só o hash no banco, só o link mais recente vale) e boas-vindas com link para
+definir a senha; regra de senha única em `security.problema_na_senha`; toda troca de senha manda ao dono o
+"Foi você?" com o link "Não fui eu" (`/senha/reverter`: restaura a senha anterior ou trava, derruba as sessões,
+trava o "Esqueci" até um ADMIN desbloquear e avisa `EMAIL_TI_SEGURANCA`); toda autenticação nas seguradoras
+(token, renovação, recusa, conector) vai para a auditoria pelos eventos de `seguradoras/eventos.py`, e mudança de
+credencial registra os NOMES dos campos alterados, nunca valores; o contexto (perfil, IP, X-Forwarded-For,
+navegador, rota, origem, início, duração, resultado) vem de `services/contexto.py` — thread nova que chame
+seguradora usa `contexto.submeter`;
 trilha de auditoria (`services/auditoria.py`, tela `/auditoria`, nunca grava dado pessoal) — TODA rota nova que
 cria, altera, exclui, exibe ou baixa dado restrito deve chamar `auditoria.registrar`; retenção em
 `services/retencao.py` (anonimiza cotações e apaga logs após RETENCAO_*_DIAS, padrão 5 anos); `Cache-Control: no-store`; telas `/cotacoes` com cópia/impressão desabilitadas e marca
