@@ -1,0 +1,398 @@
+{
+ "_leia": "Casos de teste portáveis das regras de app/protecao/ (ver docs/REGRAS_SEGURANCA_ACESSO.md). Qualquer sistema que implemente as mesmas regras deve dar o mesmo resultado em todos os casos.",
+ "ip_real": [
+  {
+   "caso": "sem proxy",
+   "conexao": "127.0.0.1",
+   "xff": null,
+   "confiavel": null,
+   "esperado": "127.0.0.1"
+  },
+  {
+   "caso": "Render: IP do usuário",
+   "conexao": "10.0.0.5",
+   "xff": "200.150.10.20",
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "IP inventado pelo navegador fica à esquerda",
+   "conexao": "10.0.0.5",
+   "xff": "1.2.3.4, 200.150.10.20",
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "Cloudflare entre o usuário e o Render",
+   "conexao": "10.0.0.5",
+   "xff": "1.2.3.4, 200.150.10.20, 104.22.17.40",
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "proxy interno no fim",
+   "conexao": "10.0.0.5",
+   "xff": "200.150.10.20, 10.1.2.3",
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "IPv6",
+   "conexao": "10.0.0.5",
+   "xff": "2804:14c::1",
+   "confiavel": null,
+   "esperado": "2804:14c::1"
+  },
+  {
+   "caso": "IPv4 dentro de IPv6",
+   "conexao": "::ffff:200.150.10.20",
+   "xff": null,
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "lixo no cabeçalho é ignorado",
+   "conexao": "10.0.0.5",
+   "xff": "abc, 200.150.10.20",
+   "confiavel": null,
+   "esperado": "200.150.10.20"
+  },
+  {
+   "caso": "cabeçalho confiável tem preferência",
+   "conexao": "10.0.0.5",
+   "xff": "1.2.3.4",
+   "confiavel": "189.10.20.30",
+   "esperado": "189.10.20.30"
+  },
+  {
+   "caso": "só proxies: o mais distante",
+   "conexao": "10.0.0.5",
+   "xff": "10.9.9.9, 10.1.2.3",
+   "confiavel": null,
+   "esperado": "10.9.9.9"
+  }
+ ],
+ "links": [
+  {
+   "texto": "veja https://site-falso.example/boleto",
+   "tem_link": true
+  },
+  {
+   "texto": "HTTP://EXEMPLO.COM",
+   "tem_link": true
+  },
+  {
+   "texto": "acesse www.algumsite.com.br",
+   "tem_link": true
+  },
+  {
+   "texto": "baixe em premio-gratis.xyz",
+   "tem_link": true
+  },
+  {
+   "texto": "segue exemplo.com.br/arquivo",
+   "tem_link": true
+  },
+  {
+   "texto": "site: imobiliaria.com",
+   "tem_link": true
+  },
+  {
+   "texto": "abra 203.0.113.7/download",
+   "tem_link": true
+  },
+  {
+   "texto": "javascript:alert(1)",
+   "tem_link": true
+  },
+  {
+   "texto": "ftp://servidor/arquivo",
+   "tem_link": true
+  },
+  {
+   "texto": "Imóvel na Av. Paulista, 1500, ap 12",
+   "tem_link": false
+  },
+  {
+   "texto": "Empresa Exemplo Ltda.ME",
+   "tem_link": false
+  },
+  {
+   "texto": "Rod.BR-116, km 10",
+   "tem_link": false
+  },
+  {
+   "texto": "Av.Br 116",
+   "tem_link": false
+  },
+  {
+   "texto": "contato: joao@empresa.com.br",
+   "tem_link": false
+  },
+  {
+   "texto": "Valor R$ 1.500,00 em 10/12/2026",
+   "tem_link": false
+  },
+  {
+   "texto": "Data: 10/12/2026",
+   "tem_link": false
+  },
+  {
+   "texto": "S.A. e Cia.",
+   "tem_link": false
+  },
+  {
+   "texto": "IP interno 192.168.0.1 sem caminho",
+   "tem_link": false
+  }
+ ],
+ "campo_aceita_link": [
+  {
+   "nome": "observacoes",
+   "aceita": false
+  },
+  {
+   "nome": "descricao",
+   "aceita": false
+  },
+  {
+   "nome": "nome",
+   "aceita": false
+  },
+  {
+   "nome": "base_url",
+   "aceita": true
+  },
+  {
+   "nome": "extras",
+   "aceita": true
+  },
+  {
+   "nome": "email",
+   "aceita": true
+  },
+  {
+   "nome": "proprietario_email",
+   "aceita": true
+  },
+  {
+   "nome": "senha",
+   "aceita": true
+  },
+  {
+   "nome": "client_secret",
+   "aceita": true
+  },
+  {
+   "nome": "csrf_token",
+   "aceita": true
+  }
+ ],
+ "arquivos": [
+  {
+   "caso": "PDF simples",
+   "nome": "proposta.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0xlbmd0aCAzNyA+PgpzdHJlYW0KeJxzClHQdzNUMDRSCElT0Agoyi/ILy5J1FQIyVJwDQEAcKoIGgplbmRzdHJlYW0KZW5kb2JqCiUlRU9GCg==",
+   "permitidos": [
+    "pdf",
+    "png",
+    "jpeg"
+   ],
+   "aceito": true,
+   "tipo": "pdf"
+  },
+  {
+   "caso": "PNG",
+   "nome": "foto.PNG",
+   "conteudo_base64": "iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAA",
+   "permitidos": [
+    "pdf",
+    "png",
+    "jpeg"
+   ],
+   "aceito": true,
+   "tipo": "png"
+  },
+  {
+   "caso": "JPEG com .jpg",
+   "nome": "foto.jpg",
+   "conteudo_base64": "/9j/4AAAAAAAAAAAAAAAAAAAAAA=",
+   "permitidos": [
+    "pdf",
+    "png",
+    "jpeg"
+   ],
+   "aceito": true,
+   "tipo": "jpeg"
+  },
+  {
+   "caso": "executável renomeado para .pdf",
+   "nome": "proposta.pdf",
+   "conteudo_base64": "TVqQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": ".exe",
+   "nome": "programa.exe",
+   "conteudo_base64": "TVqQAA==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "nome duplo .pdf.exe",
+   "nome": "nota.pdf.exe",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0xlbmd0aCAzNyA+PgpzdHJlYW0KeJxzClHQdzNUMDRSCElT0Agoyi/ILy5J1FQIyVJwDQEAcKoIGgplbmRzdHJlYW0KZW5kb2JqCiUlRU9GCg==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "nome duplo .exe.pdf",
+   "nome": "nota.exe.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0xlbmd0aCAzNyA+PgpzdHJlYW0KeJxzClHQdzNUMDRSCElT0Agoyi/ILy5J1FQIyVJwDQEAcKoIGgplbmRzdHJlYW0KZW5kb2JqCiUlRU9GCg==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": ".bat",
+   "nome": "rodar.bat",
+   "conteudo_base64": "QGVjaG8gb2Zm",
+   "permitidos": [
+    "pdf",
+    "csv"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": ".msi (OLE)",
+   "nome": "instalar.msi",
+   "conteudo_base64": "0M8R4KGxGuEAAAAAAAAAAA==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "script com cara de CSV",
+   "nome": "dados.csv",
+   "conteudo_base64": "IyEvYmluL3NoCnJtIC1yZiAv",
+   "permitidos": [
+    "csv"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PNG com extensão .pdf",
+   "nome": "doc.pdf",
+   "conteudo_base64": "iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAA",
+   "permitidos": [
+    "pdf",
+    "png"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PDF com JavaScript visível",
+   "nome": "a.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvT3BlbkFjdGlvbiA8PCAvUyAvSmF2YVNjcmlwdCAvSlMgKGFwcC5hbGVydCgxKSkgPj4gPj4KZW5kb2JqCiUlRU9GCg==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PDF com nome disfarçado /J#61vaScript",
+   "nome": "a.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvT3BlbkFjdGlvbiA8PCAvUyAvSiM2MXZhU2NyaXB0ID4+ID4+CmVuZG9iagolJUVPRgo=",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PDF com JavaScript dentro de fluxo compactado",
+   "nome": "a.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0xlbmd0aCAzNiA+PgpzdHJlYW0KeJyzsVHQD1bQ90osSwxOLsosKFHQ9wpW0KjQVLCzAwByUAfSCmVuZHN0cmVhbQplbmRvYmoKJSVFT0YK",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PDF que abre programa (/Launch)",
+   "nome": "a.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvT3BlbkFjdGlvbiA8PCAvUyAvTGF1bmNoIC9GIChjbWQuZXhlKSA+PiA+PgplbmRvYmoKJSVFT0YK",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "PDF com arquivo embutido",
+   "nome": "a.pdf",
+   "conteudo_base64": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvTmFtZXMgPDwgL0VtYmVkZGVkRmlsZXMgNCAwIFIgPj4gPj4KZW5kb2JqCiUlRU9GCg==",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "XLSX comum",
+   "nome": "planilha.xlsx",
+   "conteudo_base64": "UEsDBBQAAAAAAHaNjl31VyqnRwAAAEcAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbDxUeXBlcz48RGVmYXVsdCBFeHRlbnNpb249InhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3htbCIvPjwvVHlwZXM+UEsDBBQAAAAAAHaNjl3OnpgTCwAAAAsAAAAPAAAAeGwvd29ya2Jvb2sueG1sPHdvcmtib29rLz5QSwECFAAUAAAAAAB2jY5d9Vcqp0cAAABHAAAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAAAHaNjl3OnpgTCwAAAAsAAAAPAAAAAAAAAAAAAACAAXgAAAB4bC93b3JrYm9vay54bWxQSwUGAAAAAAIAAgB+AAAAsAAAAAAA",
+   "permitidos": [
+    "xlsx",
+    "csv"
+   ],
+   "aceito": true,
+   "tipo": "xlsx"
+  },
+  {
+   "caso": "XLSX com macro",
+   "nome": "planilha.xlsx",
+   "conteudo_base64": "UEsDBBQAAAAAAHaNjl12aIrjCgAAAAoAAAARAAAAeGwvdmJhUHJvamVjdC5iaW4AAAAAAAAAAAAAUEsDBBQAAAAAAHaNjl3aliL3XQAAAF0AAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbDxUeXBlcz48T3ZlcnJpZGUgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5tcy1leGNlbC5zaGVldC5tYWNyb0VuYWJsZWQubWFpbit4bWwiLz48L1R5cGVzPlBLAwQUAAAAAAB2jY5dzp6YEwsAAAALAAAADwAAAHhsL3dvcmtib29rLnhtbDx3b3JrYm9vay8+UEsBAhQAFAAAAAAAdo2OXXZoiuMKAAAACgAAABEAAAAAAAAAAAAAAIABAAAAAHhsL3ZiYVByb2plY3QuYmluUEsBAhQAFAAAAAAAdo2OXdqWIvddAAAAXQAAABMAAAAAAAAAAAAAAIABOQAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAAUAAAAAAB2jY5dzp6YEwsAAAALAAAADwAAAAAAAAAAAAAAgAHHAAAAeGwvd29ya2Jvb2sueG1sUEsFBgAAAAADAAMAvQAAAP8AAAAAAA==",
+   "permitidos": [
+    "xlsx",
+    "csv"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "CSV",
+   "nome": "dados.csv",
+   "conteudo_base64": "bm9tZTtkb2N1bWVudG8KRnVsYW5vOzEyMwo=",
+   "permitidos": [
+    "xlsx",
+    "csv"
+   ],
+   "aceito": true,
+   "tipo": "csv"
+  },
+  {
+   "caso": "tipo fora da lista da tela",
+   "nome": "dados.csv",
+   "conteudo_base64": "YTti",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  },
+  {
+   "caso": "vazio",
+   "nome": "a.pdf",
+   "conteudo_base64": "",
+   "permitidos": [
+    "pdf"
+   ],
+   "aceito": false
+  }
+ ]
+}

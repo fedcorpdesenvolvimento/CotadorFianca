@@ -81,6 +81,7 @@
     {% call grupo("Administrativo", "admin", p.startswith('/auditoria') or p.startswith('/administrativo')) %}
       {{ item("/auditoria", "Auditoria e LGPD", p.startswith('/auditoria')) }}
       {{ item("/administrativo/emails", "Fila de e-mails", p.startswith('/administrativo/emails')) }}
+      {{ item("/administrativo/bloqueios", "Bloqueios de acesso", p.startswith('/administrativo/bloqueios')) }}
     {% endcall %}
     {% endif %}
 

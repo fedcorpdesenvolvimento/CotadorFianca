@@ -27,7 +27,7 @@ from ..seguradoras.eventos import Cronometro, mascarar
 from ..seguradoras.pottencial import PottencialAdapter
 from ..seguradoras.too import TooAdapter
 from ..seguradoras.too import formulario as form_too
-from ..services import acesso, auditoria, junto_conector
+from ..services import acesso, auditoria, bloqueios, junto_conector
 from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
 from ..services.junto_conector import CHAVES_INTERNAS
 from ..services.conexoes import (
@@ -721,6 +721,7 @@ def usr_desbloquear(item_id: int, request: Request, db: Session = Depends(get_db
     """Libera na hora um usuário bloqueado por tentativas de login inválidas."""
     item = _usuario_gerenciavel(db, usuario, item_id)
     item.tentativas_login, item.bloqueado_ate = 0, None
+    bloqueios.desbloquear_usuario(db, item)  # também os bloqueios da conta por IP
     detalhe, aviso = "bloqueio por tentativas de login", (f"Usuário {item.nome} desbloqueado.", "ok")
     if item.senha_revertida_em:
         if usuario.perfil == Perfil.ADMIN:

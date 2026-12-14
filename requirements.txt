@@ -15,6 +15,7 @@ python-dotenv>=1.2.2
 requests>=2.33
 urllib3>=2.8
 openpyxl>=3.1            # importação de cadastros por planilha
+defusedxml>=0.7.1          # o openpyxl usa para ler .xlsx sem XML malicioso (bomba de entidades)
 
 # testes
 pytest>=9.0.3

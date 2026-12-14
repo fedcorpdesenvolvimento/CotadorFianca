@@ -360,7 +360,7 @@ def test_importacao_de_corretores_e_administradoras_por_planilha(client):
             "Curitiba", "PR", Decimal("9.50"), "Gerente Um")
         assert db.query(Administradora).filter_by(cnpj="04252011000110").count() == 0
     # arquivos inválidos são recusados com mensagem
-    assert "Envie um arquivo .xlsx ou .csv" in _importar(client, "corretores", "dados.txt", b"x").text
+    assert "Tipo de arquivo não aceito" in _importar(client, "corretores", "dados.txt", b"x").text
     assert "Coluna(s) obrigatória(s) ausente(s)" in _importar(client, "corretores", "c.csv", b"email\na@b.com\n").text
 
 

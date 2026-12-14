@@ -18,6 +18,7 @@ from ..models import (
     Administradora, Contratacao, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
 )
 from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
+from ..protecao import ArquivoRecusado, conferir_pdf
 from ..config import get_settings
 from ..seguradoras import pagamento
 from ..seguradoras.pottencial import formulario as form_pottencial
@@ -276,6 +277,17 @@ def documento_seguradora(cotacao_id: int, codigo: str, request: Request, db: Ses
         arquivo = baixar_documento_seguradora(db, c, r)
     except Exception as exc:  # noqa: BLE001 — falha da seguradora vira aviso na tela
         flash(request, f"{r.seguradora.rotulo}: não foi possível baixar o documento. {str(exc)[:300]}", "erro")
+        return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{codigo}", status_code=303)
+    try:  # o mesmo cuidado de um arquivo enviado: PDF de verdade e sem conteúdo ativo
+        if arquivo.mime == "application/pdf":
+            conferir_pdf(arquivo.conteudo)
+        else:
+            raise ArquivoRecusado(f"a seguradora mandou um arquivo do tipo {arquivo.mime}, que o portal não aceita.")
+    except ArquivoRecusado as exc:
+        auditoria.registrar(db, request, usuario, auditoria.BAIXAR, "Cotacao", c.id,
+                            f"documento da seguradora {r.seguradora.value} recusado: {str(exc)[:200]}",
+                            resultado=auditoria.RECUSADO)
+        flash(request, f"{r.seguradora.rotulo}: documento recusado por segurança. {exc}", "erro")
         return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{codigo}", status_code=303)
     doc = Documento(cotacao_id=c.id, tipo=TipoDocumento.PROPOSTA, nome_arquivo=arquivo.nome_arquivo,
                     mime=arquivo.mime, conteudo=arquivo.conteudo, descricao=arquivo.descricao[:300],

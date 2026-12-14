@@ -133,6 +133,9 @@ Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Ren
 | `SINISTROS_BASE_URL` | Endereço do Sistema de Sinistros (seção 6-F) | vazio |
 | `RETENCAO_COTACOES_DIAS`, `RETENCAO_LOGS_DIAS` | Prazos de retenção (seção 6-B) | `1825` |
 | `CONSULTA_PERIODICA_MINUTOS`, `CONSULTA_PERIODICA_DIAS` | Intervalo e prazo da consulta periódica (seção 6-C) | `30` e `7` |
+| `LIMITE_REQUISICOES_MINUTO` | Limite geral de requisições por IP e por minuto; `0` desliga (seção 6-A) | `300` |
+| `IP_CABECALHO_CONFIAVEL` | Cabeçalho que só a hospedagem escreve com o IP do usuário (ex.: `True-Client-IP`) | vazio (lê o X-Forwarded-For da direita) |
+| `IP_PROXIES_EXTRAS` | Redes de proxy a mais, em CIDR, separadas por vírgula | vazio |
 | `JUNTO_CLIENT_ID`, `JUNTO_CLIENT_SECRET_PRODUCAO`, `JUNTO_CLIENT_SECRET_HOMOLOGACAO` | Credenciais de API da Junto (corretora PEAGA) | **nenhum código lê ainda** (seção 6.2) |
 
 Regras:
@@ -583,6 +586,34 @@ Segurança e LGPD já aplicadas:
   site consegue impedir.
 - Colunas novas em bancos já existentes são criadas na subida por `ajustar_banco_existente()`
   (`app/main.py`), provisório até a adoção do Alembic.
+
+### Proteção de acesso, links e arquivos (14/12/2026)
+
+Especificação completa, com os números e o roteiro para levar as regras ao Sistema de Sinistros, em
+`docs/REGRAS_SEGURANCA_ACESSO.md`. Em resumo:
+
+- **IP real:** `contexto.ip_da_requisicao` / `protecao.ip_real`. O `X-Forwarded-For` é lido da direita para a
+  esquerda, pulando redes internas e o Cloudflare. O uvicorn com `--forwarded-allow-ips="*"` usaria o primeiro IP
+  da lista, que o navegador pode inventar. Depois de publicar, conferir em Administrativo > Bloqueios de acesso
+  ("Seu IP, como o sistema enxerga").
+- **Login** (`services/bloqueios.py`):
+  - 3 erros na mesma conta, do mesmo IP, em 10 min bloqueiam a conta só naquele IP por 10 min (avisa o dono);
+  - 10 erros num IP em 15 min bloqueiam o IP por 30 min no login e no "Esqueci minha senha" (avisa TI, ADMINs e
+    os donos das contas tentadas);
+  - 10 erros seguidos, de qualquer IP, bloqueiam a conta inteira por 10 min (avisa o dono, TI e ADMINs);
+  - um alerta por bloqueio, nunca com a senha digitada;
+  - desbloqueio em Administrativo > Bloqueios de acesso, ou pelo Desbloquear do cadastro de usuários.
+- **Limite geral:** 300 requisições por minuto por IP, na memória (`main.py`). Ataque de volume (DDoS) se resolve
+  na borda: Render ou Cloudflare.
+- **Links:** `security.recusar_links`, chamado em `validar_csrf`, recusa link ou endereço de site em qualquer
+  campo de formulário, menos os de `protecao.campo_aceita_link` (URL, Extras, e-mail, senha). A importação por
+  planilha segue a mesma regra.
+- **Arquivos:** `protecao.conferir` (uploads e importação) e `protecao.conferir_pdf` (documentos baixados das
+  seguradoras):
+  - o tipo vale pelo conteúdo, não pelo que o navegador informa;
+  - lista de permitidos por tela;
+  - recusa executáveis, scripts, nome duplo, planilha com macro e PDF com JavaScript, `/Launch` ou arquivo embutido;
+  - o `defusedxml` protege a leitura dos .xlsx.
 
 ## 6-B. Redefinição de senha, auditoria e retenção (LGPD)
 

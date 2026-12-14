@@ -94,8 +94,14 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
 
 Detalhes em `docs/DOCUMENTACAO_TECNICA.md` (seção 6-A). Resumo: consultas BigData (CPF, CNPJ, CEP) só com a
 flag `consulta_automatica` da administradora; rotas `POST /api/consultas/*` com CSRF e documento no corpo;
-registro em `consultas_externas` com documento mascarado; limite de 60/h por usuário; login bloqueia após
-3 erros por 10 min; e-mails por fila no banco (`email_fila` + worker; Brevo ou SMTP; seção 6-B da documentação):
+registro em `consultas_externas` com documento mascarado; limite de 60/h por usuário; login: 3 erros na
+conta num mesmo IP bloqueiam a conta naquele IP por 10 min, 10 erros num IP bloqueiam o IP por 30 min e 10 erros
+seguidos bloqueiam a conta inteira, com alertas por e-mail (`services/bloqueios.py`; tela Administrativo > Bloqueios
+de acesso); IP real SEMPRE por `contexto.ip_da_requisicao` (o X-Forwarded-For é lido da direita; nunca
+`request.client.host`); limite geral de 300 req/min por IP; nenhum campo de formulário aceita link (`recusar_links`
+em `validar_csrf`; campo que precisa de URL entra em `campo_aceita_link`); arquivo enviado ou baixado de seguradora
+passa por `protecao.conferir`/`conferir_pdf` (tipo pelo conteúdo, sem executável, macro nem PDF ativo). Regras
+puras em `app/protecao/` e especificação para levar ao Sistema de Sinistros em `docs/REGRAS_SEGURANCA_ACESSO.md`; e-mails por fila no banco (`email_fila` + worker; Brevo ou SMTP; seção 6-B da documentação):
 toda rota que manda e-mail usa `email.enfileirar(db, ...)` na mesma transação, nunca envia direto; recuperação de
 senha com token de uso único (1 h, só o hash no banco, só o link mais recente vale) e boas-vindas com link para
 definir a senha; regra de senha única em `security.problema_na_senha`; toda troca de senha manda ao dono o

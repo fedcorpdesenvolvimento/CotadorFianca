@@ -23,6 +23,8 @@ os.environ["EMAIL_WORKER_SEGUNDOS"] = "0"    # os testes chamam o worker na mão
 os.environ["APP_BASE_URL"] = ""
 os.environ["ADMIN_EMAIL"] = "admin@teste.local"
 os.environ["ADMIN_PASSWORD"] = "Admin@1234"
+os.environ["LIMITE_REQUISICOES_MINUTO"] = "0"   # todos os testes saem do mesmo IP; o limite tem teste próprio
+os.environ["IP_CABECALHO_CONFIAVEL"] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
@@ -65,6 +67,17 @@ def _sem_conexao_too_real():
         db.query(CredencialSeguradora).filter_by(seguradora=Seguradora.TOO).delete()
         db.commit()
     too_adapter._tokens.clear()
+
+
+@pytest.fixture(autouse=True)
+def _sem_bloqueios_de_login():
+    """Todos os testes saem do mesmo IP: os contadores e bloqueios do login começam zerados em cada teste."""
+    from app.database import SessionLocal
+    from app.models import Limite
+    with SessionLocal() as db:
+        db.query(Limite).delete()
+        db.commit()
+    yield
 
 
 @pytest.fixture

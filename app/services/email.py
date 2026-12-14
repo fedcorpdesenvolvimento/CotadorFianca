@@ -120,6 +120,18 @@ ser usado uma vez.</p>
 pediu o link de redefinição pode ter acesso à sua caixa de entrada.</p>""", base_url)
 
 
+def email_alerta_acesso(titulo: str, paragrafos: list[str], linhas: list[tuple[str, str]], base_url: str,
+                        link: str | None = None, texto_link: str = "", interno: bool = False) -> str:
+    """Alerta de tentativas de acesso (bloqueio de login). `paragrafos` é texto simples (escapado aqui)."""
+    corpo = "".join(f"<p>{esc(p)}</p>" for p in paragrafos) + _tabela(linhas)
+    if link:
+        corpo += _botao(link, texto_link)
+    if interno:
+        corpo += ('<p style="font-size:12px;color:#6b7280">Contém dados de segurança: não encaminhe fora da equipe de '
+                  'tecnologia.</p>')
+    return layout(titulo, corpo, base_url)
+
+
 def email_ti_reversao(linhas: list[tuple[str, str]], base_url: str, link_auditoria: str) -> str:
     """Aviso à equipe de TI: um usuário disse "Não fui eu" para uma troca de senha."""
     return layout("Alerta de segurança: troca de senha revertida pelo usuário", f"""

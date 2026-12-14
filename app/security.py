@@ -110,6 +110,24 @@ async def validar_csrf(request: Request) -> None:
         enviado = form.get("csrf_token")
         if not enviado or not secrets.compare_digest(str(enviado), request.session.get("csrf", "")):
             raise HTTPException(status_code=400, detail="Formulário expirado. Recarregue a página.")
+        recusar_links(form)
+
+
+def recusar_links(form) -> None:
+    """Nenhum campo de texto aceita link ou endereço de site (app/protecao/links.py).
+
+    Vale para todo POST de formulário, porque todos passam por `validar_csrf`. Ficam de fora só os campos que
+    precisam de endereço (URL das APIs, Extras da conexão, e-mail, senha): `campo_aceita_link`.
+    """
+    from .protecao import campo_aceita_link, procurar_link
+    for nome, valor in form.multi_items():
+        if isinstance(valor, str) and not campo_aceita_link(nome):
+            achado = procurar_link(valor)
+            if achado:
+                rotulo = nome.replace("_", " ")
+                raise HTTPException(status_code=400, detail=(
+                    f"Não é permitido incluir links ou endereços de sites nos campos do portal (campo \"{rotulo}\": "
+                    f"\"{achado[:60]}\"). Volte, retire o endereço e envie de novo."))
 
 
 # ---------------- sessão / usuário atual ----------------

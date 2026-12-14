@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab"><h1>Bloqueios de acesso</h1></div>
+<div class="card">
+  <p>Bloqueios por senha errada no login:</p>
+  <ul>
+    <li><b>Conta neste IP:</b> {{ regras.conta_ip[0] }} erros na mesma conta, do mesmo IP, em {{ regras.conta_ip[1] }} minutos
+      bloqueiam a conta só naquele IP por {{ regras.conta_ip[2] }} minutos. O dono recebe um aviso.</li>
+    <li><b>IP:</b> {{ regras.ip[0] }} erros em {{ regras.ip[1] }} minutos, em qualquer conta, bloqueiam o IP por
+      {{ regras.ip[2] }} minutos (login e "Esqueci minha senha"). Avisa a TI, os administradores e os donos das contas tentadas.</li>
+    <li><b>Conta (geral):</b> {{ regras.conta[0] }} erros seguidos, de qualquer IP, bloqueiam a conta por {{ regras.conta[1] }} minutos.
+      Avisa o dono, a TI e os administradores.</li>
+    <li><b>Limite geral:</b> {% if regras.geral %}{{ regras.geral }} requisições por minuto por IP{% else %}desligado{% endif %}.</li>
+  </ul>
+  <p class="dica">Escritórios costumam sair para a internet por um único IP: um bloqueio de IP atinge todos os
+    usuários daquela rede. Quem já está logado continua trabalhando.</p>
+  <p class="dica">Seu IP, como o sistema enxerga: <b>{{ meu_ip.ip }}</b> · cadeia X-Forwarded-For: {{ meu_ip.cadeia }}
+    {% if meu_ip.cabecalho %} · cabeçalho confiável: {{ meu_ip.cabecalho }}{% endif %}.
+    Depois de publicar, confira se é o IP do seu computador (e não o de um servidor): todos os bloqueios dependem dele.</p>
+</div>
+<div class="card">
+{% if itens %}
+<table class="grade">
+  <thead><tr><th>Tipo</th><th>IP</th><th>Conta</th><th>Libera em</th><th></th></tr></thead>
+  <tbody>{% for b in itens %}
+  <tr><td>{{ b.tipo }}</td><td>{{ b.ip or '—' }}</td>
+    <td>{% if b.usuario %}{{ b.usuario.nome }} &lt;{{ b.usuario.email }}&gt;{% else %}—{% endif %}</td>
+    <td>{{ (b.restante // 60) + (1 if b.restante % 60 else 0) }} min</td>
+    <td><form method="post" action="/administrativo/bloqueios/desbloquear"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="chave" value="{{ b.chave }}"><button class="btn peq sec">Desbloquear</button></form></td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="dica">Nenhum bloqueio em vigor.</p>{% endif %}
+</div>
+{% endblock %}

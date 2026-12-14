@@ -27,11 +27,25 @@ def _cortar(valor: str | None, limite: int) -> str | None:
     return valor[:limite] or None
 
 
+def ip_da_requisicao(request) -> str:
+    """IP real de quem chamou (ver app/protecao/ip.py: o X-Forwarded-For é lido da direita para a esquerda).
+
+    Não usa o `request.client.host` quando há proxy: com `--forwarded-allow-ips="*"` o uvicorn põe ali o
+    PRIMEIRO IP do X-Forwarded-For, que o próprio navegador pode inventar.
+    """
+    from ..config import get_settings
+    from ..protecao import ip_real
+    cfg = get_settings()
+    confiavel = request.headers.get(cfg.ip_cabecalho_confiavel) if cfg.ip_cabecalho_confiavel else None
+    return ip_real(request.client.host if request.client else None, request.headers.get("x-forwarded-for"),
+                   confiavel, cfg.ip_proxies_extras)
+
+
 def de_requisicao(request) -> dict:
     """Dados técnicos da requisição: IP, IPs encaminhados pelo proxy, navegador e rota."""
-    ip = request.client.host if request.client else None
+    ip = ip_da_requisicao(request)
     return {
-        "ip": (ip or "").replace("::ffff:", "") or None,
+        "ip": ip if ip != "desconhecido" else None,
         "ip_encaminhado": _cortar(request.headers.get("x-forwarded-for"), 200),
         "navegador": _cortar(request.headers.get("user-agent"), LIMITE_NAVEGADOR),
         "rota": _cortar(f"{request.method} {request.url.path}", 200),

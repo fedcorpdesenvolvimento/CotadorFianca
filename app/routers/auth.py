@@ -11,15 +11,15 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import Usuario, agora
 from ..security import SENHA_MINIMA, hash_senha, marca_da_sessao, problema_na_senha, validar_csrf, verificar_senha
-from ..services import acesso, auditoria
+from ..services import acesso, auditoria, bloqueios
 from ..services.limites import ip_de, limitar
 from ..templating import flash, render
 
 router = APIRouter()
 logger = logging.getLogger("fianca.auth")
 
-MAX_TENTATIVAS = 3      # senhas erradas seguidas
-MINUTOS_BLOQUEIO = 10
+MAX_TENTATIVAS = bloqueios.ERROS_CONTA_IP          # senhas erradas na mesma conta, do mesmo IP
+MINUTOS_BLOQUEIO = bloqueios.BLOQUEIO_CONTA_IP // 60
 
 # Recuperação de senha — limites contra abuso (mesmos do Sistema de Sinistros)
 PEDIDOS_POR_IP, JANELA_IP = 5, 15 * 60                 # acima disso: 429
@@ -48,37 +48,41 @@ def login_form(request: Request, next: str | None = None):
 
 @router.post("/login", dependencies=[Depends(validar_csrf)])
 async def login(request: Request, db: Session = Depends(get_db)):
+    """Login. Bloqueios por senha errada (conta neste IP, IP e conta geral): ver services/bloqueios.py."""
     form = await request.form()
-    email_informado = str(form.get("email", "")).strip().lower()
+    email_informado = str(form.get("email", "")).strip().lower()[:200]
     senha = str(form.get("senha", ""))
+    ip = ip_de(request)
+
+    def recusar(mensagem: str, status: int = 401, espera: int = 0):
+        resposta = render(request, "login.html", status_code=status, usuario=None, email=email_informado,
+                          next=form.get("next", "/"), erro=mensagem)
+        if espera:
+            resposta.headers["Retry-After"] = str(espera)
+        return resposta
+
+    # IP bloqueado: nem confere a senha (e não conta mais tentativas)
+    espera = bloqueios.ip_bloqueado(db, ip)
+    if espera:
+        return recusar(bloqueios.mensagem_ip(espera), 429, espera)
     usuario = db.query(Usuario).filter_by(email=email_informado).first()
-
-    def recusar(mensagem: str, status: int = 401):
-        return render(request, "login.html", status_code=status, usuario=None, email=email_informado,
-                      next=form.get("next", "/"), erro=mensagem)
-
-    if usuario and usuario.bloqueado_ate and _com_fuso(usuario.bloqueado_ate) > agora():
-        return recusar(f"Acesso bloqueado por {MINUTOS_BLOQUEIO} minutos após {MAX_TENTATIVAS} tentativas "
-                       "inválidas. Aguarde ou redefina a senha.", 429)
+    if usuario:
+        espera = bloqueios.conta_bloqueada_no_ip(db, usuario, ip)
+        if espera:
+            return recusar(bloqueios.mensagem_conta_ip(espera), 429, espera)
+        if usuario.bloqueado_ate and _com_fuso(usuario.bloqueado_ate) > agora():
+            espera = int((_com_fuso(usuario.bloqueado_ate) - agora()).total_seconds())
+            return recusar(f"Conta bloqueada por segurança por mais {bloqueios.minutos(espera)} minuto(s). "
+                           "Aguarde ou redefina a senha.", 429, espera)
     if not usuario or not usuario.ativo or not verificar_senha(senha, usuario.senha_hash):
-        if usuario:
-            usuario.tentativas_login = (usuario.tentativas_login or 0) + 1
-            if usuario.tentativas_login >= MAX_TENTATIVAS:
-                usuario.bloqueado_ate = agora() + timedelta(minutes=MINUTOS_BLOQUEIO)
-                usuario.tentativas_login = 0
-                auditoria.registrar(db, request, usuario, auditoria.LOGIN_BLOQUEADO, "Usuario", usuario.id,
-                                    f"{MAX_TENTATIVAS} tentativas inválidas", commit=False)
-            else:
-                auditoria.registrar(db, request, usuario, auditoria.LOGIN_RECUSADO, "Usuario", usuario.id,
-                                    f"tentativa {usuario.tentativas_login} de {MAX_TENTATIVAS}", commit=False)
-            db.commit()
+        bloqueio = bloqueios.registrar_erro(db, request, usuario, ip)
         # Mesma mensagem para e-mail inexistente e senha errada: não revela quem tem cadastro.
-        return recusar("E-mail ou senha inválidos.")
+        return recusar(bloqueio, 429) if bloqueio else recusar("E-mail ou senha inválidos.")
     request.session.clear()
     request.session["uid"] = usuario.id
     request.session["sv"] = marca_da_sessao(usuario)  # a sessão cai se a senha for trocada depois
     usuario.ultimo_login = agora()
-    usuario.tentativas_login, usuario.bloqueado_ate = 0, None
+    bloqueios.acerto(db, usuario, ip)
     auditoria.registrar(db, request, usuario, auditoria.LOGIN, "Usuario", usuario.id, commit=False)
     db.commit()
     return RedirectResponse(_destino_seguro(str(form.get("next", "/"))), status_code=303)
@@ -123,6 +127,12 @@ def senha_esqueci_form(request: Request):
 @router.post("/senha/esqueci", dependencies=[Depends(validar_csrf)])
 async def senha_esqueci(request: Request, db: Session = Depends(get_db)):
     informado = str((await request.form()).get("email", "")).strip().lower()[:200]
+    bloqueado = bloqueios.ip_bloqueado(db, ip_de(request))  # IP bloqueado por senhas erradas no login
+    if bloqueado:
+        resposta = render(request, "senha_esqueci.html", status_code=429, usuario=None, enviado=False,
+                          erro=bloqueios.mensagem_ip(bloqueado))
+        resposta.headers["Retry-After"] = str(bloqueado)
+        return resposta
     permitido, espera = limitar(db, f"reset:ip:{ip_de(request)}", PEDIDOS_POR_IP, JANELA_IP)
     if not permitido:
         auditoria.registrar(db, request, None, auditoria.SENHA_PEDIDO, "Usuario", None,

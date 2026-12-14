@@ -10,6 +10,8 @@ from starlette.datastructures import UploadFile  # é o tipo que request.form() 
 from ..database import get_db
 from ..enums import Perfil, TipoDocumento
 from ..models import Cotacao, Documento, Usuario
+from ..protecao import ArquivoRecusado, conferir
+from ..protecao.arquivos import JPEG, MIMES, PDF, PNG
 from ..security import exigir_interno, exigir_operacao, pode_ver_cotacao, validar_csrf
 from ..services import auditoria
 from ..templating import flash, render
@@ -17,7 +19,7 @@ from ..templating import flash, render
 router = APIRouter()
 
 MAX_UPLOAD = 10 * 1024 * 1024  # 10 MB
-MIMES_PERMITIDOS = {"application/pdf", "image/jpeg", "image/png"}
+TIPOS_PERMITIDOS = {PDF, PNG, JPEG}
 
 
 @router.get("/documentos")
@@ -63,12 +65,16 @@ async def upload(cotacao_id: int, request: Request, db: Session = Depends(get_db
     if not isinstance(arquivo, UploadFile) or not arquivo.filename:
         flash(request, "Selecione um arquivo.", "erro")
         return RedirectResponse(f"/cotacoes/{c.id}", status_code=303)
-    conteudo = await arquivo.read()
-    if len(conteudo) > MAX_UPLOAD or arquivo.content_type not in MIMES_PERMITIDOS:
-        flash(request, "Arquivo inválido: apenas PDF, JPG ou PNG até 10 MB.", "erro")
+    conteudo = await arquivo.read(MAX_UPLOAD + 1)
+    try:  # tipo pelo conteúdo real, nunca pelo que o navegador informa (app/protecao/arquivos.py)
+        real = conferir(arquivo.filename, conteudo, TIPOS_PERMITIDOS, MAX_UPLOAD)
+    except ArquivoRecusado as exc:
+        auditoria.registrar(db, request, usuario, auditoria.CRIAR, "Documento", None,
+                            f"cotação {c.id}; arquivo recusado: {str(exc)[:200]}", resultado=auditoria.RECUSADO)
+        flash(request, f"Arquivo não anexado. {exc}", "erro")
         return RedirectResponse(f"/cotacoes/{c.id}", status_code=303)
     doc = Documento(cotacao_id=c.id, tipo=TipoDocumento(tipo) if tipo in TipoDocumento.__members__ else TipoDocumento.OUTRO,
-                    nome_arquivo=arquivo.filename[:200], mime=arquivo.content_type, conteudo=conteudo,
+                    nome_arquivo=arquivo.filename[:200], mime=MIMES[real], conteudo=conteudo,
                     descricao=str(form.get("descricao", ""))[:300] or None, usuario_id=usuario.id)
     db.add(doc)
     db.commit()

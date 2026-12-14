@@ -15,6 +15,8 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from ..enums import UFS
+from ..protecao import ArquivoRecusado, campo_aceita_link, conferir, procurar_link
+from ..protecao.arquivos import CSV, XLSX
 from ..models import Administradora, Corretor, GerenteComercial
 from ..validators import cnpj_valido, cpf_cnpj_valido, email_valido, parse_pct, so_digitos
 
@@ -48,8 +50,10 @@ def _chave(texto) -> str:
 
 def ler_planilha(nome_arquivo: str, conteudo: bytes) -> list[dict]:
     """Lista de linhas como dicionário {coluna: texto}, cada uma com `_linha` (número na planilha)."""
-    if len(conteudo) > MAX_BYTES:
-        raise PlanilhaInvalida("Arquivo maior que 5 MB.")
+    try:  # tipo real pelo conteúdo, sem executável nem macro (app/protecao/arquivos.py)
+        conferir(nome_arquivo, conteudo, {XLSX, CSV}, MAX_BYTES)
+    except ArquivoRecusado as exc:
+        raise PlanilhaInvalida(str(exc)) from exc
     if nome_arquivo.lower().endswith(".xlsx"):
         from openpyxl import load_workbook
         try:
@@ -72,8 +76,14 @@ def ler_planilha(nome_arquivo: str, conteudo: bytes) -> list[dict]:
     if len(bruto) - 1 > MAX_LINHAS:
         raise PlanilhaInvalida(f"A planilha tem mais de {MAX_LINHAS} linhas.")
     cabecalho = [_chave(c) for c in bruto[0][1]]
-    return [{**{cabecalho[j]: v for j, v in enumerate(linha) if j < len(cabecalho) and cabecalho[j]}, "_linha": n}
-            for n, linha in bruto[1:]]
+    linhas = [{**{cabecalho[j]: v for j, v in enumerate(linha) if j < len(cabecalho) and cabecalho[j]}, "_linha": n}
+              for n, linha in bruto[1:]]
+    for linha in linhas:  # mesma regra dos formulários: nenhum campo aceita link
+        for coluna, valor in linha.items():
+            if coluna != "_linha" and not campo_aceita_link(coluna) and procurar_link(valor):
+                raise PlanilhaInvalida(f"Linha {linha['_linha']}, coluna \"{coluna}\": não é permitido incluir links ou "
+                                       "endereços de sites.")
+    return linhas
 
 
 def modelo_xlsx(colunas: list[str], exemplo: list[str]) -> bytes:

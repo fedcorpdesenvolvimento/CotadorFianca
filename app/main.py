@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from .enums import Perfil
 from .models import Usuario
 from .routers import (
     auditoria, auth, cadastros, comercial, consultas, cotacoes, documentos, financeiro, home, notificacoes,
-    emails, relatorios, sinistros,
+    bloqueios, emails, relatorios, sinistros,
 )
 from .security import NaoAutenticado, hash_senha
 from .services.conexoes import garantir_ambientes_padrao, garantir_seguradoras
@@ -205,12 +206,49 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 
 for r in (auth.router, home.router, financeiro.router, cotacoes.router, documentos.router, comercial.router,
           cadastros.router, consultas.router, auditoria.router, notificacoes.router, relatorios.router,
-          sinistros.router, emails.router):
+          sinistros.router, emails.router, bloqueios.router):
     app.include_router(r)
 
 
 # Toda chamada a uma seguradora (token, renovação, conector) vai para a trilha de auditoria.
 eventos_seguradoras.registrar_ouvinte(servico_auditoria.registrar_evento_seguradora)
+
+
+class _LimiteGeral:
+    """Limite geral de requisições por IP e por minuto, na memória (não pesa no banco).
+
+    Protege contra excesso de requisições de um mesmo endereço (robôs, scripts). Na memória vale por
+    instância; com uma instância só (caso do Render hoje) é o limite inteiro. Ataque de volume (DDoS) se
+    resolve na borda da hospedagem, não aqui.
+    """
+
+    def __init__(self) -> None:
+        self.contagens: dict[str, tuple[float, int]] = {}
+
+    def permitir(self, ip: str, maximo: int, agora_s: float) -> int:
+        """0 = permitido; senão, segundos até liberar."""
+        inicio, n = self.contagens.get(ip, (agora_s, 0))
+        if agora_s - inicio >= 60:
+            inicio, n = agora_s, 0
+        self.contagens[ip] = (inicio, n + 1)
+        if len(self.contagens) > 20000:  # limpeza das janelas vencidas
+            self.contagens = {k: v for k, v in self.contagens.items() if agora_s - v[0] < 60}
+        return 0 if n + 1 <= maximo else max(1, int(60 - (agora_s - inicio)))
+
+
+limite_geral = _LimiteGeral()
+
+
+@app.middleware("http")
+async def _limite_de_requisicoes(request: Request, call_next):
+    maximo = get_settings().limite_requisicoes_minuto
+    caminho = request.url.path
+    if maximo and not caminho.startswith("/static") and caminho != "/healthz":
+        espera = limite_geral.permitir(contexto.ip_da_requisicao(request), maximo, time.monotonic())
+        if espera:
+            return HTMLResponse("<h1>Muitas requisições</h1><p>Aguarde um minuto e tente de novo.</p>",
+                                status_code=429, headers={"Retry-After": str(espera), "Cache-Control": "no-store"})
+    return await call_next(request)
 
 
 @app.middleware("http")

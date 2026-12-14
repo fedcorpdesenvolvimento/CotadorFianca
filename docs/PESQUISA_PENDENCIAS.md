@@ -306,4 +306,57 @@ Próximo passo sugerido:
 3. Conferir com um verificador de DMARC/SPF público (só o domínio, sem dados pessoais) e mandar um e-mail de teste
    para uma conta Gmail e uma Outlook; no Gmail, "Mostrar original" deve indicar SPF, DKIM e DMARC = PASS.
 
-Itens ainda sem pesquisa: Alembic.
+Itens ainda sem pesquisa: nenhum da seção 3 (Alembic pesquisado em 11/12/2026).
+
+## 11/12/2026 — Seção 3: adotar migrações de banco (Alembic) antes de entrarem dados reais
+
+**Resultado: há um caminho padrão para adotar o Alembic num banco já criado por `create_all`.** É uma pendência de
+software, não de seguradora; as buscas não usaram nenhum dado do projeto.
+
+O que foi encontrado:
+
+- **Banco que já existe:** a receita oficial do Alembic é criar a primeira migração com o esquema atual e
+  **"carimbar"** o banco existente como atualizado, com `alembic stamp head` ou `command.stamp(cfg, "head")`, em vez
+  de rodar a migração nele. Em seguida, `alembic revision --autogenerate` deve sair **vazio**; se não sair, o modelo
+  e o banco já divergem e isso precisa ser resolvido antes.
+- **Autogenerate:** o `env.py` precisa apontar `target_metadata` para o `Base.metadata` dos modelos; sem isso, o
+  Alembic tenta recriar tabelas que já existem.
+- **SQLite (ambiente local):** o SQLite só aceita `ADD COLUMN` no `ALTER TABLE`. O resto (mudar FK, CHECK, tipo,
+  apagar coluna) exige o **modo batch** (`render_as_batch=True` no `env.py`), que recria a tabela copiando os
+  dados. Isso faz o mesmo que o `scripts/reconstruir_banco_sqlite` faz hoje à mão. Para apagar ou trocar
+  restrições, elas precisam ter **nome**; o recomendado é definir um `naming_convention` no `MetaData` antes da
+  primeira migração. Há relato de restrições perdidas com o modo batch, então é preciso testar com uma cópia de
+  banco real.
+- **Render:** o lugar recomendado para `alembic upgrade head` é o **Pre-Deploy Command** (roda uma vez por deploy
+  e cancela o deploy se falhar), mas ele **só existe nos planos pagos**. No plano free há duas saídas:
+  - colocar `alembic upgrade head && uvicorn ...` no comando de início, aceitável com uma instância só;
+  - chamar o `command.upgrade` no início da aplicação, no lugar do `create_all`.
+- **O que muda no projeto:**
+  - `create_all` e `ajustar_banco_existente()` (em `app/main.py`) dão lugar às migrações;
+  - a regra "coluna nova em banco existente" passa a ser "gerar uma migração";
+  - o teste `tests/test_modelo_dados.py` pode ganhar uma verificação de que o autogenerate sai vazio
+    (o Alembic tem o comando `alembic check` para isso).
+
+Fontes:
+
+- https://alembic.sqlalchemy.org/en/latest/cookbook.html
+- https://alembic.sqlalchemy.org/en/latest/batch.html
+- https://alembic.sqlalchemy.org/en/latest/_sources/autogenerate.rst
+- https://blog.miguelgrinberg.com/post/how-to-add-flask-migrate-to-an-existing-project/page/0
+- https://botmonster.com/posts/automate-database-migrations-alembic-sqlalchemy
+- https://render.com/changelog/predeploy-command.md
+- https://dev.to/pawamoy/how-to-add-alembic-migrations-to-an-existing-fastapi-ormar-project-33f
+
+Grau de confiança: **alto** no procedimento (documentação oficial do Alembic); **médio** no Pre-Deploy só nos planos
+pagos (vem do resumo da busca; conferir no painel do Render) e no relato de restrições perdidas no modo batch
+(relato isolado).
+
+Próximo passo sugerido (quando for decidido fazer, antes dos dados reais):
+
+1. Definir o `naming_convention` no `MetaData` e conferir se as restrições atuais têm nome.
+2. `alembic init`, apontar `target_metadata` e `render_as_batch=True`, gerar a migração inicial a partir de um banco
+   vazio e conferir se ela recria o esquema atual (comparar com `create_all`).
+3. Nos bancos que já existem (local e Render), rodar `alembic stamp head`, e confirmar que `alembic check` não acusa
+   diferença.
+4. Trocar `create_all` e `ajustar_banco_existente()` pelo `upgrade head` no início, ou pelo Pre-Deploy se o plano
+   do Render mudar, e atualizar a seção 8 do CLAUDE.md e a documentação técnica.

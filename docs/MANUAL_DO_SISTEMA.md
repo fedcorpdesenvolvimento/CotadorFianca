@@ -19,7 +19,9 @@ simuladas e não representam oferta real.
 | Entrar | Informe e-mail e senha na tela de login |
 | Esqueci a senha | Clique em "Esqueci minha senha". Chega um e-mail com um link que vale 1 hora e só pode ser usado uma vez |
 | Primeiro acesso | Ao ser cadastrado, você recebe um e-mail com o endereço do portal, o seu login e um link (48 horas) para definir a sua senha |
-| Acesso bloqueado | Três senhas erradas seguidas bloqueiam o usuário por 10 minutos. Aguarde, redefina a senha ou peça a um administrador para desbloquear |
+| Acesso bloqueado | Três senhas erradas seguidas na mesma conta, do mesmo computador ou rede, bloqueiam a conta ali por 10 minutos, e o dono recebe um aviso por e-mail. Dez senhas erradas a partir de uma mesma rede, em qualquer conta, bloqueiam essa rede por 30 minutos e avisam a TI. Dez erros seguidos de lugares diferentes bloqueiam a conta inteira por 10 minutos. Aguarde, redefina a senha ou peça a um administrador para desbloquear |
+| Link recusado | Os campos de texto não aceitam links nem endereços de sites (por exemplo www.algo.com.br), para ninguém usar o portal para espalhar link de vírus ou golpe. E-mails continuam valendo. Retire o endereço e envie de novo |
+| Arquivo recusado | Só entram PDF, JPG e PNG nos documentos, e XLSX ou CSV na importação, conferidos pelo conteúdo. Programas, scripts, instaladores, planilhas com macro e PDF com JavaScript ou arquivo embutido são recusados |
 | Sair | Botão "Sair" no alto da tela |
 
 ### Perfis
@@ -244,6 +246,7 @@ número do sinistro na seguradora.
 ## 9. Auditoria e proteção de dados (administrador)
 
 - **Fila de e-mails** mostra as mensagens enviadas, as pendentes e o erro da última tentativa, com o botão "Reenviar". Se a tela avisar que o envio está em simulação, nenhum e-mail está chegando.
+- **Bloqueios de acesso** lista os IPs e as contas bloqueados por senhas erradas, com quanto tempo falta e o botão "Desbloquear". A tela também mostra o seu IP como o sistema enxerga: depois de cada publicação, confira se é o IP do seu computador.
 - **Auditoria e LGPD** lista quem fez o quê e quando: criação, consulta, alteração e exclusão de
   dados, downloads, logins e trocas de senha. Os registros não podem ser alterados pela tela.
 - Os dados pessoais de cotações com mais de cinco anos são removidos automaticamente; valores e

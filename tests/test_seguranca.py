@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from app.database import SessionLocal
-from app.models import Usuario, agora
+from app.models import Limite, Usuario, agora
 from app.routers.auth import MAX_TENTATIVAS
 
 from .conftest import SENHA, csrf, login
@@ -27,13 +27,19 @@ def _liberar_usuario(**campos):
 
 def test_login_bloqueia_apos_senhas_erradas_e_libera_depois(client):
     try:
-        for _ in range(MAX_TENTATIVAS):
+        for _ in range(MAX_TENTATIVAS - 1):
             assert _tentar(client, "errada").status_code == 401
+        # a 3ª senha errada já bloqueia a conta neste IP
+        r = _tentar(client, "errada")
+        assert r.status_code == 429 and "Acesso bloqueado por 10 minutos após 3 tentativas" in r.text
         # bloqueado: nem a senha certa entra
         r = _tentar(client, SENHA)
-        assert r.status_code == 429 and "Acesso bloqueado por 10 minutos após 3 tentativas" in r.text
+        assert r.status_code == 429 and "Acesso bloqueado por" in r.text and int(r.headers["Retry-After"]) > 0
         # passado o prazo, volta a entrar e o contador zera
-        _liberar_usuario(bloqueado_ate=agora() - timedelta(minutes=1))
+        with SessionLocal() as db:
+            db.query(Limite).filter(Limite.chave.startswith("bloq:")).update(
+                {Limite.janela_fim: agora() - timedelta(minutes=1)}, synchronize_session=False)
+            db.commit()
         assert _tentar(client, SENHA).status_code == 303
         with SessionLocal() as db:
             u = db.query(Usuario).filter_by(email=EMAIL).one()

@@ -95,8 +95,13 @@ Ao trocar a senha, todas as sessões abertas com a senha antiga são encerradas,
 
 ### Bloqueio por senha errada
 
-- Três senhas erradas seguidas **bloqueiam o usuário por 10 minutos**.
-- A mensagem é "Acesso bloqueado por 10 minutos após 3 tentativas inválidas. Aguarde ou redefina a senha."
+- Três senhas erradas seguidas, do mesmo computador ou rede, **bloqueiam o usuário ali por 10 minutos**. A
+  mensagem é "Acesso bloqueado por 10 minutos após 3 tentativas inválidas. Aguarde ou redefina a senha." e o
+  dono da conta recebe um aviso por e-mail. De outro lugar, o dono continua entrando.
+- Dez senhas erradas a partir da mesma rede, em qualquer conta, **bloqueiam a rede por 30 minutos** no login e
+  no "Esqueci minha senha". A equipe de TI e os administradores recebem um alerta. Num escritório, isso atinge
+  todos os colegas da mesma rede; quem já está logado continua trabalhando.
+- Dez erros seguidos na mesma conta, de lugares diferentes, **bloqueiam a conta inteira por 10 minutos**.
 - Para liberar antes: redefina a senha por "Esqueci minha senha" ou peça a um administrador para desbloquear.
 - Para e-mail errado ou senha errada a mensagem é a mesma ("E-mail ou senha inválidos."). Isso é proposital.
 
@@ -879,6 +884,9 @@ nome, CPF nem senha. Os registros não podem ser alterados.
 | --- | --- | --- |
 | "E-mail ou senha inválidos." | E-mail ou senha errados, ou usuário inativo | Confira o e-mail; use o olho para ver a senha; se persistir, use "Esqueci minha senha" |
 | "Acesso bloqueado por 10 minutos..." | Três senhas erradas seguidas | Aguarde 10 minutos, redefina a senha ou peça desbloqueio ao administrador |
+| "Muitas tentativas de acesso a partir da sua rede..." | Dez senhas erradas na mesma rede | Aguarde 30 minutos ou peça ao administrador (Administrativo > Bloqueios de acesso) |
+| "Não é permitido incluir links..." | Um campo de texto tinha um link ou endereço de site | Volte, retire o endereço e envie de novo; e-mails são aceitos |
+| "Arquivo não anexado..." | Arquivo fora da lista (PDF, JPG, PNG), com conteúdo diferente da extensão, programa ou PDF com conteúdo ativo | Envie o documento em PDF comum; se veio assim da seguradora, peça outro ou imprima em PDF de novo |
 | "Link inválido, vencido ou já utilizado." | Link de senha com mais de 1 hora (ou 48 horas no primeiro acesso) ou já usado | Clique em "Pedir um novo link" |
 | "Formulário expirado. Recarregue a página." | A página ficou aberta muito tempo ou a sessão mudou | Recarregue a página e preencha de novo |
 | Voltou para a tela de login sozinho | Sessão encerrada (tempo, troca de senha ou usuário desativado) | Entre de novo |

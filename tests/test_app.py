@@ -278,4 +278,4 @@ def test_anexar_documento_a_cotacao(client):
     assert "Documento anexado" in r.text and "proposta.pdf" in r.text
     r = client.post(f"{pagina}/documentos", data={"csrf_token": csrf(client, pagina)},
                     files={"arquivo": ("virus.exe", b"MZ", "application/octet-stream")})
-    assert "Arquivo inválido" in r.text
+    assert "Arquivo não anexado" in r.text and "recusado por segurança" in r.text

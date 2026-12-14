@@ -70,6 +70,12 @@ class Settings:
     homologacao: bool = True
     # Marca d'água com o e-mail do usuário nas telas de cotação (desligada por enquanto, pedido de 08/12/2026)
     marca_dagua: bool = False
+    # IP real (app/protecao/ip.py): cabeçalho que só a hospedagem escreve (ex.: True-Client-IP; vazio = usa o
+    # X-Forwarded-For lido da direita) e redes de proxy a mais, em CIDR separadas por vírgula
+    ip_cabecalho_confiavel: str = ""
+    ip_proxies_extras: tuple[str, ...] = ()
+    # Limite geral de requisições por IP e por minuto (0 desliga)
+    limite_requisicoes_minuto: int = 300
 
 
 def banco_temporario(database_url: str, ambiente: dict | None = None) -> bool:
@@ -116,4 +122,7 @@ def get_settings() -> Settings:
         session_https_only=os.getenv("SESSION_HTTPS_ONLY", "false").lower() == "true",
         homologacao=os.getenv("HOMOLOGACAO", "true").lower() == "true",
         marca_dagua=os.getenv("MARCA_DAGUA", "false").lower() == "true",
+        ip_cabecalho_confiavel=os.getenv("IP_CABECALHO_CONFIAVEL", "").strip(),
+        ip_proxies_extras=tuple(r.strip() for r in os.getenv("IP_PROXIES_EXTRAS", "").split(",") if r.strip()),
+        limite_requisicoes_minuto=max(0, int(os.getenv("LIMITE_REQUISICOES_MINUTO", "300") or 0)),
     )
