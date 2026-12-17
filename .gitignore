@@ -11,6 +11,8 @@ venv/
 
 # Fora do repositório: documentos comerciais/sigilosos e cópias antigas do projeto
 Porto Seguros Doc/
+# Credenciais da Too Seguros (produção e homologação) em texto puro
+Too/
 *.zip
 
 # Cópias de segurança do banco local (contêm dados e credenciais)
