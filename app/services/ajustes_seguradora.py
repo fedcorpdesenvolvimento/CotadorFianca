@@ -6,6 +6,10 @@ de novo. Os dados do pretendente, do imóvel, do contrato e os valores da locaç
 
 O que muda fica em `Cotacao.parametros_seguradoras[<SEGURADORA>]["ajustes"]`, só com o que difere da
 cotação; em branco (sem ajustes) vale o que foi pedido na cotação.
+
+A comissão (`comissao_pct`) também pode ser ajustada por seguradora, porque cada uma aceita uma faixa própria
+(ex.: Too de 10% a 40%). É informação comercial: só os perfis com Financeiro a veem e informam; em branco vale a
+comissão cadastrada em Financeiro > Comissões e descontos. Na Pottencial a comissão continua no bloco dela.
 """
 
 from __future__ import annotations
@@ -58,12 +62,41 @@ def aplicar(pedido: PedidoCotacao, s: Seguradora) -> PedidoCotacao:
     for campo in CAMPOS_BOOL:
         if campo in a:
             mudar[campo] = bool(a[campo])
+    if "comissao_pct" in a:
+        mudar["comissao_pct"] = Decimal(str(a["comissao_pct"]))
     return replace(pedido, **mudar)
 
 
-def ler(form, c: Cotacao) -> tuple[dict, dict]:
-    """Lê o formulário de ajuste. Devolve (ajustes só com o que difere da cotação, erros por campo)."""
+def comissao_ajustada(pedido: PedidoCotacao, s: Seguradora) -> bool:
+    """True se a comissão desta seguradora foi informada no "Alterar e cotar" (vale sobre a cadastrada)."""
+    return "comissao_pct" in (((pedido.parametros_seguradoras or {}).get(s.value) or {}).get(CHAVE) or {})
+
+
+def ler(form, c: Cotacao, s: Seguradora | None = None, *, permite_comissao: bool = False,
+        faixa_comissao: tuple[Decimal, Decimal] | None = None) -> tuple[dict, dict]:
+    """Lê o formulário de ajuste. Devolve (ajustes só com o que difere da cotação, erros por campo).
+
+    Comissão: só com `permite_comissao`; sem ela, a comissão já ajustada para a seguradora é mantida.
+    """
     a, e = {}, {}
+    if s is not None:
+        if permite_comissao:
+            texto = str(form.get("comissao_pct") or "").strip()
+            if texto:
+                try:
+                    comissao = parse_pct(texto)
+                except ValueError:
+                    e["comissao_pct"] = "Comissão: informe um percentual de 0 a 100."
+                else:
+                    if faixa_comissao and not faixa_comissao[0] <= comissao <= faixa_comissao[1]:
+                        e["comissao_pct"] = (f"Comissão: a {s.rotulo} aceita de {fmt_pct(faixa_comissao[0])} "
+                                             f"a {fmt_pct(faixa_comissao[1])}.")
+                    elif comissao <= 0:
+                        e["comissao_pct"] = "Comissão: informe um percentual maior que 0."
+                    else:
+                        a["comissao_pct"] = str(comissao)  # texto: a coluna é JSON
+        elif "comissao_pct" in ajustes(c, s):
+            a["comissao_pct"] = ajustes(c, s)["comissao_pct"]
     multiplo = str(form.get("multiplo_garantia") or "").strip()
     if multiplo not in [str(m) for m in MULTIPLOS_GARANTIA]:
         e["multiplo_garantia"] = "Selecione o múltiplo da garantia."

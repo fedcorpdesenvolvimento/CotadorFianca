@@ -208,7 +208,8 @@ def _comissao(pedido: PedidoCotacao, extras: dict) -> float:
     pct = Decimal(pedido.comissao_pct or 0)
     if not COMISSAO_MIN <= pct <= COMISSAO_MAX:
         raise TooErro(f"Comissão da corretora na Too fora da faixa de {COMISSAO_MIN:.0f}% a {COMISSAO_MAX:.0f}% "
-                      f"(cadastrada: {pct:.2f}%). Ajuste em Financeiro > Comissões e descontos.")
+                      f"(informada: {pct:.2f}%). Ajuste em \"Alterar e cotar\" da Too ou em Financeiro > "
+                      "Comissões e descontos.")
     if extras.get("comissao_formato") == "percentual":
         return float(pct)
     return float((pct / 100).quantize(Decimal("0.0001")))
@@ -322,6 +323,7 @@ class TooAdapter(SeguradoraAdapter):
     seguradora = Seguradora.TOO
     # Com client_id e client_secret na conexão da corretora, a Too deixa de ser simulada (registry.py).
     real_com_credencial = True
+    comissao_faixa = (COMISSAO_MIN, COMISSAO_MAX)
     documento_rotulo = "Proposta da seguradora"
 
     def __init__(self, espera_analise: int | None = None, dormir=time.sleep):

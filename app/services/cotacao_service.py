@@ -54,6 +54,9 @@ def pedido_da_seguradora(pedido: PedidoCotacao, comercial: SeguradoraComercial |
     desconto = pedido.desconto_pct
     if not desconto and not pedido.agravo_pct:
         desconto = comercial.desconto_pct or Decimal(0)
+    # Comissão informada no "Alterar e cotar" desta seguradora vale sobre a cadastrada.
+    if seguradora is not None and ajustes_seguradora.comissao_ajustada(pedido, seguradora):
+        return replace(pedido, desconto_pct=desconto)
     return replace(pedido, comissao_pct=comercial.comissao_pct or Decimal(0), desconto_pct=desconto)
 
 
@@ -152,6 +155,39 @@ def recotar_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultad
         except Exception as exc:
             resposta = RespostaCotacao(s, StatusResultado.ERRO, mensagem=f"Tempo esgotado: {exc}")
     resultado.consultar_ate, resultado.consultas, resultado.criado_em = None, 0, agora()
+    _aplicar(resultado, resposta)
+    _atualizar_status(cotacao)
+    db.commit()
+    return resultado
+
+
+def pode_reanalisar(resultado: CotacaoResultado) -> bool:
+    """Reanálise pela API: resposta REAL recusada, com o número da cotação, de integração que oferece a operação."""
+    from ..seguradoras.registry import ADAPTERS_REAIS
+    adapter = ADAPTERS_REAIS.get(resultado.seguradora)
+    return bool(adapter and adapter.aceita_reanalise and not resultado.simulado
+                and resultado.status == StatusResultado.RECUSADA and resultado.protocolo)
+
+
+def reanalisar_seguradora(db: Session, cotacao: Cotacao, resultado: CotacaoResultado, justificativa: str,
+                          anexos: list[tuple[str, bytes]]) -> CotacaoResultado:
+    """Pede à seguradora a reanálise da cotação recusada (mesmo número), com justificativa e anexos já conferidos.
+    Atualiza o mesmo registro; se ficar em análise, a consulta periódica acompanha."""
+    from ..seguradoras.registry import ADAPTERS_REAIS
+    if not pode_reanalisar(resultado):
+        raise ValueError("Reanálise indisponível para esta resposta.")
+    s = resultado.seguradora
+    cred = carregar_credencial(db, cotacao.corretora_id, s)
+    pedido = pedido_da_seguradora(montar_pedido(cotacao), _comerciais(db, [s]).get(s), s)
+    adapter = ADAPTERS_REAIS[s]()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            resposta = contexto.submeter(pool, adapter.reanalisar, pedido, cred, resultado.protocolo, justificativa,
+                                         anexos).result(timeout=TIMEOUT_POR_SEGURADORA)
+        except Exception as exc:  # noqa: BLE001 — falha técnica: a recusa anterior continua valendo
+            logger.error("Erro na reanálise %s / %s (%s)", cotacao.id, s.value, type(exc).__name__)
+            raise RuntimeError(str(exc)[:300] or type(exc).__name__) from None
+    resultado.consultar_ate, resultado.consultas = None, 0
     _aplicar(resultado, resposta)
     _atualizar_status(cotacao)
     db.commit()

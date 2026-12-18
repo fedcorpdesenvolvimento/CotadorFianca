@@ -50,7 +50,8 @@
         <td class="dica">{{ cr.base_url or 'do ambiente' }}</td><td>{{ cr.client_id or '' }}</td>
         <td>{{ '••••••• (salvo)' if cr.client_secret_enc else '—' }}</td>
         <td><span class="tag {{ 'ok' if cr.ativa else 'inativo' }}">{{ 'Ativa' if cr.ativa else 'Inativa' }}</span></td>
-        <td class="acoes"><form method="post" action="/cadastros/credenciais/{{ cr.id }}/testar">
+        <td class="acoes"><a class="btn peq sec" href="/cadastros/credenciais/{{ cr.id }}/editar">Editar</a>
+          <form method="post" action="/cadastros/credenciais/{{ cr.id }}/testar">
           <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="voltar" value="{{ url }}">
           <button class="btn peq sec">Testar</button></form>
           {% if seguradora == Seguradora.JUNTO %}

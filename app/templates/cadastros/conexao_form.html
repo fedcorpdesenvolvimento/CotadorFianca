@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<div class="cab">
+  <h1>Editar conexão · {{ cred.seguradora.rotulo }}</h1>
+  <a class="btn sec" href="/cadastros/corretoras/{{ cred.corretora_id }}">Voltar</a>
+</div>
+{% if erro %}<div class="flash erro">{{ erro }}</div>{% endif %}
+
+<form method="post" action="/cadastros/credenciais/{{ cred.id }}/editar" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <div class="card">
+    <p>Corretora <b>{{ cred.corretora.nome_fantasia or cred.corretora.razao_social }}</b>, seguradora
+      <b>{{ cred.seguradora.rotulo }}</b>. A alteração vale para as próximas cotações desta corretora com esta seguradora.</p>
+    <p class="dica">Os segredos são gravados criptografados e nunca são exibidos. Deixe o Client secret em branco para
+      manter o atual. Nos Extras, valores secretos aparecem como <code>••••••</code>: deixe assim para mantê-los ou
+      digite o novo valor. Toda alteração fica na auditoria, só com os nomes dos campos alterados.</p>
+  </div>
+
+  <fieldset><legend>Conexão</legend>
+    <div class="linha">
+      <div class="c3"><label for="ambiente">Ambiente *</label>
+        <select id="ambiente" name="ambiente">{% for a in ambientes %}<option value="{{ a.value }}" {{ 'selected' if dados.get('ambiente') == a.value }}>{{ a.rotulo }}</option>{% endfor %}</select></div>
+      <div class="c9"><label for="base_url">Base URL (vazio = usa a do cadastro da seguradora)</label>
+        <input type="text" id="base_url" name="base_url" value="{{ dados.get('base_url', '') }}" placeholder="https://..."></div>
+      <div class="c4"><label for="client_id">Client ID / usuário</label>
+        <input type="text" id="client_id" name="client_id" value="{{ dados.get('client_id', '') }}" autocomplete="off"></div>
+      <div class="c4"><label for="client_secret">Client secret / senha</label>
+        <input type="password" id="client_secret" name="client_secret" autocomplete="new-password"
+               placeholder="{{ '••••••• (salvo) — em branco mantém' if cred.client_secret_enc else 'não cadastrado' }}"></div>
+      <div class="c4"><label for="codigo_corretor">Código do corretor na seguradora</label>
+        <input type="text" id="codigo_corretor" name="codigo_corretor" value="{{ dados.get('codigo_corretor', '') }}"></div>
+      <div class="c12"><label for="extras">Extras (JSON, opcional)</label>
+        <textarea id="extras" name="extras" rows="5" spellcheck="false">{{ dados.get('extras', '') }}</textarea></div>
+      <div class="c12"><label class="check"><input type="checkbox" name="ativa" {{ 'checked' if dados.get('ativa') }}> Conexão ativa (desmarcada, não é usada nas cotações)</label></div>
+    </div>
+  </fieldset>
+
+  {% if cred.seguradora.value == 'TOO' %}
+  <fieldset>
+    <legend>Só para a Too Seguros</legend>
+    <p class="dica">Opções que resolvem as divergências da documentação da Too (guia de homologação, seção 11). A
+      primeira de cada lista é a do guia V2.</p>
+    <div class="linha">
+      <div class="c4"><label for="too_cx_x_tenant">X-Tenant (CNPJ, só com Assessor Digital)</label>
+        <input type="text" id="too_cx_x_tenant" name="too_cx_x_tenant" data-mask="cpfcnpj" inputmode="numeric" autocomplete="off"
+               value="{{ dados.get('too_cx_x_tenant', too_atual.get('x_tenant') or '') }}"></div>
+      <div class="c4"><label class="check" style="margin-top:26px"><input type="checkbox" name="too_cx_sem_tenant" {{ 'checked' if dados.get('too_cx_sem_tenant') }}> Sem Assessor Digital (remover X-Tenant)</label></div>
+      <div class="c4"><label for="too_cx_espera">Espera pela análise ao cotar (segundos)</label>
+        <input type="number" id="too_cx_espera" name="too_cx_espera" min="0" max="{{ too_cx.ESPERA_MAX }}" placeholder="20"
+               value="{{ dados.get('too_cx_espera', too_atual.get('espera_analise_segundos') if too_atual.get('espera_analise_segundos') is not none else '') }}"></div>
+      {% for chave, rotulo, opcoes in too_cx.OPCOES_CONEXAO %}
+      {% set atual = dados.get('too_cx_' ~ chave) or too_atual.get(chave) or opcoes[0][0] %}
+      <div class="c4"><label for="too_cx_{{ chave }}">{{ rotulo }}</label>
+        <select id="too_cx_{{ chave }}" name="too_cx_{{ chave }}">{% for valor, texto in opcoes %}<option value="{{ valor }}" {{ 'selected' if valor == atual }}>{{ texto }}{{ ' — padrão' if loop.first }}</option>{% endfor %}</select></div>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <div class="acoes">
+    <button class="btn">Salvar alterações</button>
+    <a class="btn sec" href="/cadastros/corretoras/{{ cred.corretora_id }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

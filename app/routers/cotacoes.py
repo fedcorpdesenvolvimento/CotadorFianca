@@ -7,6 +7,7 @@ from dateutil.relativedelta import relativedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile  # é o tipo que request.form() devolve
 
 from ..database import get_db
 from ..enums import (
@@ -15,16 +16,20 @@ from ..enums import (
     TipoDocumento,
 )
 from ..models import (
-    Administradora, Contratacao, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento, Usuario,
+    Administradora, Contratacao, Corretor, Corretora, Cotacao, CotacaoCorretor, CotacaoResultado, Documento,
+    SeguradoraComercial, Usuario,
 )
 from ..security import administradoras_permitidas, exigir_admin, exigir_operacao, pode_ver_cotacao, validar_csrf
-from ..protecao import ArquivoRecusado, conferir_pdf
+from ..protecao import ArquivoRecusado, conferir, conferir_pdf
+from ..protecao.arquivos import JPEG, MIMES, PDF, PNG
 from ..config import get_settings
 from ..seguradoras import pagamento
+from ..seguradoras.registry import faixa_comissao
 from ..seguradoras.pottencial import formulario as form_pottencial
 from ..seguradoras.too import formulario as form_too
 from ..services import acesso, ajustes_seguradora, auditoria, comissoes, email, retencao
-from ..services.cotacao_service import (baixar_documento_seguradora, processar_cotacao, recotar_seguradora,
+from ..services.cotacao_service import (baixar_documento_seguradora, pode_reanalisar, processar_cotacao,
+                                        reanalisar_seguradora, recotar_seguradora,
                                         rotulo_documento_seguradora)
 from ..services.pdf_cotacao import gerar_pdf_cotacao, nome_arquivo_pdf
 from ..templating import flash, render
@@ -610,9 +615,22 @@ def _resultado_para_ajustar(c: Cotacao, codigo: str) -> CotacaoResultado:
     return r
 
 
+def _pode_comissao_ajuste(usuario: Usuario, s: Seguradora) -> bool:
+    """Comissão por seguradora no "Alterar e cotar": informação comercial, só perfis com Financeiro.
+    Na Pottencial ela fica no bloco próprio da seguradora."""
+    return usuario.perfil in PERFIS_FINANCEIRO and s != Seguradora.POTTENCIAL
+
+
 def _tela_ajustar(request: Request, c: Cotacao, r: CotacaoResultado, usuario: Usuario, dados: dict,
-                  erros: dict, status: int = 200):
+                  erros: dict, status: int = 200, db: Session | None = None):
+    comissao = None
+    if _pode_comissao_ajuste(usuario, r.seguradora):
+        comercial = db.query(SeguradoraComercial).filter_by(seguradora=r.seguradora).first() if db else None
+        comissao = {"cadastrada": comercial.comissao_pct if comercial else None,
+                    "faixa": faixa_comissao(r.seguradora)}
     return render(request, "cotacoes/ajustar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
+                  comissao=comissao, reanalise=pode_reanalisar(r), reanalise_max=(MAX_ANEXOS_REANALISE,
+                                                                                    MAX_ANEXO_REANALISE // 2**20),
                   multiplos=MULTIPLOS_GARANTIA, opcionais=COBERTURAS_OPCIONAIS, pot=form_pottencial,
                   pot_comissao=usuario.perfil in PERFIS_FINANCEIRO, pot_estipulante=usuario.perfil != Perfil.CLIENTE,
                   e_pottencial=r.seguradora == Seguradora.POTTENCIAL, too=form_too,
@@ -624,10 +642,18 @@ def ajustar_form(cotacao_id: int, codigo: str, request: Request, db: Session = D
                  usuario: Usuario = Depends(exigir_operacao)):
     c = _obter_cotacao(db, cotacao_id, usuario)
     r = _resultado_para_ajustar(c, codigo)
+    return _tela_ajustar(request, c, r, usuario, _dados_ajuste(c, r, usuario), {}, db=db)
+
+
+def _dados_ajuste(c: Cotacao, r: CotacaoResultado, usuario: Usuario) -> dict:
+    """Valores atuais das condições da seguradora, para preencher a tela do "Alterar e cotar"."""
     v = ajustes_seguradora.valores(c, r.seguradora)
     dados = {"multiplo_garantia": str(v["multiplo_garantia"]),
              "desconto_pct": fmt_pct_campo(v["desconto_pct"]), "agravo_pct": fmt_pct_campo(v["agravo_pct"]),
              **{campo: v[campo] for campo in ajustes_seguradora.CAMPOS_BOOL}}
+    if _pode_comissao_ajuste(usuario, r.seguradora):
+        atual = ajustes_seguradora.ajustes(c, r.seguradora).get("comissao_pct")
+        dados["comissao_pct"] = fmt_pct_campo(Decimal(str(atual))) if atual else ""
     if r.seguradora == Seguradora.POTTENCIAL:
         params = dict((c.parametros_seguradoras or {}).get(r.seguradora.value) or {})
         params.pop(ajustes_seguradora.CHAVE, None)
@@ -642,7 +668,7 @@ def ajustar_form(cotacao_id: int, codigo: str, request: Request, db: Session = D
         if params.get("renda_mensal"):
             params["renda_mensal"] = f"{Decimal(params['renda_mensal']):.2f}".replace(".", ",")
         dados |= {form_too.PREFIXO + k: v for k, v in params.items()}
-    return _tela_ajustar(request, c, r, usuario, dados, {})
+    return dados
 
 
 def fmt_pct_campo(valor: Decimal) -> str:
@@ -661,7 +687,8 @@ async def ajustar(cotacao_id: int, codigo: str, request: Request, db: Session = 
     if form.get("acao") == "restaurar":  # volta às condições da cotação (mantém os campos da Pottencial)
         params.pop(ajustes_seguradora.CHAVE, None)
     else:
-        novos, erros = ajustes_seguradora.ler(form, c)
+        novos, erros = ajustes_seguradora.ler(form, c, s, permite_comissao=_pode_comissao_ajuste(usuario, s),
+                                              faixa_comissao=faixa_comissao(s))
         if s == Seguradora.POTTENCIAL:
             pode_comissao, pode_estipulante = usuario.perfil in PERFIS_FINANCEIRO, usuario.perfil != Perfil.CLIENTE
             pot, erros_pot = form_pottencial.ler({k: str(v).strip() for k, v in form.items()},
@@ -677,7 +704,7 @@ async def ajustar(cotacao_id: int, codigo: str, request: Request, db: Session = 
             params = too
         if erros:
             dados = {k: str(v).strip() for k, v in form.items()}
-            return _tela_ajustar(request, c, r, usuario, dados, erros, status=422)
+            return _tela_ajustar(request, c, r, usuario, dados, erros, status=422, db=db)
         params.pop(ajustes_seguradora.CHAVE, None)
         if novos:
             params[ajustes_seguradora.CHAVE] = novos
@@ -696,6 +723,66 @@ async def ajustar(cotacao_id: int, codigo: str, request: Request, db: Session = 
     situacao = r.status.value.replace("_", " ").lower()
     flash(request, f"{s.rotulo} cotada de novo: {situacao}.", "ok" if r.status != StatusResultado.ERRO else "erro")
     return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{s.value}", status_code=303)
+
+
+MAX_ANEXOS_REANALISE = 5
+MAX_ANEXO_REANALISE = 5 * 1024 * 1024   # por arquivo; vão em base64 no corpo da chamada à seguradora
+TIPOS_ANEXO_REANALISE = {PDF, PNG, JPEG}
+
+
+@router.post("/{cotacao_id}/seguradoras/{codigo}/reanalise", dependencies=[Depends(validar_csrf)])
+async def reanalise(cotacao_id: int, codigo: str, request: Request, db: Session = Depends(get_db),
+                    usuario: Usuario = Depends(exigir_operacao)):
+    """Reanálise de cotação recusada na seguradora (hoje a Pottencial): mesma cotação, com justificativa e anexos."""
+    c = _obter_cotacao(db, cotacao_id, usuario)
+    r = _resultado_para_ajustar(c, codigo)
+    if not pode_reanalisar(r):
+        raise HTTPException(409, f"Reanálise indisponível: só para resposta real recusada da {r.seguradora.rotulo} "
+                                 "com número de cotação.")
+    form = await request.form()
+    justificativa = str(form.get("reanalise_justificativa") or "").strip()
+    erros: dict = {}
+    if not 10 <= len(justificativa) <= 1000:
+        erros["reanalise_justificativa"] = "Explique o motivo do pedido (de 10 a 1.000 caracteres)."
+    arquivos = [a for a in form.getlist("reanalise_anexos") if isinstance(a, UploadFile) and a.filename]
+    anexos: list[tuple[str, bytes, str]] = []
+    if len(arquivos) > MAX_ANEXOS_REANALISE:
+        erros["reanalise_anexos"] = f"Envie no máximo {MAX_ANEXOS_REANALISE} arquivos."
+    else:
+        for arquivo in arquivos:
+            conteudo = await arquivo.read(MAX_ANEXO_REANALISE + 1)
+            try:  # tipo pelo conteúdo real, nunca pelo que o navegador informa (app/protecao/arquivos.py)
+                real = conferir(arquivo.filename, conteudo, TIPOS_ANEXO_REANALISE, MAX_ANEXO_REANALISE)
+            except ArquivoRecusado as exc:
+                erros["reanalise_anexos"] = f"{arquivo.filename[:80]}: {exc}"
+                auditoria.registrar(db, request, usuario, auditoria.CRIAR, "Documento", None,
+                                    f"cotação {c.id}; anexo de reanálise recusado: {str(exc)[:200]}",
+                                    resultado=auditoria.RECUSADO)
+                break
+            anexos.append((arquivo.filename[:200], conteudo, MIMES[real]))
+    if erros:
+        dados = _dados_ajuste(c, r, usuario) | {"reanalise_justificativa": justificativa}
+        return _tela_ajustar(request, c, r, usuario, dados, erros, status=422, db=db)
+
+    try:
+        reanalisar_seguradora(db, c, r, justificativa, [(nome, conteudo) for nome, conteudo, _ in anexos])
+    except RuntimeError as exc:
+        db.rollback()
+        auditoria.registrar(db, request, usuario, auditoria.REPROCESSAR, "Cotacao", c.id,
+                            f"reanálise na seguradora {r.seguradora.value}: falha", resultado=auditoria.FALHA)
+        flash(request, f"A {r.seguradora.rotulo} não aceitou o pedido de reanálise: {exc}", "erro")
+        return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{r.seguradora.value}", status_code=303)
+
+    # Cópia dos anexos enviados, em Documentos (apagados junto com os dados pessoais da cotação).
+    for nome, conteudo, mime in anexos:
+        db.add(Documento(cotacao_id=c.id, tipo=TipoDocumento.OUTRO, nome_arquivo=nome, mime=mime, conteudo=conteudo,
+                         descricao=f"Anexo do pedido de reanálise na {r.seguradora.rotulo}", usuario_id=usuario.id))
+    db.commit()
+    auditoria.registrar(db, request, usuario, auditoria.REPROCESSAR, "Cotacao", c.id,
+                        f"reanálise pedida à seguradora {r.seguradora.value}; {len(anexos)} anexo(s)")
+    situacao = r.status.value.replace("_", " ").lower()
+    flash(request, f"Reanálise pedida à {r.seguradora.rotulo}: {situacao}.")
+    return RedirectResponse(f"/cotacoes/{c.id}#seguradora-{r.seguradora.value}", status_code=303)
 
 
 @router.post("/{cotacao_id}/anonimizar", dependencies=[Depends(validar_csrf)])

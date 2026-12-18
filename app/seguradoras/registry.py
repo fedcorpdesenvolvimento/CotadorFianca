@@ -24,6 +24,12 @@ ADAPTERS_REAIS: dict[Seguradora, type[SeguradoraAdapter]] = {
 }
 
 
+def faixa_comissao(seguradora: Seguradora):
+    """Faixa de comissão (mínimo, máximo em %) que a seguradora aceita, ou None se não houver limite conhecido."""
+    adapter = ADAPTERS_REAIS.get(seguradora)
+    return adapter.comissao_faixa if adapter else None
+
+
 def get_adapter(seguradora: Seguradora) -> SeguradoraAdapter:
     cfg = get_settings()
     # SEGURADORAS_REAIS permite testar uma integração real mantendo as demais simuladas.

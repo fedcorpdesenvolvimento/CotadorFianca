@@ -137,6 +137,10 @@ class SeguradoraAdapter(ABC):
     # True = com client_id e client_secret na conexão da corretora, a seguradora deixa de ser simulada mesmo
     # sem SEGURADORAS_REAIS (registry.adapter_da_conexao).
     real_com_credencial: bool = False
+    # Faixa de comissão (%) que a seguradora aceita; None = sem limite conhecido. Validada no "Alterar e cotar".
+    comissao_faixa: tuple[Decimal, Decimal] | None = None
+    # True = a integração pede reanálise de uma cotação recusada (justificativa + anexos), sem cotar de novo.
+    aceita_reanalise: bool = False
 
     @abstractmethod
     def cotar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None) -> RespostaCotacao:
@@ -155,6 +159,12 @@ class SeguradoraAdapter(ABC):
                            protocolo: str | None, resposta_bruta: dict | None) -> DocumentoSeguradora:
         """Baixa da seguradora o documento da proposta (ou, antes dela, o da cotação), na hora do clique."""
         raise NotImplementedError(f"{self.seguradora.rotulo} não oferece download de documento pela API.")
+
+    def reanalisar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None, protocolo: str | None,
+                   justificativa: str, anexos: list[tuple[str, bytes]]) -> RespostaCotacao:
+        """Pede à seguradora a reanálise da cotação recusada `protocolo`, com a justificativa e os anexos
+        (nome, conteúdo) já conferidos pelo portal. A resposta segue o formato da cotação."""
+        raise NotImplementedError(f"{self.seguradora.rotulo} não oferece reanálise pela API.")
 
 
 class AdapterPendente(SeguradoraAdapter):

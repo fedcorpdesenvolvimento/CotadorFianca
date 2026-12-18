@@ -161,3 +161,59 @@ def test_nao_aceita_mostra_a_situacao_e_permite_alterar_e_cotar(client):
     assert f"/seguradoras/{alvo}/alterar" in card and "Alterar e cotar de novo" in card
     assert "Contratar" not in card and 'name="resultado_ids"' not in card
     assert client.get(f"/cotacoes/{cot_id}/seguradoras/{alvo}/alterar").status_code == 200
+
+
+# ---------------- comissão por seguradora no "Alterar e cotar" ----------------
+
+def test_admin_informa_a_comissao_da_too_dentro_da_faixa(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    html = client.get(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar").text
+    assert 'name="comissao_pct"' in html and "aceita comissão de 10,00% a 40,00%" in html
+
+    r = client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar",
+                    data=_form_ajuste(client, cot_id, "TOO", comissao_pct="45"))
+    assert r.status_code == 422 and "a Too Seguros aceita de 10,00% a 40,00%" in r.text
+
+    r = client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar", follow_redirects=False,
+                    data=_form_ajuste(client, cot_id, "TOO", comissao_pct="25,5"))
+    assert r.status_code == 303
+    _, params = _resultados(cot_id)
+    assert params["TOO"]["ajustes"] == {"comissao_pct": "25.50"}
+    assert 'value="25,50"' in client.get(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar").text
+    # Os cards (vistos também pelo Cliente) não mostram a comissão.
+    assert "25,50" not in client.get(f"/cotacoes/{cot_id}").text
+
+    # A comissão ajustada vale sobre a cadastrada, só para a Too.
+    from app.models import SeguradoraComercial
+    with SessionLocal() as db:
+        pedido = montar_pedido(db.get(Cotacao, cot_id))
+    comercial = SeguradoraComercial(seguradora=Seguradora.TOO, comissao_pct=Decimal("15"), desconto_pct=Decimal(0))
+    assert pedido_da_seguradora(pedido, comercial, Seguradora.TOO).comissao_pct == Decimal("25.50")
+    porto = SeguradoraComercial(seguradora=Seguradora.PORTO, comissao_pct=Decimal("15"), desconto_pct=Decimal(0))
+    assert pedido_da_seguradora(pedido, porto, Seguradora.PORTO).comissao_pct == Decimal("15")
+
+    # Em branco volta a valer a cadastrada.
+    client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar", data=_form_ajuste(client, cot_id, "TOO"))
+    _, params = _resultados(cot_id)
+    assert params is None
+
+
+def test_fedcorp_nao_ve_a_comissao_e_nao_apaga_a_ajustada(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client)
+    client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar",
+                data=_form_ajuste(client, cot_id, "TOO", comissao_pct="30"))
+    login(client, "fedcorp@demo.local")
+    assert 'name="comissao_pct"' not in client.get(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar").text
+    client.post(f"/cotacoes/{cot_id}/seguradoras/TOO/alterar",
+                data=_form_ajuste(client, cot_id, "TOO", multiplo_garantia="24", comissao_pct="11"))
+    _, params = _resultados(cot_id)
+    assert params["TOO"]["ajustes"] == {"multiplo_garantia": 24, "comissao_pct": "30.00"}
+
+
+def test_pottencial_mantem_a_comissao_no_bloco_proprio(client):
+    login(client, "admin@demo.local")
+    cot_id = _criar(client, seguradoras=("POTTENCIAL",))
+    html = client.get(f"/cotacoes/{cot_id}/seguradoras/POTTENCIAL/alterar").text
+    assert "Comissão da corretora nesta seguradora" not in html

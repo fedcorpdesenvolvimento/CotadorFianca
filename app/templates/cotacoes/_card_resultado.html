@@ -62,9 +62,9 @@
   <nav class="seg-acoes" aria-label="Ações da {{ r.seguradora.rotulo }}">
     {% if not contratada %}
     <a href="/cotacoes/{{ c.id }}/seguradoras/{{ r.seguradora.value }}/alterar" class="{{ 'destaque' if not aceita }}"
-       title="Alterar as condições só desta seguradora e cotá-la de novo">
+       title="{{ 'Alterar as condições e cotar de novo, ou pedir reanálise da recusa' if r.seguradora.value == 'POTTENCIAL' and r.status.value == 'RECUSADA' else 'Alterar as condições só desta seguradora e cotá-la de novo' }}">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
-      {{ 'Alterar e cotar' if aceita else 'Alterar e cotar de novo' }}</a>
+      {% if r.seguradora.value == 'POTTENCIAL' and r.status.value == 'RECUSADA' %}Alterar, cotar ou pedir reanálise{% else %}{{ 'Alterar e cotar' if aceita else 'Alterar e cotar de novo' }}{% endif %}</a>
     {% endif %}
     {% if aceita %}
       {% if contratada %}

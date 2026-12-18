@@ -33,6 +33,16 @@
       {{ texto("desconto_pct", "Desconto (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="em branco: desconto cadastrado"') }}
       {{ texto("agravo_pct", "Agravo (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="0,00"') }}
     </div>
+    {% if comissao %}
+    <div class="linha">
+      {% set ph = 'em branco: cadastrada' ~ (' (' ~ comissao.cadastrada|pct ~ ')' if comissao.cadastrada is not none else '') %}
+      {{ texto("comissao_pct", "Comissão da corretora nesta seguradora (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="' ~ ph ~ '"') }}
+      <div class="c8 dica" style="align-self:end">
+        {% if comissao.faixa %}A {{ r.seguradora.rotulo }} aceita comissão de {{ comissao.faixa[0]|pct }} a {{ comissao.faixa[1]|pct }}.{% endif %}
+        Vale só para esta cotação e esta seguradora; em branco, vale a comissão cadastrada em Financeiro &gt; Comissões e descontos.
+      </div>
+    </div>
+    {% endif %}
     <div class="checks" style="margin-top:10px">
       <label class="check"><input type="checkbox" name="imovel_habitado" {{ 'checked' if dados.get('imovel_habitado') }}> O locatário já ocupa o imóvel</label>
     </div>
@@ -59,6 +69,46 @@
     <a class="btn sec" href="/cotacoes/{{ c.id }}#seguradora-{{ r.seguradora.value }}">Cancelar</a>
   </div>
 </form>
+
+{% if e_pottencial %}
+<section class="card" id="reanalise" style="margin-top:24px">
+  <h2>Pedir reanálise à {{ r.seguradora.rotulo }}</h2>
+  {% if reanalise %}
+  <p>A reanálise usa <b>a mesma cotação</b> (nº {{ r.protocolo }}) e as mesmas condições: a {{ r.seguradora.rotulo }}
+    reavalia a recusa com a sua justificativa e os documentos enviados. Para mudar condições (garantia, coberturas,
+    comissão), use o formulário acima, que cota de novo.</p>
+  <p class="dica">Exemplos do que ajuda: comprovante de renda complementar (holerite, extrato, declaração do IR),
+    renda de outro morador, garantia adicional ou explicação de uma restrição já resolvida. Depois do envio, a
+    resposta da {{ r.seguradora.rotulo }} é acompanhada sozinha pela consulta periódica.</p>
+  <form method="post" action="/cotacoes/{{ c.id }}/seguradoras/{{ r.seguradora.value }}/reanalise"
+        enctype="multipart/form-data" novalidate data-carregando>
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="linha">
+      <div class="campo c12 {{ 'invalido' if erros.get('reanalise_justificativa') }}">
+        <label for="reanalise_justificativa">Justificativa do pedido *</label>
+        <textarea id="reanalise_justificativa" name="reanalise_justificativa" rows="4" maxlength="1000"
+                  placeholder="Ex.: o pretendente tem renda complementar comprovada; seguem os três últimos extratos.">{{ dados.get('reanalise_justificativa', '') }}</textarea>
+        {% if erros.get('reanalise_justificativa') %}<div class="msg-erro">{{ erros['reanalise_justificativa'] }}</div>{% endif %}
+      </div>
+      <div class="campo c12 {{ 'invalido' if erros.get('reanalise_anexos') }}">
+        <label for="reanalise_anexos">Documentos (opcional: até {{ reanalise_max[0] }} arquivos PDF, PNG ou JPEG, de até {{ reanalise_max[1] }} MB cada)</label>
+        <input type="file" id="reanalise_anexos" name="reanalise_anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+        {% if erros.get('reanalise_anexos') %}<div class="msg-erro">{{ erros['reanalise_anexos'] }}</div>{% endif %}
+      </div>
+    </div>
+    <p class="dica">Os arquivos são conferidos pelo conteúdo antes do envio e uma cópia fica em Documentos.</p>
+    <div class="acoes"><button class="btn">Pedir reanálise à {{ r.seguradora.rotulo }}</button></div>
+  </form>
+  {% elif r.status.value == 'RECUSADA' and not r.protocolo %}
+  <p>Esta recusa veio da análise cadastral e a {{ r.seguradora.rotulo }} não criou cotação (não há número): a
+    reanálise pela API não é possível. Se achar que houve engano, fale com a seguradora.</p>
+  {% elif r.simulado %}
+  <p class="dica">Resposta simulada: a reanálise só existe com a integração real da {{ r.seguradora.rotulo }}.</p>
+  {% else %}
+  <p class="dica">A reanálise fica disponível quando a {{ r.seguradora.rotulo }} recusar a cotação.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% set carregando_titulo = 'Cotando ' ~ r.seguradora.rotulo ~ ' de novo...' %}
 {% include "partials/carregando.html" %}
 {% endblock %}

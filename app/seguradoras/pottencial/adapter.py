@@ -32,6 +32,7 @@ A chamada CRIA uma cotação de verdade na Pottencial e nunca é repetida automa
 
 from __future__ import annotations
 
+import base64
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -44,6 +45,7 @@ from ..documentos import extrair_pdf
 from .cliente import TOKEN_PATH, URL_HOMOLOGACAO, PottencialClient, PottencialConfig, PottencialErro
 
 COTACOES = "/insurance/v1/fianca-locaticia/quotes"
+REANALISE = COTACOES + "/reanalysis"   # POST {quoteId, observation, attachments[{name, content(base64)}]}
 PLANOS = "/riskobject/v1/products/fianca-locaticia/plans"
 PROPOSTAS = "/insurance/v1/fianca-locaticia/proposals"
 
@@ -304,6 +306,7 @@ def interpretar(dados: dict, pedido: PedidoCotacao) -> RespostaCotacao:
 class PottencialAdapter(SeguradoraAdapter):
     seguradora = Seguradora.POTTENCIAL
     documento_rotulo = "Proposta da seguradora"
+    aceita_reanalise = True
 
     def _client(self, cred: CredencialConexao | None) -> PottencialClient:
         if cred is None:
@@ -346,6 +349,28 @@ class PottencialAdapter(SeguradoraAdapter):
         if not protocolo:
             raise PottencialErro("Cotação sem o identificador da Pottencial; não há o que consultar.")
         return interpretar(self._client(credencial).get(f"{COTACOES}/{protocolo}"), pedido)
+
+    def reanalisar(self, pedido: PedidoCotacao, credencial: CredencialConexao | None, protocolo: str | None,
+                   justificativa: str, anexos: list[tuple[str, bytes]]) -> RespostaCotacao:
+        """Reanálise de cotação recusada (`POST .../quotes/reanalysis`): mesma cotação, com justificativa e anexos.
+
+        A recusa que chega como HTTP 422 não cria cotação na Pottencial e, por isso, não tem o que reanalisar."""
+        if not protocolo:
+            raise PottencialErro("A Pottencial não criou cotação nesta recusa (análise cadastral): não há o que "
+                                 "reanalisar pela API. Fale com a seguradora.")
+        corpo = {"quoteId": protocolo, "observation": justificativa,
+                 "attachments": [{"name": nome, "content": base64.b64encode(conteudo).decode("ascii")}
+                                 for nome, conteudo in anexos]}
+        dados = self._client(credencial).post(REANALISE, corpo)
+        resposta = interpretar(dados if isinstance(dados, dict) and dados else {"quoteId": protocolo,
+                                                                                 "status": "UnderAnalysis"}, pedido)
+        resposta.protocolo = resposta.protocolo or protocolo
+        if resposta.status == StatusResultado.RECUSADA:
+            # A Pottencial aceitou o pedido; a mudança de situação vem depois, pela consulta periódica.
+            resposta.status, resposta.reconsultar = StatusResultado.EM_ANALISE, True
+        resposta.mensagem = ("Reanálise pedida à Pottencial; o portal acompanha a resposta sozinho. "
+                             + (resposta.mensagem or ""))[:500]
+        return resposta
 
     def documento_proposta(self, pedido: PedidoCotacao, credencial: CredencialConexao | None,
                            protocolo: str | None, resposta_bruta: dict | None) -> DocumentoSeguradora:

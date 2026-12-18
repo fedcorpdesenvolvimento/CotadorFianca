@@ -290,6 +290,119 @@ async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends
     return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
 
 
+# ---- editar UMA conexão (somente ADMIN) ----
+
+MASCARA = "••••••"
+# Extras com estes trechos no nome são tratados como segredo: aparecem mascarados e, sem mudança, são mantidos.
+_PARTES_SECRETAS = ("secret", "senha", "password", "token", "key", "chave")
+# Extras da Too com campo próprio na tela (não aparecem no JSON livre).
+_CHAVES_TOO = {"x_tenant", "espera_analise_segundos", *(chave for chave, _, _ in form_too.OPCOES_CONEXAO)}
+
+
+def _extra_secreto(chave: str) -> bool:
+    return any(parte in chave.lower() for parte in _PARTES_SECRETAS)
+
+
+def _extras_para_tela(cred: CredencialSeguradora) -> str:
+    """Extras livres da conexão em JSON, com os valores secretos mascarados (o segredo nunca volta à tela)."""
+    extras = descriptografar_json(cred.extras_enc) if cred.extras_enc else {}
+    livres = {k: (MASCARA if _extra_secreto(k) and v not in (None, "") else v) for k, v in extras.items()
+              if k not in CHAVES_INTERNAS and not (cred.seguradora == Seguradora.TOO and k in _CHAVES_TOO)}
+    return json.dumps(livres, ensure_ascii=False, indent=2) if livres else ""
+
+
+def _tela_conexao(request: Request, cred: CredencialSeguradora, dados: dict, erro: str | None = None,
+                  status: int = 200):
+    extras = descriptografar_json(cred.extras_enc) if cred.extras_enc else {}
+    return render(request, "cadastros/conexao_form.html", status_code=status, cred=cred, dados=dados, erro=erro,
+                  ambientes=list(Ambiente), too_cx=form_too,
+                  too_atual={k: extras.get(k) for k in _CHAVES_TOO} if cred.seguradora == Seguradora.TOO else {})
+
+
+@router.get("/credenciais/{cred_id}/editar")
+def cred_editar_form(cred_id: int, request: Request, db: Session = Depends(get_db),
+                     usuario: Usuario = Depends(exigir_admin)):
+    cred = db.get(CredencialSeguradora, cred_id)
+    if not cred:
+        raise HTTPException(404)
+    dados = {"ambiente": cred.ambiente.value, "base_url": cred.base_url or "", "client_id": cred.client_id or "",
+             "codigo_corretor": cred.codigo_corretor or "", "extras": _extras_para_tela(cred), "ativa": cred.ativa}
+    return _tela_conexao(request, cred, dados)
+
+
+@router.post("/credenciais/{cred_id}/editar", dependencies=[Depends(validar_csrf)])
+async def cred_editar(cred_id: int, request: Request, db: Session = Depends(get_db),
+                      usuario: Usuario = Depends(exigir_admin)):
+    cred = db.get(CredencialSeguradora, cred_id)
+    if not cred:
+        raise HTTPException(404)
+    form = await request.form()
+    f = _form_dict(form)
+    dados = {**f, "ativa": "ativa" in form}
+
+    try:
+        ambiente = Ambiente(f.get("ambiente", ""))
+    except ValueError:
+        return _tela_conexao(request, cred, dados, "Ambiente inválido.", 422)
+    if ambiente != cred.ambiente and (db.query(CredencialSeguradora)
+                                      .filter_by(corretora_id=cred.corretora_id, seguradora=cred.seguradora,
+                                                 ambiente=ambiente).first()):
+        return _tela_conexao(request, cred, dados, f"Esta corretora já tem uma conexão {cred.seguradora.rotulo} "
+                             f"em {ambiente.rotulo.lower()}. Edite aquela ou remova-a antes.", 422)
+    base_url = f.get("base_url") or None
+    if base_url and not base_url.startswith("https://"):
+        return _tela_conexao(request, cred, dados, "A base URL deve começar com https://.", 422)
+
+    atuais = descriptografar_json(cred.extras_enc) if cred.extras_enc else {}
+    try:
+        livres = json.loads(f["extras"]) if f.get("extras") else {}
+    except json.JSONDecodeError:
+        return _tela_conexao(request, cred, dados, "Extras: o texto precisa ser um JSON válido.", 422)
+    if not isinstance(livres, dict):
+        return _tela_conexao(request, cred, dados, "Extras: informe um objeto JSON, entre chaves { }.", 422)
+    # Valor mascarado = segredo mantido; chaves internas (tokens do conector) e as da Too com campo próprio ficam.
+    novos = {}
+    for k, v in livres.items():
+        if k in CHAVES_INTERNAS:
+            continue
+        if v == MASCARA:
+            if k not in atuais:
+                return _tela_conexao(request, cred, dados, f"Extras: informe o valor de \"{k}\".", 422)
+            v = atuais[k]
+        novos[k] = v
+    novos.update({k: atuais[k] for k in CHAVES_INTERNAS if k in atuais})
+    if cred.seguradora == Seguradora.TOO:
+        novos.update({k: atuais[k] for k in _CHAVES_TOO if k in atuais})
+        novos, erro = form_too.ler_conexao(f, novos)
+        if erro:
+            return _tela_conexao(request, cred, dados, erro, 422)
+
+    antes, ambiente_antes = _retrato_conexao(cred), cred.ambiente
+    cred.ambiente = ambiente
+    cred.base_url = base_url
+    cred.client_id = f.get("client_id") or None
+    cred.codigo_corretor = f.get("codigo_corretor") or None
+    if f.get("client_secret"):  # vazio = mantém o segredo atual
+        cred.client_secret_enc = criptografar(f["client_secret"])
+    cred.extras_enc = criptografar_json(novos) if novos else None
+    cred.ativa = dados["ativa"]
+    db.commit()
+
+    campos = _campos_alterados(antes, _retrato_conexao(cred))
+    if ambiente != ambiente_antes:
+        campos.append("ambiente")
+    detalhe = f"{cred.seguradora.value} {ambiente_antes.value}"
+    detalhe += f" -> {ambiente.value}" if ambiente != ambiente_antes else ""
+    detalhe += f"; corretora {cred.corretora_id}"
+    if antes["client_id"] != cred.client_id:
+        detalhe += f"; client_id {mascarar(antes['client_id'])} -> {mascarar(cred.client_id)}"
+    auditoria.registrar(db, request, usuario, auditoria.ALTERAR, "CredencialSeguradora", cred.id, detalhe,
+                        resultado=auditoria.OK, campos=sorted(campos) or ["nenhum campo mudou"])
+    flash(request, f"Conexão {cred.seguradora.rotulo} ({ambiente.value.lower()}) alterada"
+                   + ("." if campos else ": nenhum campo mudou."))
+    return RedirectResponse(f"/cadastros/corretoras/{cred.corretora_id}", status_code=303)
+
+
 @router.post("/credenciais/{cred_id}/excluir", dependencies=[Depends(validar_csrf)])
 async def cred_excluir(cred_id: int, request: Request, db: Session = Depends(get_db),
                        usuario: Usuario = Depends(exigir_admin)):

@@ -39,6 +39,7 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
 
 ### Too Seguros (já levantado)
 
+- Manual de uso da API: `docs/MANUAL_API_FIANCA_TOO.md`
 - UAT: `POST https://openapi-uat.tooseguros.com.br/authentication`
 - Header `Authorization: Basic base64(clientId:clientSecret)`, corpo form `grant_type=client_credentials`.
 - Resposta traz `expiresIn`=36000 **e** `expires_in`=18000 (divergentes) → usamos o **menor**, renovando 5 min antes.
@@ -84,6 +85,11 @@ gera status `ERRO` com mensagem clara, sem derrubar as demais seguradoras.
   consulta periódica por `GET .../quotes/{quote_id}` (o `quoteId` fica em `protocolo`).
 - Desconto e agravo são mutuamente exclusivos e vão em pontos percentuais; comissão vai em fração e é obrigatória.
 - A criação da cotação leva 40 a 52 s (o adapter espera no mínimo 90 s); recusa cadastral chega como HTTP 422.
+- Reanálise de cotação recusada: `POST .../quotes/reanalysis` (mesmo `quoteId`, justificativa e anexos em base64),
+  pelo bloco "Pedir reanálise" do "Alterar e cotar" (`POST /cotacoes/{id}/seguradoras/{codigo}/reanalise`). Só resposta
+  real recusada com `protocolo` (a recusa 422 não tem); anexos PDF/PNG/JPEG conferidos por `protecao.conferir`, até 5
+  de 5 MB, cópia em Documentos (OUTRO); depois a consulta periódica acompanha. Contrato: `aceita_reanalise` +
+  `reanalisar()` no adapter.
 - Extras da conexão: `estipulante_cnpj` (CNPJ fixo ou `ADMINISTRADORA`) e `comissao_por_multiplo`.
 - Ambiente de testes: `SEGURADORAS_REAIS=POTTENCIAL` (as demais seguem simuladas). CPFs de teste e
   credenciais nunca entram no repositório.
@@ -165,7 +171,10 @@ endereço completo, **corretora padrão** (obrigatória para seus usuários CLIE
 Cada corretora tem N **conexões** (`CredencialSeguradora`), uma por seguradora × ambiente
 (`HOMOLOGACAO`/`PRODUCAO`): base URL, client_id, **client_secret criptografado (Fernet)**,
 código do corretor na seguradora e `extras` (JSON criptografado, para o que cada API exigir).
-Na cotação, a conexão de PRODUÇÃO tem preferência sobre a de HOMOLOGAÇÃO.
+Na cotação, a conexão de PRODUÇÃO tem preferência sobre a de HOMOLOGAÇÃO. Botão **Editar** em cada conexão
+(`GET/POST /cadastros/credenciais/{id}/editar`, só ADMIN): muda ambiente, base URL, client_id, código, Extras e
+situação; segredo em branco = mantido; Extras secretos aparecem como `••••••` (mantidos se não mexer); a
+auditoria leva só os nomes dos campos.
 
 **Seguradora** (`/cadastros/seguradoras`, só ADMIN): parâmetros de conexão por seguradora × ambiente
 (`SeguradoraAmbiente`): base URL (https), caminho da autenticação, timeout, antecedência de renovação
@@ -202,6 +211,8 @@ com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
 desconto/agravo, coberturas opcionais, imóvel ocupado e, na Pottencial, os campos dela) e cota só ela de novo,
 atualizando o mesmo `CotacaoResultado`. Os ajustes ficam em `parametros_seguradoras[<SEG>]["ajustes"]`, só com o que
 difere da cotação, e entram no pedido por `services/ajustes_seguradora.py` (via `pedido_da_seguradora`).
+Comissão por seguradora (`ajustes["comissao_pct"]`, só perfis com Financeiro, fora da Pottencial que tem campo
+próprio): vale sobre a cadastrada e é validada pela faixa do adapter (`comissao_faixa`; Too 10% a 40%).
 Bloqueado com contratação solicitada para aquela seguradora, apólice registrada ou cotação anonimizada.
 **Proposta da seguradora (PDF)**: botão no card de resposta REAL aceita (`POST /cotacoes/{id}/seguradoras/{codigo}/documento`).
 O portal não monta nada: baixa na hora o documento que a seguradora disponibiliza na API (`documento_proposta` do
@@ -249,7 +260,7 @@ tests/                  pytest (app + client Too)
 ```
 
 Fluxo da cotação: formulário → validação → grava `Cotacao` → `processar_cotacao` dispara um
-thread por seguradora (timeout 60 s) → cada resposta vira `CotacaoResultado`
+thread por seguradora (timeout 100 s, `TIMEOUT_POR_SEGURADORA`) → cada resposta vira `CotacaoResultado`
 (`ACEITA`/`RECUSADA`/`EM_ANALISE`/`ERRO`) → tela de resultado → PDF com as aceitas marcadas
 → `Documento` gravado no banco (disco do Render é efêmero).
 
