@@ -360,3 +360,182 @@ Próximo passo sugerido (quando for decidido fazer, antes dos dados reais):
    diferença.
 4. Trocar `create_all` e `ajustar_banco_existente()` pelo `upgrade head` no início, ou pelo Pre-Deploy se o plano
    do Render mudar, e atualizar a seção 8 do CLAUDE.md e a documentação técnica.
+
+## 14/12/2026 — Item 1.3 Porto Seguro: novos caminhos de integração (Open Insurance, Nido, agregadores)
+
+Segunda pesquisa sobre a Porto. A de 01/12 não achou API pública. Desta vez procurei três outros caminhos: o Open
+Insurance (fase 3, cotação e contratação), os sistemas de imobiliárias ligados à Porto e plataformas de terceiros que
+cotem a fiança da Porto. Fiz cinco buscas.
+
+**Resultado: continua sem API pública da Porto para fiança.** Apareceram duas pistas novas, ainda sem confirmação.
+
+O que foi encontrado:
+
+- **Open Insurance (OPIN), fase 3:**
+  - A fase 3 prevê jornadas de cotação, contratação, endosso e aviso de sinistro iniciadas por terceiros autorizados.
+  - Um boletim de 2024 cita os testes da jornada de cotação e contratação no ambiente simulado ("Mock Insurance").
+  - O manual de escopo da SUSEP tem uma seção própria para o seguro fiança locatícia (3.2.4.1). Só li o
+    sumário, não o conteúdo.
+  - Não achei prova de que a Porto (ou outra seguradora) já ofereça a cotação de fiança por essa via.
+  - Se oferecer, o portal teria de se credenciar como participante do OPIN (iniciador de serviço de seguro), um processo
+    regulado e pesado. Para este projeto não é um atalho realista a curto prazo.
+- **Nido (sistema de imobiliárias):**
+  - A Porto comprou a Nido Tecnologia em 2022, uma empresa de CRM e ERP para imobiliárias, junto com o lançamento do
+    Olho Mágico, a plataforma de anúncios de aluguel dela.
+  - Na época, as matérias diziam que a fiança entraria nessa plataforma.
+  - Indica que a Porto integra a fiança a sistemas próprios ou comprados, não por API aberta a corretoras.
+  - Não confirmei se essa integração está no ar hoje.
+- **Portal do Corretor:**
+  - A análise cadastral passou a responder na hora no Portal do Corretor.
+  - A mesma matéria repete que isso "poderá estar na imobiliária através de integração de sistemas com o corretor",
+    sem detalhe técnico.
+  - O credenciamento de parceiros é por formulário no Corretor Online (material de 2020).
+- **Agregadores:**
+  - Nenhum multicálculo de fiança com a Porto apareceu. A Agger cobre outros ramos. O multicotador do Sicredi é de
+    condomínio (Allianz, HDI, Tokio). A Acoy reúne seguradoras para o seguro garantia, não para a fiança.
+  - Um material de outra plataforma de fiança para imobiliárias diz que a parceria com o ERP da imobiliária é
+    "essencial para integração via API". Ou seja, no mercado a integração costuma seguir o caminho ERP ↔
+    seguradora, não corretora ↔ seguradora.
+
+Fontes:
+
+- https://revistaapolice.com.br/?p=76327
+- https://corretoronlinenoticias.com.br/image/media/_03400/3423/original/passo_a_passo_-_formulrio_de_credenciamento_-.pdf
+- https://br-openinsurance.github.io/areadesenvolvedor/files/OPIN_Guia_de_Experiencia_do_Usuario.pdf
+- https://br-openinsurance.github.io/areadesenvolvedor/files/notifications/2024/report-card/Boletim_OPIN_B24-017.pdf
+- https://www.gov.br/susep/pt-br/assuntos/open-insurance/arquivos/ManualdeEscopodeDadoseServicosv6.21.pdf/@@display-file/file
+- https://startups.com.br/negocios/porto-seguro-entra-em-aluguel-e-competicao-aumenta-entre-proptechs/
+- https://revistaapolice.com.br/2022/04/porto-aposta-no-mercado-de-locacao-e-lanca-portal-de-anuncios/
+- https://monitormercantil.com.br/tres-perguntas-agger-e-a-plataforma-de-multicalculo-de-seguros/
+- https://www.oliberal.com/estudio/sicredi-lanca-multicotador-para-seguros-de-condominio-1.1073366
+- https://revistaapolice.com.br/2026/09/acoy-tecnologia-encurta-caminho-do-seguro-garantia/
+- https://segimob.com/guias/Playbook-Comercial-Zurich-SegImob.pdf
+
+Grau de confiança:
+
+- **Médio** de que não há API pública nem agregador com a Porto.
+- **Baixo** sobre o estado atual da integração Nido/Olho Mágico, porque as matérias são de 2022.
+- **Baixo** sobre a fiança da Porto no OPIN fase 3, porque não li a seção do manual.
+- As conclusões vêm de resumos de busca, não da leitura integral das fontes.
+
+Próximo passo sugerido:
+
+1. Na conversa com a Nona, além das perguntas de 01/12, perguntar:
+   - se a Porto tem web service de fiança para corretoras com sistema próprio ou se a integração existe só pelo
+     ERP da imobiliária (Nido ou parceiros);
+   - se a cotação de fiança já está disponível na fase 3 do Open Insurance.
+2. Se a resposta for "só portal", manter a Porto fora da cotação automática, com um atalho para o portal dela, e
+   reavaliar quando houver API.
+3. Em uma pesquisa futura, ler a seção 3.2.4.1 do manual de escopo do OPIN e as especificações da fase 3 no portal
+   de desenvolvedor do OPIN para ver se há cotação de fiança padronizada.
+
+## 15/12/2026 — Item 1.5 Junto Seguros: público da fiança (PF ou PJ) e acesso à API
+
+Segunda pesquisa sobre a Junto. A primeira, de 02/12, achou indícios de uma API de fiança separada do conector MCP.
+Desta vez o foco foi confirmar se o produto atende pessoa física e se há documentação ou cadastro público da API.
+Foram três buscas.
+
+**Resultado:**
+
+- **Público do produto.** Há uma confirmação nova, de fonte jornalística, de que a fiança locatícia da Junto é só para
+  empresas.
+- **Documentação da API.** Continuo sem achar documentação técnica pública.
+
+O que foi encontrado:
+
+- **Só pessoa jurídica.** Matéria da Revista Apólice de maio de 2026: a Junto atua há quatro anos no segmento de fiança
+  locatícia "voltado exclusivamente a clientes corporativos", com crescimento de quase 200% na carteira em um ano.
+  - Outra matéria diz que a Junto deixou de exigir faturamento mínimo e passou a aceitar empresas de todos os portes.
+  - A cotação, a negociação e a emissão são digitais.
+  - Isso confirma a observação da pendência ("só faz pessoa jurídica").
+- **API usada por corretores.** Matéria de 2026: cerca de 30% das apólices da Junto nascem de integrações via API,
+  principalmente de corretores.
+  - Os números são da companhia toda, sem separar garantia e fiança.
+  - Mostram que a API é um canal comercial ativo e liberado a corretores.
+- **Sem documentação pública.**
+  - Nenhuma busca trouxe portal de desenvolvedor, catálogo de APIs, sandbox ou a página "API Junto Seguros" do site
+    (só o título dela aparece).
+  - A plataforma para assessorias (2025) fala em "integração com sistemas" para fiança e garantia, sem detalhe técnico.
+
+Fontes:
+
+- https://revistaapolice.com.br/2026/05/junto-seguros-apoia-corretores-que-desejam-atuar-em-seguro-garantia/
+- https://legismap.com.br/conteudos/artigos-e-noticias/junto-seguros-amplia-atuacao-em-fianca-locaticia-e-atende-empresas-de-todos-os-portes-com-solucoes-modulares
+- https://revistaapolice.com.br/2026/01/estamos-estruturados-para-um-novo-ciclo-do-mercado-em-2026-afirma-ceo-da-junto/
+- https://revistaapolice.com.br/2026/06/junto-seguros-cresce-20-e-amplia-base-de-corretores/
+- https://revistaapolice.com.br/2025/05/junto-seguros-lanca-plataforma-para-assessorias-e-reforca-foco-em-tecnologia/
+- https://www.baguete.com.br/noticias/junto-seguros-novo-mercado-com-tecnologia-de-casa
+
+Grau de confiança:
+
+- **Médio-alto** de que a fiança da Junto é só para pessoa jurídica: duas matérias de 2026 dizem isso, mas não li as
+  condições gerais registradas na SUSEP.
+- **Médio** de que existe API de fiança liberada a corretores.
+- **Nenhum dado confiável** sobre os endpoints ou sobre como pedir o acesso.
+
+Próximo passo sugerido:
+
+1. Ao falar com a Junto, perguntar:
+   - qual API cota a modalidade 123 (Fiança Locatícia, grupo Financeiro);
+   - se é a mesma usada pelos corretores integrados;
+   - como obter as credenciais de homologação.
+2. Decisão de produto para o portal. Hoje o pretendente é sempre pessoa física (CPF). Com a Junto só para empresas, há
+   duas opções:
+   - deixar a Junto fora das cotações de pretendente com CPF, mostrando-a como "não atende pessoa física" em vez de
+     ERRO;
+   - ou incluir no formulário o pretendente pessoa jurídica (CNPJ), o que vale também para as outras seguradoras que
+     aceitam empresas.
+3. Conferir nas condições gerais da Junto na SUSEP quem pode ser o locatário.
+
+## 17/12/2026 — Item 1.4 Tokio Marine: documentação da API e alternativa por automação do portal
+
+Segunda pesquisa sobre a Tokio. A de 03/12 confirmou que existe uma API de fiança, mas não achou o caminho do serviço.
+Desta vez procurei três coisas: um portal de desenvolvedor, integrações com sistemas de imobiliárias e se automatizar
+o portal do corretor (RPA) seria uma saída. Foram três buscas.
+
+**Resultado:**
+
+- **Caminho do serviço:** continuo sem achar nada público, nem endpoints nem processo de homologação.
+- **Automação do portal:** achei uma restrição concreta que **descarta** usar robôs no portal do corretor.
+
+O que foi encontrado:
+
+- **Robôs proibidos no portal.**
+  - O termo de aceite do corretor de 2025, no portal da Tokio, proíbe compartilhar a senha com terceiros, "bem como
+    com aceleradores/Robôs de cálculo", sob pena de suspensão do acesso.
+  - Ou seja, automatizar o Portal Nosso Corretor para cotar a fiança viola o termo e arrisca o acesso da corretora.
+    Na Tokio, o único caminho é a API oficial.
+- **Sem portal de desenvolvedor.**
+  - Os canais digitais da Tokio para corretores são o Portal Nosso Corretor, o Brokertech (reformulado em 2023) e o
+    aplicativo "Tokio Corretor".
+  - Nenhum deles tem documentação aberta de API.
+- **A API continua só anunciada.**
+  - As matérias repetem a "integração via API e Web Service" para cotação e emissão em tempo real.
+  - Uma matéria de abril de 2026 diz que a Tokio e o Porto Bank investem na integração com o mercado imobiliário, sem
+    citar parceiros ou ERPs.
+  - Nada sobre autenticação ou homologação.
+
+Fontes:
+
+- https://portal.tokiomarine.com.br/portal_static/manuais/pdf/TERMOS_DE_ACEITE_CORRETOR_2025_01.pdf
+- https://revistaapolice.com.br/2023/11/tokio-marine-reformula-ferramenta-que-reune-solucoes-digitais-para-corretores/
+- https://apps.apple.com/us/app/id6450320793
+- https://revistaapolice.com.br/?p=122236
+- https://revistaapolice.com.br/2025/06/expertise-tokio-marine-apresenta-novidades-no-seguro-imobiliario/
+- https://cqcs.com.br/noticia/corretores-puxam-crescimento-do-seguro-fianca-que-avanca-com-forca-no-brasil/
+
+Grau de confiança:
+
+- **Alto** sobre a proibição de robôs: está no termo oficial de 2025. Só li o trecho que apareceu na busca; vale
+  conferir se há versão mais nova.
+- **Nenhuma informação confiável** sobre o caminho do serviço de fiança.
+
+Próximo passo sugerido:
+
+1. Manter o pedido ao comercial da Tokio:
+   - a documentação da API e do Web Service de Aluguel/Fiança;
+   - o contato do suporte de integração;
+   - se a API está de volta.
+2. Não considerar automação (RPA) do portal da Tokio como alternativa.
+3. Ao falar com a Tokio, perguntar se a corretora precisa de um credenciamento próprio para usar a API, separado do
+   acesso ao portal.
