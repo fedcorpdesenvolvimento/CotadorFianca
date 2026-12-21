@@ -72,6 +72,23 @@ def comissao_ajustada(pedido: PedidoCotacao, s: Seguradora) -> bool:
     return "comissao_pct" in (((pedido.parametros_seguradoras or {}).get(s.value) or {}).get(CHAVE) or {})
 
 
+def ler_comissao(valor, s: Seguradora, faixa: tuple[Decimal, Decimal] | None) -> tuple[str | None, str | None]:
+    """Comissão digitada para uma seguradora. Devolve (valor em texto para o JSON, erro); em branco = (None, None),
+    ou seja, vale a comissão cadastrada."""
+    texto = str(valor or "").strip()
+    if not texto:
+        return None, None
+    try:
+        comissao = parse_pct(texto)
+    except ValueError:
+        return None, "Comissão: informe um percentual de 0 a 100."
+    if faixa and not faixa[0] <= comissao <= faixa[1]:
+        return None, f"Comissão: a {s.rotulo} aceita de {fmt_pct(faixa[0])} a {fmt_pct(faixa[1])}."
+    if comissao <= 0:
+        return None, "Comissão: informe um percentual maior que 0."
+    return str(comissao), None
+
+
 def ler(form, c: Cotacao, s: Seguradora | None = None, *, permite_comissao: bool = False,
         faixa_comissao: tuple[Decimal, Decimal] | None = None) -> tuple[dict, dict]:
     """Lê o formulário de ajuste. Devolve (ajustes só com o que difere da cotação, erros por campo).
@@ -81,20 +98,11 @@ def ler(form, c: Cotacao, s: Seguradora | None = None, *, permite_comissao: bool
     a, e = {}, {}
     if s is not None:
         if permite_comissao:
-            texto = str(form.get("comissao_pct") or "").strip()
-            if texto:
-                try:
-                    comissao = parse_pct(texto)
-                except ValueError:
-                    e["comissao_pct"] = "Comissão: informe um percentual de 0 a 100."
-                else:
-                    if faixa_comissao and not faixa_comissao[0] <= comissao <= faixa_comissao[1]:
-                        e["comissao_pct"] = (f"Comissão: a {s.rotulo} aceita de {fmt_pct(faixa_comissao[0])} "
-                                             f"a {fmt_pct(faixa_comissao[1])}.")
-                    elif comissao <= 0:
-                        e["comissao_pct"] = "Comissão: informe um percentual maior que 0."
-                    else:
-                        a["comissao_pct"] = str(comissao)  # texto: a coluna é JSON
+            comissao, erro = ler_comissao(form.get("comissao_pct"), s, faixa_comissao)
+            if erro:
+                e["comissao_pct"] = erro
+            elif comissao:
+                a["comissao_pct"] = comissao
         elif "comissao_pct" in ajustes(c, s):
             a["comissao_pct"] = ajustes(c, s)["comissao_pct"]
     multiplo = str(form.get("multiplo_garantia") or "").strip()

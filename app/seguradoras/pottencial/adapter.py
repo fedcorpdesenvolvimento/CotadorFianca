@@ -134,6 +134,40 @@ def _comissao(pedido: PedidoCotacao, extras: dict) -> Decimal:
     return Decimal(pedido.comissao_pct or 0)
 
 
+# Campos em que a franquia de uma cobertura pode vir. A especificação publicada não descreve a franquia por
+# cobertura (a cotação traz só "deductibleType"); a leitura é tolerante para aproveitar o que a API mandar.
+_CAMPOS_FRANQUIA_TEXTO = ("deductibleDescription", "deductible", "franchiseDescription", "franchise")
+_CAMPOS_FRANQUIA_PCT = ("deductiblePercentage", "deductiblePercent", "franchisePercentage")
+_CAMPOS_FRANQUIA_VALOR = ("deductibleAmount", "deductibleValue", "minimumDeductible", "franchiseAmount",
+                          "franchiseValue")
+
+
+def _franquia(cobertura: dict) -> str | None:
+    """Franquia da cobertura como texto ("10% - R$ 500,00"), ou None se a Pottencial não informou."""
+    for campo in _CAMPOS_FRANQUIA_TEXTO:
+        valor = cobertura.get(campo)
+        if isinstance(valor, str) and valor.strip():
+            return " ".join(valor.split())[:160]
+        if isinstance(valor, dict):  # {"percentage": ..., "amount": ...}
+            cobertura = {**cobertura, **{"deductiblePercentage": valor.get("percentage") or valor.get("percent"),
+                                         "deductibleAmount": valor.get("amount") or valor.get("value")
+                                         or valor.get("minimum")}}
+    pct = next((_decimal(cobertura.get(c)) for c in _CAMPOS_FRANQUIA_PCT if cobertura.get(c) not in (None, "")), None)
+    valor = next((_decimal(cobertura.get(c)) for c in _CAMPOS_FRANQUIA_VALOR if cobertura.get(c) not in (None, "")),
+                 None)
+    if pct is None and valor is None:
+        return None
+    if not pct and not valor:
+        return "Sem franquia"
+    partes = []
+    if pct:
+        pct = pct * 100 if pct <= 1 else pct  # a Pottencial usa fração (0.10) nos percentuais
+        partes.append(f"{pct:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%")
+    if valor:
+        partes.append("R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
+    return " - ".join(partes)
+
+
 def _estipulante(pedido: PedidoCotacao, extras: dict) -> str | None:
     """CNPJ do estipulante (a imobiliária), conforme "estipulante_cnpj" nos Extras da conexão:
     um CNPJ fixo (o de teste, na homologação), "ADMINISTRADORA" (o CNPJ da administradora da cotação)
@@ -280,7 +314,8 @@ def interpretar(dados: dict, pedido: PedidoCotacao) -> RespostaCotacao:
         lmi = _decimal(c.get("lmi"))
         if lmi:
             chave = str(c.get("key") or "")
-            coberturas.append(Cobertura(NOMES_COBERTURA.get(chave, chave or "Cobertura"), lmi))
+            coberturas.append(Cobertura(NOMES_COBERTURA.get(chave, chave or "Cobertura"), lmi,
+                                        franquia=_franquia(c)))
     total = _decimal(dados.get("grossPremium"))
     liquido = _decimal(dados.get("commercialPremium"))
     if total is not None:

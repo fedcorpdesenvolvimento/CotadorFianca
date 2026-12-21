@@ -422,3 +422,17 @@ def test_tela_grava_os_campos_da_pottencial_conforme_o_perfil(client):
     html = client.get("/cotacoes/nova").text
     assert "Dados exigidos pela Pottencial" in html and "Estipulante (CNPJ)" not in html
     assert parametros(enviar(["POTTENCIAL"]))["POTTENCIAL"] == {"forma_pagamento": "Invoice", "parcelas": 2}
+
+
+def test_franquia_da_cobertura_quando_a_pottencial_informar():
+    """A especificação não descreve a franquia por cobertura; o que vier é aproveitado, senão fica em branco."""
+    from app.seguradoras.base import Cobertura
+    from app.seguradoras.pottencial.adapter import _franquia
+    assert _franquia({"key": "Rent", "lmi": 1000}) is None
+    assert _franquia({"deductibleDescription": " 10% dos prejuízos,\n mínimo R$ 500,00 "}) == \
+        "10% dos prejuízos, mínimo R$ 500,00"
+    assert _franquia({"deductiblePercentage": 0.1, "deductibleAmount": 500}) == "10% - R$ 500,00"
+    assert _franquia({"deductible": {"percentage": 15, "amount": "1250.5"}}) == "15% - R$ 1.250,50"
+    assert _franquia({"deductibleAmount": 0}) == "Sem franquia"
+    assert "franquia" not in Cobertura("Aluguel", D("10")).to_dict()
+    assert Cobertura("Aluguel", D("10"), franquia="Sem franquia").to_dict()["franquia"] == "Sem franquia"

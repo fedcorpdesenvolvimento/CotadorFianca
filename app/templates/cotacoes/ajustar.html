@@ -36,7 +36,7 @@
     {% if comissao %}
     <div class="linha">
       {% set ph = 'em branco: cadastrada' ~ (' (' ~ comissao.cadastrada|pct ~ ')' if comissao.cadastrada is not none else '') %}
-      {{ texto("comissao_pct", "Comissão da corretora nesta seguradora (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="' ~ ph ~ '"') }}
+      {{ texto("comissao_pct", "Comissão da corretora nesta seguradora (%)", dados, erros, "c4", extra='inputmode="decimal" placeholder="' ~ ph ~ '" data-comissao-seguradora="' ~ r.seguradora.rotulo ~ '"' ~ (' data-comissao-min="' ~ comissao.faixa[0] ~ '" data-comissao-max="' ~ comissao.faixa[1] ~ '"' if comissao.faixa else '') ~ ' data-comissao-cadastrada="' ~ (comissao.cadastrada or 0) ~ '"') }}
       <div class="c8 dica" style="align-self:end">
         {% if comissao.faixa %}A {{ r.seguradora.rotulo }} aceita comissão de {{ comissao.faixa[0]|pct }} a {{ comissao.faixa[1]|pct }}.{% endif %}
         Vale só para esta cotação e esta seguradora; em branco, vale a comissão cadastrada em Financeiro &gt; Comissões e descontos.

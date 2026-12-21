@@ -38,25 +38,36 @@
   }
   atualizarTotal();
 
+  // CEP: preenche o endereço. Trocou o CEP, troca TUDO o que veio da consulta (logradouro, bairro, cidade e
+  // UF) e limpa número e complemento, que eram do endereço anterior.
   document.querySelectorAll("[data-cep]").forEach((el) => {
+    const campo = (id) => document.getElementById(id);
+    // Tela reaberta com o endereço já preenchido (erro de validação, edição): não consulta de novo sem troca.
+    let ultimo = campo("logradouro")?.value || campo("cidade")?.value ? dig(el.value) : "";
     el.addEventListener("blur", async () => {
       const cep = dig(el.value);
-      if (cep.length !== 8) return;
-      const set = (id, v) => { const f = document.getElementById(id); if (f && !f.value) f.value = v || ""; };
+      if (cep.length !== 8 || cep === ultimo) return;
+      const trocou = ultimo !== "";
+      ultimo = cep;
+      const set = (id, v) => { const f = campo(id); if (f) f.value = v || ""; };
+      ["logradouro", "bairro", "cidade", "uf"].forEach((id) => set(id, ""));
+      if (trocou) ["numero", "complemento"].forEach((id) => set(id, ""));
       let d = null;
       try {
         const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
         d = await r.json();
       } catch (_) { /* ViaCEP fora do ar: tenta a BigData abaixo */ }
+      if (dig(el.value) !== cep) return;  // resposta de um CEP que o usuário já trocou
       if (d && !d.erro) {
         set("logradouro", d.logradouro); set("bairro", d.bairro); set("cidade", d.localidade); set("uf", d.uf);
       }
       if (!d || d.erro || !d.localidade) {
         // A BigData só devolve cidade e UF (não tem logradouro nem bairro); é a reserva do ViaCEP.
         const b = await consultar("cep", { cep });  // null se a administradora não liberou
-        if (b) { set("cidade", b.cidade); set("uf", b.uf); }
+        if (b && dig(el.value) === cep) { set("cidade", b.cidade); set("uf", b.uf); }
       }
-      if (document.getElementById("cidade")?.value) document.getElementById("numero")?.focus();
+      if (dig(el.value) !== cep) return;  // o usuário já mudou o CEP de novo
+      if (campo("cidade")?.value) campo("numero")?.focus();
     });
   });
 
@@ -75,23 +86,39 @@
   }
 
   // CPF ou CNPJ do pretendente: busca o nome / razão social e a situação na Receita (BigData).
+  // Trocou o documento, troca o que veio da consulta: o nome e a situação passam a ser os do documento novo.
   document.querySelectorAll("[data-doc]").forEach((el) => {
-    let ultimo = "";
+    const info = document.getElementById("doc-info");
+    const nome = document.getElementById("nome");
+    // Tela reaberta com o nome já preenchido (erro de validação): não consulta de novo sem troca do documento.
+    let ultimo = nome?.value ? dig(el.value) : "";
+    let nomeDaConsulta = "";  // último nome preenchido pela consulta
+    // Data de nascimento (bloco da Too): também vem da consulta do CPF.
+    const nasc = document.getElementById("too_data_nascimento");
+    let nascDaConsulta = "";
     el.addEventListener("blur", async () => {
       const doc = dig(el.value);
-      const info = document.getElementById("doc-info");
-      const nome = document.getElementById("nome");
       if ((doc.length !== 11 && doc.length !== 14) || doc === ultimo) return;
       ultimo = doc;
       const rotulo = doc.length === 14 ? "CNPJ" : "CPF";
       if (info) info.textContent = "";
-      const pendente = consultar("documento", { documento: doc });
-      const p = await pendente;
+      // O nome que veio do documento anterior não vale para o novo (o digitado à mão fica até a resposta).
+      if (nome && nomeDaConsulta && nome.value === nomeDaConsulta) nome.value = "";
+      nomeDaConsulta = "";
+      if (nasc && nascDaConsulta && nasc.value === nascDaConsulta) nasc.value = "";
+      nascDaConsulta = "";
+      const p = await consultar("documento", { documento: doc });
       if (dig(el.value) !== doc) return;  // o usuário já mudou o documento
       if (!p) return;  // consulta não liberada, não encontrado ou falha: preenchimento manual
-      if (nome && !nome.value) nome.value = p.nome;
+      if (nome && p.nome) { nome.value = p.nome; nomeDaConsulta = p.nome; }
+      if (nasc && p.nascimento) { nasc.value = p.nascimento; nascDaConsulta = p.nascimento; }
       if (info) info.textContent = p.situacao ? `Situação do ${rotulo} na Receita: ${p.situacao}` : "";
     });
+  });
+
+  // Datas: o ano tem no máximo 4 dígitos (sem o limite, o navegador aceita anos de 5 e 6 dígitos).
+  document.querySelectorAll('input[type="date"]').forEach((el) => {
+    if (!el.max) el.max = "9999-12-31";
   });
 
   // Telas com dados pessoais (cotações): dificulta cópia e impressão e marca a tela com o usuário.
@@ -240,6 +267,37 @@
       marca.addEventListener("change", mostrar);
       mostrar();
     }
+  });
+
+  // Comissão zerada numa seguradora que exige um mínimo (Too: 10%): preenche o mínimo e pergunta se o usuário
+  // mantém. Se não, fica na tela com o cursor no campo. Registrado ANTES da camada "carregando", que só abre
+  // se o envio seguir. O servidor aplica o mesmo mínimo para quem não vê o campo.
+  document.querySelectorAll("form").forEach((form) => {
+    const campos = form.querySelectorAll("input[data-comissao-min]");
+    if (!campos.length) return;
+    form.addEventListener("submit", (ev) => {
+      if (ev.submitter?.name === "acao") return;  // "Voltar às condições da cotação" não usa o campo
+      for (const el of campos) {
+        if (el.closest("[hidden]")) continue;  // seguradora desmarcada
+        const minimo = parseFloat(el.dataset.comissaoMin) || 0;  // atributos vêm com ponto decimal
+        const vazio = !el.value.trim();
+        if (paraNumero(el.value) > 0 || (vazio && parseFloat(el.dataset.comissaoCadastrada) > 0)) continue;
+        const pct = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const seg = el.dataset.comissaoSeguradora || "seguradora";
+        el.value = pct(minimo);
+        const faixa = el.dataset.comissaoMax ? ` de ${pct(minimo)}% a ${pct(parseFloat(el.dataset.comissaoMax))}%` : "";
+        const manter = window.confirm(`A comissão da corretora na ${seg} está zerada, e a ${seg} exige comissão${faixa}.\n\n` +
+          `O portal preencheu ${pct(minimo)}% (o mínimo). Deseja manter?\n\n` +
+          "OK = manter e enviar.   Cancelar = voltar à tela para alterar a comissão.");
+        if (!manter) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          el.focus();
+          el.select();
+          return;
+        }
+      }
+    });
   });
 
   // Formulários que chamam as seguradoras (data-carregando): camada com o símbolo Fedcorp girando enquanto o

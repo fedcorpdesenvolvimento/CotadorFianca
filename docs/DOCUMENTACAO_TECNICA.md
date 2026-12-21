@@ -129,6 +129,7 @@ Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Ren
 | `APP_BASE_URL` | Endereço público do portal, usado nos links dos e-mails | vazio (usa o endereço da requisição) |
 | `MAIL_FROM`, `BREVO_API_KEY`, `SMTP_*` | Remetente e provedor de e-mail (seção 6-B) | vazio (e-mails em simulação) |
 | `EMAIL_CONTRATACAO` | Quem recebe o aviso de cada contratação (seção 6-G) | `segurofianca@grupofedcorp.com.br`; vazio não avisa |
+| `CONTATO_TELEFONE` / `CONTATO_EMAIL` | Contato no rodapé do PDF da cotação | `(21) 2516-6001`; e-mail vazio usa o `EMAIL_CONTRATACAO` |
 | `EMAIL_WORKER_SEGUNDOS` | Intervalo do envio da fila de e-mails; `0` desliga | `10` |
 | `BIGDATA_ACCESS_TOKEN`, `BIGDATA_TOKEN_ID` | Consultas automáticas de CPF, CNPJ e CEP (seção 6-A) | vazio (sem consulta) |
 | `SINISTROS_BASE_URL` | Endereço do Sistema de Sinistros (seção 6-F) | vazio |
@@ -896,6 +897,16 @@ padrão daquela seguradora. Hoje só o adapter da Pottencial envia esses valores
   (`services/ajustes_seguradora.ler`). `pedido_da_seguradora(pedido, comercial, seguradora)` aplica os ajustes
   antes das condições comerciais, na cotação, na nova cotação de uma seguradora e na consulta periódica.
   `PedidoCotacao.parametros()` não devolve a chave `ajustes` (ela não vai para os Extras dos adapters).
+- **Comissão mínima (21/12/2026).** Seguradora com faixa de comissão (`comissao_faixa` do adapter; Too de 10% a
+  40%) e comissão zerada (sem ajuste e sem cadastro): `_comissao_minima` manda o mínimo da faixa em vez de dar
+  erro. Quem vê comissões (perfis com Financeiro) tem o campo "Comissão da corretora na Too (%)" também na nova
+  cotação (`too_comissao_pct`, gravado como `ajustes["comissao_pct"]`). Ao enviar com a comissão zerada, a tela
+  preenche o mínimo e pergunta se o usuário mantém; "Cancelar" volta ao formulário com o cursor no campo
+  (`data-comissao-min`, `data-comissao-cadastrada` e o tratamento em `app.js`).
+- **Troca de CPF/CNPJ e de CEP (21/12/2026).** Mudou o documento, o nome e a situação passam a ser os do novo
+  (o nome que veio da consulta anterior é apagado se o novo não for encontrado). Mudou o CEP, logradouro, bairro,
+  cidade e UF são trocados e número e complemento são limpos. Vale para todas as telas com CEP. Campos de data
+  recebem `max="9999-12-31"`: o ano tem no máximo 4 dígitos.
 - Ao salvar, `recotar_seguradora` (`services/cotacao_service.py`) chama só aquela seguradora e atualiza o
   mesmo `CotacaoResultado` (mesmo id; a consulta periódica recomeça). Numa seguradora real, isso cria outra
   cotação na seguradora. O botão "Voltar às condições da cotação" apaga os ajustes e cota de novo.
@@ -949,6 +960,39 @@ não aceita alteração.
   registrar a apólice".
 - Ainda não há envio à seguradora: na Pottencial, o passo seguinte é a operação "atualizar cotação",
   com segurado e beneficiário (seção 6.4).
+
+### PDF da cotação no modelo de relatório Fedcorp (21/12/2026)
+
+O PDF (`services/pdf_cotacao.py`) segue o modelo do relatório de cotação do produto Condomínio:
+
+1. **Capa:** marca, número e data, faixa com formas diagonais nas cores do tema (no lugar da foto do modelo),
+   pretendente, documento, endereço do imóvel, duas colunas (locação e contrato) e a barra da administradora
+   e da corretora.
+2. **Cotação de seguro:** uma coluna por seguradora escolhida (logotipo de `static/img/seguradoras/`, senão o
+   nome), com número da cotação, valor (total, por mês e parcelas), validade, o LMI de cada cobertura e o limite
+   total. Até 4 seguradoras lado a lado; 5 ou 6 viram duas grades. Ordem: menor prêmio mensal primeiro.
+3. **Franquias:** a mesma grade com a franquia de cada cobertura.
+4. **Dados da cotação:** administradora, corretora, pretendente, imóvel, composição mensal, demais seguradoras
+   consultadas e condições importantes.
+
+- **Franquia em dois níveis** (relatório `docs/reports/Franquias do seguro fiança.md`):
+  - dinâmico: campo opcional `franquia` (texto) em `Cobertura` (`seguradoras/base.py`), gravado em
+    `CotacaoResultado.coberturas`; cada adapter preenche com o que a API trouxer (sai em negrito no PDF);
+  - estático: `seguradoras/franquias_cg.py`, com a regra das condições gerais por seguradora e tipo de cobertura
+    (Porto, Tokio, Pottencial e Too), o prazo de aviso e o processo SUSEP. Vale quando a cotação não traz a franquia.
+  - sem os dois (Allianz e Junto, CG não lida): "Não informada"; seguradora sem a cobertura: "-".
+  - O simulador não inventa franquia. Teto de multa moratória (10%, 2%) e sublimites nunca vão na coluna de franquia.
+  - Mudou a versão da CG de uma seguradora: atualizar `franquias_cg.py` (e `DATA_REFERENCIA`) e o relatório.
+- **Informações importantes sobre as franquias** (`_avisos_franquia`): o que é franquia/POS, destaque obrigatório na
+  proposta e na apólice (Circular SUSEP 621/2021, art. 28), efeito do mínimo, limites que não são franquia, prazo de
+  aviso de cada seguradora escolhida e a **nota SUSEP** (Circulares 671/2022 e 621/2021, registro automático,
+  consulta pelo processo). Vigência das circulares e efeito da Lei 15.040/2024: a confirmar (pendência do relatório).
+- **Pottencial:** a especificação publicada e as respostas da homologação trazem só `deductibleType` na cotação,
+  sem franquia por cobertura. O adapter (`_franquia`) lê os campos prováveis (`deductibleDescription`,
+  `deductible`, `deductiblePercentage`, `deductibleAmount` e variações); **falta a Pottencial confirmar o campo**.
+- Rodapé de todas as páginas: símbolo, telefone e e-mail (`CONTATO_TELEFONE`, `CONTATO_EMAIL`), número da
+  cotação e página. Cores só do tema (`cor_pdf`); logotipos reduzidos na memória para o arquivo ficar leve.
+- Fora do PDF por enquanto: assistências (a Pottencial devolve `assistanceServices`) e os ajustes por seguradora.
 
 ## 6-F. Entrada sem login no Sistema de Sinistros FedCorp (SSO)
 

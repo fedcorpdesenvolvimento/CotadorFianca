@@ -11,4 +11,16 @@
       {{ selecao("too_vinculo", "Vínculo empregatício", too.VINCULOS, dados, erros, "c3", vazio="Selecione") }}
       {{ texto("too_profissao", "Profissão", dados, erros, "c3", extra='maxlength="' ~ too.PROFISSAO_MAX ~ '"') }}
     </div>
+    {# Só na nova cotação e só para quem vê comissões; no "Alterar e cotar" o campo fica nas condições. #}
+    {% if too_comissao %}
+    <div class="linha" style="margin-top:12px">
+      {% set ph = 'em branco: cadastrada' ~ (' (' ~ too_comissao.cadastrada|pct ~ ')' if too_comissao.cadastrada is not none else '') %}
+      {{ texto("too_comissao_pct", "Comissão da corretora na Too (%)", dados, erros, "c3", extra='inputmode="decimal" placeholder="' ~ ph ~ '" data-comissao-seguradora="Too"' ~ (' data-comissao-min="' ~ too_comissao.faixa[0] ~ '" data-comissao-max="' ~ too_comissao.faixa[1] ~ '"' if too_comissao.faixa else '') ~ ' data-comissao-cadastrada="' ~ (too_comissao.cadastrada or 0) ~ '"') }}
+      <div class="c8 dica" style="align-self:end">
+        {% if too_comissao.faixa %}A Too aceita comissão de {{ too_comissao.faixa[0]|pct }} a {{ too_comissao.faixa[1]|pct }}.{% endif %}
+        Vale só para esta cotação; em branco, vale a comissão cadastrada em Financeiro &gt; Comissões e descontos.
+        Se ela estiver zerada, o portal usa o mínimo.
+      </div>
+    </div>
+    {% endif %}
   </fieldset>

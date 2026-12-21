@@ -14,7 +14,7 @@ from ..config import get_settings
 from ..enums import Ambiente, Seguradora, StatusCotacao, StatusResultado
 from ..models import Cotacao, CotacaoResultado, CredencialSeguradora, Notificacao, SeguradoraComercial, agora
 from ..seguradoras import CredencialConexao, PedidoCotacao, RespostaCotacao, get_adapter
-from ..seguradoras.registry import adapter_da_conexao
+from ..seguradoras.registry import adapter_da_conexao, faixa_comissao
 from . import ajustes_seguradora, contexto
 from .conexoes import ambiente_ativo, montar_conexao
 
@@ -47,17 +47,28 @@ def pedido_da_seguradora(pedido: PedidoCotacao, comercial: SeguradoraComercial |
     """Pedido de UMA seguradora: os ajustes feitos só para ela na tela do resultado (múltiplo, desconto,
     coberturas...) e as condições comerciais cadastradas: a comissão da corretora e, se não houver desconto
     nem agravo pedido, o desconto padrão daquela seguradora."""
+    ajustada = False
     if seguradora is not None:
         pedido = ajustes_seguradora.aplicar(pedido, seguradora)
-    if comercial is None:
-        return pedido
-    desconto = pedido.desconto_pct
-    if not desconto and not pedido.agravo_pct:
-        desconto = comercial.desconto_pct or Decimal(0)
-    # Comissão informada no "Alterar e cotar" desta seguradora vale sobre a cadastrada.
-    if seguradora is not None and ajustes_seguradora.comissao_ajustada(pedido, seguradora):
-        return replace(pedido, desconto_pct=desconto)
-    return replace(pedido, comissao_pct=comercial.comissao_pct or Decimal(0), desconto_pct=desconto)
+        # Comissão informada para esta seguradora (nova cotação ou "Alterar e cotar") vale sobre a cadastrada.
+        ajustada = ajustes_seguradora.comissao_ajustada(pedido, seguradora)
+    if comercial is not None:
+        desconto = pedido.desconto_pct
+        if not desconto and not pedido.agravo_pct:
+            desconto = comercial.desconto_pct or Decimal(0)
+        pedido = replace(pedido, desconto_pct=desconto)
+        if not ajustada:
+            pedido = replace(pedido, comissao_pct=comercial.comissao_pct or Decimal(0))
+    return _comissao_minima(pedido, seguradora)
+
+
+def _comissao_minima(pedido: PedidoCotacao, seguradora: Seguradora | None) -> PedidoCotacao:
+    """Comissão zerada numa seguradora que exige um mínimo (ex.: Too, 10%): vale o mínimo da faixa dela.
+    Quem vê a comissão é avisado na tela antes de enviar; os demais perfis nem a enxergam."""
+    faixa = faixa_comissao(seguradora) if seguradora is not None else None
+    if faixa and not (pedido.comissao_pct or Decimal(0)):
+        return replace(pedido, comissao_pct=faixa[0])
+    return pedido
 
 
 def _comerciais(db: Session, seguradoras) -> dict[Seguradora, SeguradoraComercial]:

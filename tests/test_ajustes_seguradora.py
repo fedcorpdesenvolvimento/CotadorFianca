@@ -217,3 +217,59 @@ def test_pottencial_mantem_a_comissao_no_bloco_proprio(client):
     cot_id = _criar(client, seguradoras=("POTTENCIAL",))
     html = client.get(f"/cotacoes/{cot_id}/seguradoras/POTTENCIAL/alterar").text
     assert "Comissão da corretora nesta seguradora" not in html
+
+
+# ---------------- comissão mínima da seguradora e campo na nova cotação ----------------
+
+def test_comissao_zerada_vira_o_minimo_da_faixa_da_seguradora():
+    """Too exige 10% a 40%: com a comissão cadastrada zerada, o pedido vai com o mínimo, não com erro."""
+    from dataclasses import replace as _replace
+    from decimal import Decimal as D
+
+    from app.enums import Seguradora as S
+    from app.models import SeguradoraComercial
+    from app.services.cotacao_service import pedido_da_seguradora
+    from .test_too_cotacao import _pedido  # pedido válido para a Too
+
+    base = _replace(_pedido(), comissao_pct=D(0), parametros_seguradoras={})
+    zerada = SeguradoraComercial(seguradora=S.TOO, comissao_pct=D(0), desconto_pct=D(0))
+    assert pedido_da_seguradora(base, zerada, S.TOO).comissao_pct == D(10)
+    assert pedido_da_seguradora(base, None, S.TOO).comissao_pct == D(10)
+    cadastrada = SeguradoraComercial(seguradora=S.TOO, comissao_pct=D("15.50"), desconto_pct=D(0))
+    assert pedido_da_seguradora(base, cadastrada, S.TOO).comissao_pct == D("15.50")
+    ajustado = _replace(base, parametros_seguradoras={"TOO": {"ajustes": {"comissao_pct": "25.00"}}})
+    assert pedido_da_seguradora(ajustado, zerada, S.TOO).comissao_pct == D("25.00")
+    # seguradora sem faixa conhecida: a comissão zerada continua zerada
+    assert pedido_da_seguradora(base, None, S.PORTO).comissao_pct == D(0)
+
+
+def test_nova_cotacao_tem_o_campo_de_comissao_da_too_so_para_quem_ve_comissao(client):
+    login(client, "admin@demo.local")
+    html = client.get("/cotacoes/nova").text
+    assert 'name="too_comissao_pct"' in html and 'data-comissao-min="10"' in html and 'data-comissao-max="40"' in html
+    client.post("/logout", data={"csrf_token": csrf(client, "/cotacoes/nova")})
+    login(client, "fedcorp@demo.local")
+    assert 'name="too_comissao_pct"' not in client.get("/cotacoes/nova").text
+
+
+def test_nova_cotacao_grava_a_comissao_da_too_e_recusa_fora_da_faixa(client):
+    from app.database import SessionLocal as _S
+    from app.models import Cotacao as _C
+
+    login(client, "admin@demo.local")
+    nova = client.get("/cotacoes/nova").text
+    import re as _re
+    ids = {k: _re.search(rf'name="{k}"[^>]*>.*?<option value="(\d+)"', nova, _re.S).group(1)
+           for k in ("administradora_id", "corretora_id")}
+    dados = dict(COTACAO_VALIDA, **ids, seguradoras=["TOO"])
+    r = client.post("/cotacoes/nova", data=dict(dados, too_comissao_pct="5", csrf_token=csrf(client, "/cotacoes/nova")))
+    assert r.status_code == 422 and "a Too Seguros aceita de" in r.text
+    r = client.post("/cotacoes/nova", follow_redirects=False,
+                    data=dict(dados, too_comissao_pct="12,5", csrf_token=csrf(client, "/cotacoes/nova")))
+    assert r.status_code == 303
+    with _S() as db:
+        c = db.get(_C, int(r.headers["location"].rsplit("/", 1)[1]))
+        assert c.parametros_seguradoras["TOO"]["ajustes"] == {"comissao_pct": "12.50"}
+    # o "Alterar e cotar" mostra a comissão gravada e os dados da pergunta do mínimo
+    tela = client.get(f"/cotacoes/{c.id}/seguradoras/TOO/alterar").text
+    assert 'value="12,50"' in tela and 'data-comissao-min="10"' in tela

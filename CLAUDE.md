@@ -17,8 +17,13 @@ Grupo Fedcorp e as administradoras (imobiliárias) clientes.
 1. **Nova cotação** (prioridade): envia o mesmo pedido a até 6 seguradoras em paralelo.
 2. **Consultas**: lista e filtra cotações (CPF, administradora, situação, período).
 3. **Documentos**: baixar PDFs de cotação gerados e documentos anexados (proposta, apólice).
-4. **PDF da cotação**: quando mais de uma seguradora aceita, o usuário marca quais entram no PDF;
-   o PDF traz comparativo, coberturas/LMI por seguradora e as demais consultadas.
+4. **PDF da cotação**: quando mais de uma seguradora aceita, o usuário marca quais entram no PDF.
+   Segue o modelo de relatório do produto Condomínio (`services/pdf_cotacao.py`): capa, grade com uma coluna por
+   seguradora (logotipo, valor, LMI de cada cobertura), página de **franquias**, dados da cotação e as demais
+   consultadas. Franquia: a da cotação (`Cobertura.franquia`, texto, preenchida pelo adapter) ou, sem ela, a regra das
+   condições gerais em `seguradoras/franquias_cg.py` (fonte: `docs/reports/Franquias do seguro fiança.md`), com os
+   avisos ao segurado e a nota SUSEP; sem as duas, "Não informada". Nunca inventar franquia (nem no simulador).
+   Contato do rodapé em `CONTATO_TELEFONE`/`CONTATO_EMAIL`.
 5. **Cadastros**: administradoras, corretoras (+ conexões com seguradoras) e usuários.
 
 ## 2. Seguradoras
@@ -197,6 +202,8 @@ com "Testar" (autenticação) e tem "Testar endereço" (sem credenciais).
 
 - **Administradora / corretora** (conforme perfil).
 - **Pretendente**: nome, **CPF** (dígito verificador), **telefone** (10/11 dígitos), **e-mail**.
+- Trocar o CPF/CNPJ ou o CEP na tela troca TUDO o que veio da consulta (nome e situação; logradouro, bairro, cidade,
+  UF, e limpa número e complemento). Campos de data: ano de no máximo 4 dígitos (`max` posto pelo `app.js`).
 - **Endereço completo do imóvel em análise**: CEP (preenche via ViaCEP), logradouro, número,
   complemento, bairro, cidade, UF, finalidade (residencial/comercial).
 - **Contrato**: vigência **1 a 60 meses**, início da vigência, **índice de reajuste**:
@@ -220,7 +227,10 @@ desconto/agravo, coberturas opcionais, imóvel ocupado e, na Pottencial, os camp
 atualizando o mesmo `CotacaoResultado`. Os ajustes ficam em `parametros_seguradoras[<SEG>]["ajustes"]`, só com o que
 difere da cotação, e entram no pedido por `services/ajustes_seguradora.py` (via `pedido_da_seguradora`).
 Comissão por seguradora (`ajustes["comissao_pct"]`, só perfis com Financeiro, fora da Pottencial que tem campo
-próprio): vale sobre a cadastrada e é validada pela faixa do adapter (`comissao_faixa`; Too 10% a 40%).
+próprio): vale sobre a cadastrada e é validada pela faixa do adapter (`comissao_faixa`; Too 10% a 40%). Na nova
+cotação o mesmo ajuste entra pelo campo `too_comissao_pct` do bloco da Too. Comissão ZERADA em seguradora com faixa:
+o pedido vai com o mínimo (`_comissao_minima` em `cotacao_service`); a tela preenche o mínimo e pergunta se mantém
+(`data-comissao-min` + `app.js`; Cancelar volta com o cursor no campo).
 Bloqueado com contratação solicitada para aquela seguradora, apólice registrada ou cotação anonimizada.
 **Proposta da seguradora (PDF)**: botão no card de resposta REAL aceita (`POST /cotacoes/{id}/seguradoras/{codigo}/documento`).
 O portal não monta nada: baixa na hora o documento que a seguradora disponibiliza na API (`documento_proposta` do

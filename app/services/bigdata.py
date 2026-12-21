@@ -1,4 +1,4 @@
-"""BigDataCorp (Plataforma de Dados): nome do pretendente pelo CPF e cidade/UF pelo CEP.
+"""BigDataCorp (Plataforma de Dados): nome e data de nascimento do pretendente pelo CPF e cidade/UF pelo CEP.
 
 - Pessoas:   POST {BASE}/pessoas    {"Datasets": "basic_data",   "q": "doc{CPF}"}
 - Empresas:  POST {BASE}/empresas   {"Datasets": "basic_data",   "q": "doc{CNPJ}"}
@@ -10,6 +10,8 @@ Cada consulta é cobrada pela BigData. Nada aqui loga CPF, nome ou tokens.
 """
 
 from __future__ import annotations
+
+from datetime import date
 
 import requests
 
@@ -55,12 +57,24 @@ def _consultar(api: str, dataset: str, q: str) -> dict:
 
 
 def consultar_pessoa(cpf: str) -> dict | None:
-    """{"nome", "situacao"} da pessoa, ou None se a BigData não tiver o CPF. `cpf` só com dígitos."""
+    """{"nome", "situacao", "nascimento"} da pessoa, ou None se a BigData não tiver o CPF. `cpf` só com dígitos.
+    "nascimento" vem como AAAA-MM-DD (ou "" se a BigData não informar)."""
     basico = _consultar("pessoas", "basic_data", f"doc{{{cpf}}}").get("BasicData") or {}
     # "Não encontrado" vem com status OK e BasicData praticamente vazio.
     if not basico.get("Name"):
         return None
-    return {"nome": basico["Name"], "situacao": basico.get("TaxIdStatus") or ""}
+    return {"nome": basico["Name"], "situacao": basico.get("TaxIdStatus") or "",
+            "nascimento": _data(basico.get("BirthDate"))}
+
+
+def _data(valor) -> str:
+    """Data da BigData ("1985-12-10T00:00:00Z") como AAAA-MM-DD; vazia, inválida ou "0001-01-01" vira ""."""
+    texto = str(valor or "")[:10]
+    try:
+        d = date.fromisoformat(texto)
+    except ValueError:
+        return ""
+    return texto if 1900 <= d.year <= date.today().year else ""
 
 
 def consultar_empresa(cnpj: str) -> dict | None:

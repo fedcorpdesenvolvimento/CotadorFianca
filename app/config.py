@@ -53,6 +53,9 @@ class Settings:
     email_worker_segundos: int = 10  # intervalo do worker da fila; 0 desliga (testes)
     # Quem recebe o aviso de cada contratação confirmada (vazio = não avisa)
     email_contratacao: str = "segurofianca@grupofedcorp.com.br"
+    # Contato no rodapé do PDF da cotação (e-mail vazio = usa o EMAIL_CONTRATACAO; telefone vazio = não aparece)
+    contato_telefone: str = "(21) 2516-6001"
+    contato_email: str = ""
     # Equipe de TI avisada quando um usuário reverte uma troca de senha ("Não fui eu"); separar por vírgula
     email_ti_seguranca: str = EMAIL_TI_PADRAO
     # Endereço público do portal, usado nos links enviados por e-mail (ex.: https://fianca.exemplo.com.br)
@@ -112,6 +115,8 @@ def get_settings() -> Settings:
         mail_from=(os.getenv("MAIL_FROM") or os.getenv("SMTP_FROM", "")).strip(),
         email_worker_segundos=int(os.getenv("EMAIL_WORKER_SEGUNDOS", "10") or 0),
         email_contratacao=os.getenv("EMAIL_CONTRATACAO", "segurofianca@grupofedcorp.com.br").strip(),
+        contato_telefone=os.getenv("CONTATO_TELEFONE", "(21) 2516-6001").strip(),
+        contato_email=os.getenv("CONTATO_EMAIL", "").strip(),
         email_ti_seguranca=os.getenv("EMAIL_TI_SEGURANCA", EMAIL_TI_PADRAO).strip(),
         # APP_URL é o nome usado no Sistema de Sinistros; aqui valem os dois
         app_base_url=(os.getenv("APP_BASE_URL") or os.getenv("APP_URL", "")).strip(),

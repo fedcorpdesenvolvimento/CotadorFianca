@@ -109,6 +109,49 @@ def test_cotacao_fedcorp_multiplas_seguradoras_e_pdf(client):
     assert r.content.startswith(b"%PDF") and len(r.content) > 3000
     assert "Documentos" in client.get("/documentos").text
 
+    # Modelo do relatório: capa, grade por seguradora, franquias e dados da cotação
+    from io import BytesIO
+
+    from pypdf import PdfReader
+    paginas = [pg.extract_text() for pg in PdfReader(BytesIO(r.content)).pages]
+    assert len(paginas) >= 4
+    assert "FIANÇA" in paginas[0] and "ADMINISTRADORA" in paginas[0] and "TELEFONE" in paginas[0]
+    assert "LIMITE TOTAL (LMI)" in paginas[1] and "DANOS AO IMÓVEL" in paginas[1]
+    assert "Franquias" in paginas[2]
+    # sem franquia na cotação (simulador): vale a regra das condições gerais, com os avisos e a nota da SUSEP
+    assert "Informações importantes sobre as franquias" in paginas[2] and "Circular SUSEP nº 621/2021" in paginas[2]
+    assert "Conforme apólice" in paginas[2] or "Sem participação" in paginas[2]
+    assert "Nota SUSEP" in "".join(paginas) and "não representa aprovação" in "".join(paginas)
+    assert "Demais seguradoras consultadas" in paginas[-1]
+
+
+def test_pdf_franquia_da_cotacao_das_condicoes_gerais_ou_nao_informada():
+    """Ordem: franquia da cotação; sem ela, a regra das condições gerais; sem as duas, "Não informada"."""
+    from types import SimpleNamespace as NS
+
+    from app.seguradoras import franquias_cg as cg
+    from app.services.pdf_cotacao import _avisos_franquia, _cobertura, _coberturas_em_ordem, _franquia, _lmi
+    a = NS(seguradora=Seguradora.PORTO,
+           coberturas=[{"nome": "Aluguel", "lmi": "1000.00", "incluida": True, "franquia": "Sem franquia"},
+                       {"nome": "Danos ao imóvel", "lmi": None, "incluida": True}])
+    b = NS(seguradora=Seguradora.ALLIANZ, coberturas=[{"nome": "aluguel", "lmi": "900.00", "incluida": True}])
+    assert _coberturas_em_ordem([a, b]) == [("aluguel", "Aluguel"), ("danos ao imóvel", "Danos ao imóvel")]
+    assert _franquia(a, _cobertura(a, "aluguel")) == "<b>Sem franquia</b>"
+    assert _franquia(a, _cobertura(a, "danos ao imóvel")).startswith("20% da indenização")
+    assert _franquia(b, _cobertura(b, "aluguel")).getPlainText() == "Não informada"  # CG da Allianz não lida
+    assert _franquia(b, _cobertura(b, "danos ao imóvel")) == "-" == _lmi(_cobertura(b, "danos ao imóvel"))
+    assert _lmi(_cobertura(a, "danos ao imóvel")) == "Incluída" and "1.000,00" in _lmi(_cobertura(a, "aluguel"))
+
+    assert cg.tipo_cobertura("Pintura Externa") == cg.PINTURA_EXTERNA
+    assert cg.tipo_cobertura("Aluguel e encargos (básica)") == cg.BASICA
+    assert cg.franquia_cg(Seguradora.TOO, "Multa contratual") == cg.CONFORME_APOLICE
+    assert cg.franquia_cg(Seguradora.JUNTO, "Aluguel") is None
+    # teto de multa moratória não é franquia: nenhuma regra da básica fala em 10%
+    assert all("10%" not in ref.coberturas[cg.BASICA] for ref in cg.REFERENCIAS.values())
+    c = NS(seguradora=Seguradora.TOKIO, coberturas=[])
+    avisos = " ".join(p.getPlainText() for p in _avisos_franquia([a, b, c]))
+    assert "3º aluguel" in avisos and "15414.602624/2020-23" in avisos and "Allianz" in avisos
+
 
 def test_cotacao_validacao(client):
     login(client, "fedcorp@demo.local")

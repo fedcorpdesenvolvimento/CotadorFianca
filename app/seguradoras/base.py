@@ -97,10 +97,16 @@ class Cobertura:
     nome: str
     lmi: Decimal | None
     incluida: bool = True
+    # Franquia como a seguradora informa (ex.: "10% dos prejuízos, mínimo R$ 500,00" ou "Sem franquia").
+    # None = a seguradora não informou pela integração. Vai para a página de franquias do PDF da cotação.
+    franquia: str | None = None
 
     def to_dict(self) -> dict:
-        return {"nome": self.nome, "lmi": str(self.lmi) if self.lmi is not None else None,
-                "incluida": self.incluida}
+        d = {"nome": self.nome, "lmi": str(self.lmi) if self.lmi is not None else None,
+             "incluida": self.incluida}
+        if self.franquia:
+            d["franquia"] = self.franquia
+        return d
 
 
 @dataclass

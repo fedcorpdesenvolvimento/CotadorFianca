@@ -59,7 +59,16 @@ def _ctx_form(db: Session, usuario: Usuario) -> dict:
         multiplos=MULTIPLOS_GARANTIA, multiplo_padrao=MULTIPLO_GARANTIA_PADRAO,
         pot=form_pottencial, pot_comissao=usuario.perfil in PERFIS_FINANCEIRO,
         pot_estipulante=usuario.perfil != Perfil.CLIENTE, too=form_too,
+        too_comissao=_comissao_da_tela(db, usuario, Seguradora.TOO),
     )
+
+
+def _comissao_da_tela(db: Session, usuario: Usuario, s: Seguradora) -> dict | None:
+    """Dados do campo de comissão de uma seguradora (cadastrada e faixa aceita), só para quem pode vê-la."""
+    if not _pode_comissao_ajuste(usuario, s):
+        return None
+    comercial = db.query(SeguradoraComercial).filter_by(seguradora=s).first()
+    return {"cadastrada": comercial.comissao_pct if comercial else None, "faixa": faixa_comissao(s)}
 
 
 # ---------------- consulta ----------------
@@ -196,6 +205,13 @@ def _validar(form, usuario: Usuario, db: Session) -> tuple[dict, dict]:
     if Seguradora.TOO.value in validas:
         params, erros_too = form_too.ler(f)
         e.update(erros_too)
+        if _pode_comissao_ajuste(usuario, Seguradora.TOO):  # comissão só desta cotação, na Too
+            comissao, erro = ajustes_seguradora.ler_comissao(f.get("too_comissao_pct"), Seguradora.TOO,
+                                                             faixa_comissao(Seguradora.TOO))
+            if erro:
+                e["too_comissao_pct"] = erro
+            elif comissao:
+                params[ajustes_seguradora.CHAVE] = {"comissao_pct": comissao}
         if params:
             f["parametros_seguradoras"][Seguradora.TOO.value] = params
     return f, e
@@ -623,11 +639,7 @@ def _pode_comissao_ajuste(usuario: Usuario, s: Seguradora) -> bool:
 
 def _tela_ajustar(request: Request, c: Cotacao, r: CotacaoResultado, usuario: Usuario, dados: dict,
                   erros: dict, status: int = 200, db: Session | None = None):
-    comissao = None
-    if _pode_comissao_ajuste(usuario, r.seguradora):
-        comercial = db.query(SeguradoraComercial).filter_by(seguradora=r.seguradora).first() if db else None
-        comissao = {"cadastrada": comercial.comissao_pct if comercial else None,
-                    "faixa": faixa_comissao(r.seguradora)}
+    comissao = _comissao_da_tela(db, usuario, r.seguradora) if db else None
     return render(request, "cotacoes/ajustar.html", status_code=status, c=c, r=r, dados=dados, erros=erros,
                   comissao=comissao, reanalise=pode_reanalisar(r), reanalise_max=(MAX_ANEXOS_REANALISE,
                                                                                     MAX_ANEXO_REANALISE // 2**20),

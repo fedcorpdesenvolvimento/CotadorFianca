@@ -13,7 +13,8 @@ from .conftest import csrf, login
 
 BASE = "https://plataforma.bigdatacorp.com.br"
 OK = {"Code": 0, "Message": "OK"}
-PESSOA = {"Result": [{"BasicData": {"Name": "MARIA DA SILVA", "TaxIdStatus": "REGULAR"}}],
+PESSOA = {"Result": [{"BasicData": {"Name": "MARIA DA SILVA", "TaxIdStatus": "REGULAR",
+                                    "BirthDate": "1985-12-10T00:00:00Z"}}],
           "Status": {"basic_data": [OK]}}
 
 
@@ -42,7 +43,8 @@ def test_nome_pelo_cpf_e_registro_da_consulta(client, liberada):
     responses.post(f"{BASE}/pessoas", json=PESSOA)
     login(client, "cliente@demo.local")
     r = _post(client, "documento", documento="529.982.247-25")
-    assert r.status_code == 200 and r.json() == {"nome": "MARIA DA SILVA", "situacao": "REGULAR"}
+    assert r.status_code == 200 and r.json() == {"nome": "MARIA DA SILVA", "situacao": "REGULAR",
+                                               "nascimento": "1985-12-10"}
     pedido = responses.calls[0].request
     assert json.loads(pedido.body) == {"Datasets": "basic_data", "q": "doc{52998224725}", "Limit": 1}
     assert pedido.headers["AccessToken"] == "token-de-teste" and pedido.headers["TokenId"] == "id-de-teste"
@@ -138,3 +140,10 @@ def test_admin_liga_a_flag_no_cadastro_da_administradora(client):
     with SessionLocal() as db:
         adm = db.get(Administradora, adm_id)
         assert adm.consulta_automatica is False and adm.ativa and adm.corretora_padrao_id
+
+
+def test_data_de_nascimento_invalida_ou_vazia_vem_em_branco():
+    from app.services.bigdata import _data
+    assert _data("1985-12-10T00:00:00Z") == "1985-12-10"
+    for ruim in (None, "", "0001-01-01T00:00:00", "10/12/1985", "2999-01-01"):
+        assert _data(ruim) == "", ruim
