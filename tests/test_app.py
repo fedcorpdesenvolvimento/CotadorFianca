@@ -322,3 +322,60 @@ def test_anexar_documento_a_cotacao(client):
     r = client.post(f"{pagina}/documentos", data={"csrf_token": csrf(client, pagina)},
                     files={"arquivo": ("virus.exe", b"MZ", "application/octet-stream")})
     assert "Arquivo não anexado" in r.text and "recusado por segurança" in r.text
+
+
+def test_pdf_logos_configuraveis_no_cadastro_da_administradora(client):
+    """Topo do PDF: logo da Fedcorp e, ao lado, o da administradora — os dois, um só ou nenhum."""
+    from io import BytesIO
+
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app.services.pdf_cotacao import gerar_pdf_cotacao
+
+    login(client, "fedcorp@demo.local")
+    adm_id, cor_id = _ids()
+    dados = dict(COTACAO_VALIDA, administradora_id=str(adm_id), corretora_id=str(cor_id),
+                 csrf_token=csrf(client, "/cotacoes/nova"))
+    dados["seguradoras"] = [s.value for s in Seguradora]
+    r = client.post("/cotacoes/nova", data=dados, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    cot_id = int(r.headers["location"].rsplit("/", 1)[1])
+    png = BytesIO()
+    Image.new("RGB", (120, 40), (200, 30, 30)).save(png, "PNG")
+
+    def imagens_na_capa(fedcorp, administradora, com_logo=True):
+        with SessionLocal() as db:
+            c = db.get(Cotacao, cot_id)
+            adm = c.administradora
+            adm.pdf_logo_fedcorp, adm.pdf_logo_administradora = fedcorp, administradora
+            adm.logo, adm.logo_mime = (png.getvalue(), "image/png") if com_logo else (None, None)
+            pdf = gerar_pdf_cotacao(c, c.resultados_aceitos[:1])
+            db.rollback()  # nada disto fica gravado
+        return len(PdfReader(BytesIO(pdf)).pages[0].images)
+
+    # Fedcorp no topo + símbolo no rodapé = 2 imagens; o logo da administradora soma 1
+    assert imagens_na_capa(True, True) == 3
+    assert imagens_na_capa(True, False) == 2
+    assert imagens_na_capa(False, True) == 1
+    assert imagens_na_capa(False, False) == 0
+    assert imagens_na_capa(True, True, com_logo=False) == 2  # marcado, mas sem logo enviado
+
+    # As duas opções são gravadas pela tela do cadastro (só ADMIN) e nascem marcadas
+    client.post("/logout", data={"csrf_token": csrf(client, "/")})
+    login(client, "admin@demo.local")
+    url = f"/cadastros/administradoras/{adm_id}"
+    pagina = client.get(url).text
+    assert 'name="pdf_logo_fedcorp" checked' in pagina and 'name="pdf_logo_administradora" checked' in pagina
+    with SessionLocal() as db:
+        adm = db.get(Administradora, adm_id)
+        campos = {"razao_social": adm.razao_social, "cnpj": adm.cnpj, "ativa": "on",
+                  "corretora_padrao_id": str(adm.corretora_padrao_id or ""), "gerente_id": str(adm.gerente_id or "")}
+    r = client.post(url, data={**campos, "pdf_logo_administradora": "on", "csrf_token": csrf(client, url)},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with SessionLocal() as db:
+        adm = db.get(Administradora, adm_id)
+        assert adm.pdf_logo_fedcorp is False and adm.pdf_logo_administradora is True
+        adm.pdf_logo_fedcorp = True
+        db.commit()

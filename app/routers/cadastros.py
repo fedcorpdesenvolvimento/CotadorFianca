@@ -72,7 +72,7 @@ def adm_form(request: Request, item_id: int | None = None, db: Session = Depends
         raise HTTPException(404)
     dados = ({c.name: getattr(item, c.name) for c in Administradora.__table__.columns
               if c.name not in ("logo", "sinistros_chave_enc")}
-             if item else {"ativa": True})
+             if item else {"ativa": True, "pdf_logo_fedcorp": True, "pdf_logo_administradora": True})
     return render(request, "cadastros/administradora_form.html", item=item, dados=dados, erros={},
                   **_ctx_adm(db, item))
 
@@ -85,6 +85,8 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
     f = _form_dict(form)
     f["ativa"] = "ativa" in form
     f["consulta_automatica"] = "consulta_automatica" in form
+    f["pdf_logo_fedcorp"] = "pdf_logo_fedcorp" in form
+    f["pdf_logo_administradora"] = "pdf_logo_administradora" in form
     erros = {}
     if len(f.get("razao_social", "")) < 3:
         erros["razao_social"] = "Informe a razão social."
@@ -114,6 +116,8 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
     item.corretora_padrao_id = int(f["corretora_padrao_id"]) if f.get("corretora_padrao_id", "").isdigit() else None
     item.ativa = f["ativa"]
     item.consulta_automatica = f["consulta_automatica"]
+    item.pdf_logo_fedcorp = f["pdf_logo_fedcorp"]
+    item.pdf_logo_administradora = f["pdf_logo_administradora"]
     item.comissao_pct = comissao
     item.gerente_id = gerente.id if gerente else None
     db.add(item)
@@ -126,7 +130,9 @@ async def adm_salvar(request: Request, item_id: int | None = None, db: Session =
     auditoria.registrar(db, request, usuario, auditoria.ALTERAR if item_id else auditoria.CRIAR,
                         "Administradora", item.id,
                         f"consulta automática {'liberada' if item.consulta_automatica else 'bloqueada'}; "
-                        f"comissão {item.comissao_pct}%; gerente {item.gerente_id}")
+                        f"comissão {item.comissao_pct}%; gerente {item.gerente_id}; logos no PDF: "
+                        f"Fedcorp {'sim' if item.pdf_logo_fedcorp else 'não'}, "
+                        f"administradora {'sim' if item.pdf_logo_administradora else 'não'}")
     alertas = alertas_repasse(db, repasse_administradora(item))
     if alertas:  # alerta, não bloqueia
         flash(request, "Administradora salva. ATENÇÃO: " + " ".join(alertas), "erro")

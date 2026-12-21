@@ -23,7 +23,8 @@ Grupo Fedcorp e as administradoras (imobiliárias) clientes.
    consultadas. Franquia: a da cotação (`Cobertura.franquia`, texto, preenchida pelo adapter) ou, sem ela, a regra das
    condições gerais em `seguradoras/franquias_cg.py` (fonte: `docs/reports/Franquias do seguro fiança.md`), com os
    avisos ao segurado e a nota SUSEP; sem as duas, "Não informada". Nunca inventar franquia (nem no simulador).
-   Contato do rodapé em `CONTATO_TELEFONE`/`CONTATO_EMAIL`.
+   Contato do rodapé em `CONTATO_TELEFONE`/`CONTATO_EMAIL`. Logos do topo configuráveis no cadastro da
+   administradora (`pdf_logo_fedcorp`, `pdf_logo_administradora`): Fedcorp, o da administradora ao lado, os dois ou nenhum.
 5. **Cadastros**: administradoras, corretoras (+ conexões com seguradoras) e usuários.
 
 ## 2. Seguradoras

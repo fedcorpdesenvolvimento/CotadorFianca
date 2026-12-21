@@ -10,6 +10,7 @@ Modelo comum dos relatórios de cotação do Grupo Fedcorp (o mesmo do produto C
 from __future__ import annotations
 
 from datetime import date, datetime
+from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
 from io import BytesIO
@@ -118,17 +119,56 @@ def _imagem(relativo: str, lado_max: int = 600):
         return None
 
 
-def _desenhar_imagem(cv, relativo: str, x: float, y: float, larg: float, alt: float, alinhar: str = "centro") -> bool:
-    """Desenha a imagem dentro da caixa (x, y, larg, alt) sem deformar. Devolve False se não houver imagem."""
-    lida = _imagem(relativo)
+def _desenhar_imagem(cv, imagem, x: float, y: float, larg: float, alt: float, alinhar: str = "centro") -> float:
+    """Desenha a imagem dentro da caixa (x, y, larg, alt) sem deformar e devolve a largura usada (0 = sem imagem).
+
+    `imagem` = caminho relativo a app/static ou o par (leitor, tamanho) já preparado.
+    """
+    lida = _imagem(imagem) if isinstance(imagem, str) else imagem
     if not lida:
-        return False
+        return 0
     leitor, (w, h) = lida
     escala = min(larg / w, alt / h)
     lw, lh = w * escala, h * escala
     dx = 0 if alinhar == "esquerda" else (larg - lw) / 2
     cv.drawImage(leitor, x + dx, y + (alt - lh) / 2, lw, lh, mask="auto")
-    return True
+    return lw
+
+
+@dataclass(frozen=True)
+class _Logos:
+    """Logos do topo do PDF, conforme o cadastro da administradora (os dois, um só ou nenhum)."""
+    fedcorp: bool
+    administradora: tuple | None  # (leitor, tamanho) do logo enviado no cadastro
+
+
+def _logos_da_cotacao(cotacao: Cotacao) -> _Logos:
+    adm = cotacao.administradora
+    logo = None
+    if adm.pdf_logo_administradora and adm.logo_mime and adm.logo:
+        try:
+            img = ImagemPIL.open(BytesIO(adm.logo))
+            img.load()
+            img.thumbnail((600, 600))
+            logo = (ImageReader(img), img.size)
+        except (OSError, ValueError):
+            logo = None  # arquivo ilegível: o PDF sai sem ele
+    return _Logos(fedcorp=bool(adm.pdf_logo_fedcorp), administradora=logo)
+
+
+def _desenhar_logos(cv, logos: _Logos, x: float, y: float, larg: float, alt: float) -> None:
+    """Logo da Fedcorp à esquerda e, ao lado, o da administradora, separados por um traço."""
+    usado = 0.0
+    if logos.fedcorp:
+        usado = _desenhar_imagem(cv, _logo_tema("login"), x, y, larg * (.55 if logos.administradora else 1), alt,
+                                 "esquerda")
+    if logos.administradora:
+        if usado:
+            cv.setStrokeColor(BORDA)
+            cv.setLineWidth(0.6)
+            cv.line(x + usado + alt * .22, y + alt * .1, x + usado + alt * .22, y + alt * .9)
+            usado += alt * .44
+        _desenhar_imagem(cv, logos.administradora, x + usado, y + alt * .06, larg - usado, alt * .88, "esquerda")
 
 
 def _logo_tema(chave: str) -> str:
@@ -384,14 +424,14 @@ def _contato() -> str:
     return "   ·   ".join(partes)
 
 
-def _rodape(cv, doc, numero: str, emitido: str):
+def _rodape(cv, doc, numero: str, emitido: str, logos: _Logos):
     cv.saveState()
     y = 11 * mm
     cv.setStrokeColor(BORDA)
     cv.setLineWidth(0.5)
     cv.line(MARGEM, y + 8 * mm, A4[0] - MARGEM, y + 8 * mm)
     x = MARGEM
-    if _desenhar_imagem(cv, _logo_tema("simbolo"), x, y - 1.5 * mm, 8 * mm, 7 * mm, "esquerda"):
+    if logos.fedcorp and _desenhar_imagem(cv, _logo_tema("simbolo"), x, y - 1.5 * mm, 8 * mm, 7 * mm, "esquerda"):
         x += 11 * mm
     cv.setFillColor(AZUL)
     cv.setFont("Helvetica-Bold", 7.5)
@@ -403,10 +443,10 @@ def _rodape(cv, doc, numero: str, emitido: str):
     cv.restoreState()
 
 
-def _cabecalho(cv, doc, numero: str):
+def _cabecalho(cv, doc, numero: str, logos: _Logos):
     cv.saveState()
     topo = A4[1] - 12 * mm
-    _desenhar_imagem(cv, _logo_tema("login"), MARGEM, topo - 9 * mm, 34 * mm, 10 * mm, "esquerda")
+    _desenhar_logos(cv, logos, MARGEM, topo - 9.5 * mm, 80 * mm, 10 * mm)
     cv.setFillColor(TEXTO_SUAVE)
     cv.setFont("Helvetica", 8)
     cv.drawRightString(A4[0] - MARGEM, topo - 3.5 * mm, "SEGURO FIANÇA LOCATÍCIA")
@@ -453,11 +493,11 @@ def _coluna_capa(cv, titulo: str, itens: list[tuple[str, str]], x: float, topo: 
     return y
 
 
-def _capa(cv, doc, cotacao: Cotacao, numero: str, emitido: str, validade: int, simulado: bool):
+def _capa(cv, doc, cotacao: Cotacao, numero: str, emitido: str, validade: int, simulado: bool, logos: _Logos):
     larg, alt = A4
     cv.saveState()
     # Marca e número da cotação
-    _desenhar_imagem(cv, _logo_tema("login"), MARGEM, alt - 34 * mm, 62 * mm, 20 * mm, "esquerda")
+    _desenhar_logos(cv, logos, MARGEM, alt - 34 * mm, 118 * mm, 20 * mm)
     cv.setFillColor(TEXTO_SUAVE)
     cv.setFont("Helvetica", 9)
     cv.drawRightString(larg - MARGEM, alt - 21 * mm, "COTAÇÃO")
@@ -528,7 +568,7 @@ def _capa(cv, doc, cotacao: Cotacao, numero: str, emitido: str, validade: int, s
         _par(cv, "<b>AMBIENTE DE TESTE:</b> esta cotação contém valores SIMULADOS e não representa oferta real "
                  "de nenhuma seguradora.", "alerta", MARGEM + 6, y - 6, LARGURA - 12)
     cv.restoreState()
-    _rodape(cv, doc, numero, emitido)
+    _rodape(cv, doc, numero, emitido, logos)
 
 
 # ----------------------------------------------------------------- documento
@@ -549,13 +589,15 @@ def gerar_pdf_cotacao(cotacao: Cotacao, resultados: list[CotacaoResultado],
     miolo = Frame(MARGEM, 22 * mm, LARGURA, A4[1] - 22 * mm - 28 * mm, leftPadding=0, rightPadding=0,
                   topPadding=0, bottomPadding=0)
 
+    logos = _logos_da_cotacao(cotacao)
+
     def pagina(cv, d):
-        _cabecalho(cv, d, numero)
-        _rodape(cv, d, numero, emitido)
+        _cabecalho(cv, d, numero, logos)
+        _rodape(cv, d, numero, emitido, logos)
 
     doc.addPageTemplates([
         PageTemplate(id="capa", frames=[Frame(MARGEM, 22 * mm, LARGURA, 20 * mm)],
-                     onPage=lambda cv, d: _capa(cv, d, cotacao, numero, emitido, validade, simulado)),
+                     onPage=lambda cv, d: _capa(cv, d, cotacao, numero, emitido, validade, simulado, logos)),
         PageTemplate(id="miolo", frames=[miolo], onPage=pagina),
     ])
     alerta = Paragraph("<b>AMBIENTE DE TESTE:</b> esta cotação contém valores SIMULADOS e não "

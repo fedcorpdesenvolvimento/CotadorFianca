@@ -40,6 +40,10 @@
       <div class="c6"><label>&nbsp;</label><label class="check"><input type="checkbox" name="ativa" {{ 'checked' if dados.get('ativa') }}> Administradora ativa</label></div>
       <div class="c12"><label class="check"><input type="checkbox" name="consulta_automatica" {{ 'checked' if dados.get('consulta_automatica') }}> Liberar consulta automática de CPF/CNPJ e CEP (BigData) nas cotações desta administradora</label>
         <div class="dica">Cada consulta é paga. Desmarcada, o formulário de cotação não chama a BigData e os dados são preenchidos manualmente.</div></div>
+      <div class="c12"><label>Logos no topo do PDF da cotação</label>
+        <label class="check"><input type="checkbox" name="pdf_logo_fedcorp" {{ 'checked' if dados.get('pdf_logo_fedcorp') }}> Logo da Fedcorp</label>
+        <label class="check"><input type="checkbox" name="pdf_logo_administradora" {{ 'checked' if dados.get('pdf_logo_administradora') }}> Logo desta administradora, ao lado</label>
+        <div class="dica">Marque os dois, um só ou nenhum. O logo da administradora é o enviado mais abaixo nesta tela; sem ele, só o da Fedcorp aparece (se marcado).</div></div>
     </div>
   </fieldset>
   <div class="acoes" style="margin-bottom:24px"><button class="btn">Salvar</button><a class="btn sec" href="/cadastros/administradoras">Cancelar</a></div>
@@ -48,7 +52,7 @@
 {% if item %}
 <div class="card">
   <h2>Logo da administradora</h2>
-  <p class="dica">Aparece no rodapé do menu, ao lado do logo da Fedcorp, para os usuários desta administradora. PNG ou JPEG de até 500 KB.</p>
+  <p class="dica">Aparece no rodapé do menu, ao lado do logo da Fedcorp, para os usuários desta administradora, e no topo do PDF da cotação (se marcado acima). PNG ou JPEG de até 500 KB.</p>
   {% if item.logo_mime %}<p><img src="/cadastros/administradoras/{{ item.id }}/logo" alt="Logo atual" style="max-height:70px;max-width:260px;border:1px solid var(--cor-borda);border-radius:var(--raio-controle);padding:6px;background:var(--cor-superficie)"></p>{% endif %}
   <div class="acoes">
     <form method="post" action="/cadastros/administradoras/{{ item.id }}/logo" enctype="multipart/form-data" class="acoes">

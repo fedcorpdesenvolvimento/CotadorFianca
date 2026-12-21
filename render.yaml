@@ -53,6 +53,10 @@ services:
         sync: false
       - key: EMAIL_CONTRATACAO      # recebe o aviso de cada contratação confirmada
         value: segurofianca@grupofedcorp.com.br
+      - key: CONTATO_TELEFONE       # telefone no rodapé do PDF da cotação (vazio = não aparece)
+        value: "(21) 2516-6001"
+      - key: CONTATO_EMAIL          # e-mail no rodapé do PDF da cotação (vazio = usa o EMAIL_CONTRATACAO)
+        value: segurofianca@grupofedcorp.com.br
       - key: EMAIL_TI_SEGURANCA     # avisados quando um usuário reverte uma troca de senha
         value: suporte.ti@grupofedcorp.com.br,ti@grupofedcorp.com.br,desenvolvimento@grupofedcorp.com.br
       - key: BREVO_API_KEY          # tem prioridade sobre o SMTP

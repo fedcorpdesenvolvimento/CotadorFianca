@@ -192,7 +192,7 @@ consegue impedi-las.
 
 | Cadastro | Para que serve |
 | --- | --- |
-| Administradoras | Imobiliárias clientes: dados, gerente comercial, % de comissão, corretores vinculados, logo e liberação da consulta automática |
+| Administradoras | Imobiliárias clientes: dados, gerente comercial, % de comissão, corretores vinculados, logo, quais logos saem no topo do PDF da cotação (Fedcorp, administradora, os dois ou nenhum) e liberação da consulta automática |
 | Corretoras | Titulares das conexões com as seguradoras (ex.: Peaga), com login e segredo de cada seguradora |
 | Corretores | Quem recebe comissão nas cotações, com o percentual padrão |
 | Gerentes comerciais | Responsáveis por carteiras de administradoras, com o percentual sobre o resultado |

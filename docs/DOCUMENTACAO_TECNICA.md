@@ -990,6 +990,11 @@ O PDF (`services/pdf_cotacao.py`) segue o modelo do relatório de cotação do p
 - **Pottencial:** a especificação publicada e as respostas da homologação trazem só `deductibleType` na cotação,
   sem franquia por cobertura. O adapter (`_franquia`) lê os campos prováveis (`deductibleDescription`,
   `deductible`, `deductiblePercentage`, `deductibleAmount` e variações); **falta a Pottencial confirmar o campo**.
+- **Logos do topo, por administradora** (cadastro da administradora, só ADMIN): `pdf_logo_fedcorp` e
+  `pdf_logo_administradora` (as duas nascem marcadas). O logo da Fedcorp fica à esquerda e o da administradora ao
+  lado, na capa e no cabeçalho das páginas; dá para imprimir os dois, um só ou nenhum. O da administradora é o logo
+  enviado no cadastro (o mesmo do menu); sem arquivo enviado, não aparece. Com o da Fedcorp desmarcado, o símbolo do
+  rodapé também sai. A auditoria registra as duas opções.
 - Rodapé de todas as páginas: símbolo, telefone e e-mail (`CONTATO_TELEFONE`, `CONTATO_EMAIL`), número da
   cotação e página. Cores só do tema (`cor_pdf`); logotipos reduzidos na memória para o arquivo ficar leve.
 - Fora do PDF por enquanto: assistências (a Pottencial devolve `assistanceServices`) e os ajustes por seguradora.

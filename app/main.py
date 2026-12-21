@@ -67,6 +67,8 @@ def ajustar_banco_existente() -> None:
         ("administradoras", "gerente_id", "INTEGER REFERENCES gerentes_comerciais(id)"),
         ("administradoras", "logo", "BYTEA" if pg else "BLOB"),
         ("administradoras", "logo_mime", "VARCHAR(20)"),
+        ("administradoras", "pdf_logo_fedcorp", f"BOOLEAN NOT NULL DEFAULT {'TRUE' if pg else '1'}"),
+        ("administradoras", "pdf_logo_administradora", f"BOOLEAN NOT NULL DEFAULT {'TRUE' if pg else '1'}"),
         ("administradoras", "sinistros_chave_enc", "TEXT"),
         ("gerentes_comerciais", "comissao_pct", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
         ("apolices", "premio_liquido", "NUMERIC(12, 2)"),
