@@ -133,6 +133,14 @@ antecipação da seguradora libera todas; renovação marcada em `apolices.renov
 a declaração (`apolice_nao_renovacoes`). Baixa manual hoje (importação e API depois); importação de
 administradoras e corretores por planilha. Percentuais sempre `Decimal` (`Pct = Numeric(5,2)`, `parse_pct`).
 
+**Tema visual (padrão comum Fedcorp, `docs/PADRAO_VISUAL.md`, mesmo arquivo no Sistema de Sinistros):** cores,
+fontes, raios, sombras e logos vêm de `app/temas/<TEMA>.json` (padrão `fedcorp`; exemplo `fedcorp-noite`), validado
+por `app/tema.py` e servido em `GET /tema.css` antes do `style.css`. NENHUMA cor fixa (`#hex`, `rgb(`, `rgba(`) em
+`style.css`, `app.js` ou templates: só `var(--cor-...)`, `var(--fonte-...)`, `var(--raio...)`, `var(--sombra...)`
+(transparência com `color-mix`); PDF e e-mail usam `tema.ativo().cor_pdf()`/`cor_email()`; logos por
+`tema().logo(...)`. Cor nova entra no contrato (`tema.CORES`), em TODOS os temas, no documento e no Sinistros.
+`tests/test_tema.py` confere. Detalhes na seção 6-H da documentação técnica.
+
 Menu lateral em `templates/partials/menu.html` (grupos `<details>`; item novo de menu entra lá). Logo da
 administradora no cadastro (PNG/JPEG, no banco). Sinistros em `routers/sinistros.py`, ligados a apólice.
 
@@ -254,7 +262,8 @@ app/
     mock.py             simulador
     <seguradora>/       UMA PASTA POR SEGURADORA (too, junto, pottencial, porto, tokio, allianz):
                         adapter.py, client HTTP, referencia/ (especificações, protótipos) e README.md
-  templates/, static/   frontend simples (CSS próprio, JS sem dependências)
+  tema.py, temas/       tema visual parametrizável (TEMA; docs/PADRAO_VISUAL.md)
+  templates/, static/   frontend simples (CSS próprio só com variáveis do tema, JS sem dependências)
 scripts/                gerar_chave.py, seed_demo.py
 tests/                  pytest (app + client Too)
 ```

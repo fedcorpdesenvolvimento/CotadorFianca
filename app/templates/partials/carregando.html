@@ -2,8 +2,8 @@
 <div class="carregando" id="carregando-cotacao" hidden role="status" aria-live="polite">
   <div class="carregando-caixa">
     <div class="giro3d" aria-hidden="true">
-      <img class="face frente" src="/static/img/simbolo-fedcorp.png" alt="">
-      <img class="face verso" src="/static/img/simbolo-fedcorp.png" alt="">
+      <img class="face frente" src="{{ tema().logo('simbolo') }}" alt="">
+      <img class="face verso" src="{{ tema().logo('simbolo') }}" alt="">
     </div>
     <p class="carregando-titulo">{{ carregando_titulo or 'Consultando as seguradoras...' }}</p>
     <p class="dica">Algumas seguradoras levam até 1 minuto para responder. Não feche nem recarregue a página.</p>

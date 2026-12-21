@@ -34,6 +34,8 @@ services:
         value: mock
       - key: SEGURADORAS_REAIS   # reais mesmo em modo mock; as demais seguem simuladas
         value: POTTENCIAL
+      - key: TEMA                # visual: app/temas/<TEMA>.json (docs/PADRAO_VISUAL.md)
+        value: fedcorp
       - key: HOMOLOGACAO         # botão "Sair" na tela de login e apólice a partir de cotação simulada; "false" em produção
         value: "true"
 

@@ -1,0 +1,89 @@
+{
+  "nome": "Fedcorp",
+  "descricao": "Padrão cromático Fedcorp: primária um #104D7F (Pantone 648 C), primária dois #3F92CF (Process Blue C). Valores do portal de fiança até dezembro de 2026.",
+  "cores": {
+    "primaria": "#104d7f",
+    "primaria-escura": "#0b3758",
+    "primaria-clara": "#e6f0f8",
+    "destaque": "#3f92cf",
+    "destaque-escura": "#1f6fa8",
+    "destaque-clara": "#eef4fa",
+    "fundo": "#f5f7fa",
+    "superficie": "#ffffff",
+    "superficie-alt": "#fafbfc",
+    "fundo-destaque": "#eef1f5",
+    "borda": "#d5dce5",
+    "borda-forte": "#b9c2cf",
+    "divisoria": "#e3e7ec",
+    "texto": "#1d2733",
+    "texto-suave": "#5b6776",
+    "texto-icone": "#2a3340",
+    "sobre-primaria": "#ffffff",
+    "topo-fundo": "#104d7f",
+    "topo-texto": "#ffffff",
+    "login-marca-fundo": "#ffffff",
+    "login-form-fundo": "#104d7f",
+    "sucesso": "#1d7a46",
+    "sucesso-fundo": "#e6f4ec",
+    "sucesso-forte": "#1d7a46",
+    "alerta": "#8a5a00",
+    "alerta-fundo": "#fff4dc",
+    "alerta-forte": "#c99700",
+    "erro": "#a12626",
+    "erro-fundo": "#fdecec",
+    "erro-forte": "#c0392b",
+    "neutro": "#535c67",
+    "neutro-fundo": "#eef0f3",
+    "neutro-forte": "#8c96a3",
+    "info": "#0b3f8f",
+    "info-fundo": "#dbe7fb",
+    "notificacao": "#e53935",
+    "sobreposicao": "rgba(16, 40, 66, .82)"
+  },
+  "fontes": {
+    "titulos": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "texto": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+  },
+  "medidas": {
+    "raio": "8px",
+    "raio-controle": "6px",
+    "raio-cartao": "10px",
+    "sombra-leve": "0 1px 2px rgba(16, 24, 40, .06)",
+    "sombra": "0 2px 6px rgba(16, 40, 66, .10)",
+    "sombra-forte": "0 6px 20px rgba(16, 40, 66, .25)",
+    "sombra-janela": "0 16px 48px rgba(0, 0, 0, .35)",
+    "tamanho-texto": "14px"
+  },
+  "logos": {
+    "topo": "img/simbolo-fedcorp.png",
+    "simbolo": "img/simbolo-fedcorp.png",
+    "login": "img/logo-fedcorp.png",
+    "favicon": "img/simbolo-fedcorp.png"
+  },
+  "pdf": {
+    "primaria": "#1f3a5f",
+    "primaria-clara": "#e3e9f1",
+    "superficie-alt": "#f2f4f7",
+    "borda": "#c9d1db",
+    "texto-suave": "#555555",
+    "neutro-forte": "#777777",
+    "erro": "#8a1c1c",
+    "erro-fundo": "#fdecec"
+  },
+  "email": {
+    "primaria": "#104d7f",
+    "destaque": "#3f92cf",
+    "fundo": "#f4f6f9",
+    "superficie": "#ffffff",
+    "texto": "#1f2937",
+    "texto-suave": "#6b7280"
+  },
+  "extras": {
+    "--painel-SOLICITADO": "#1787a8",
+    "--painel-EM_ANALISE": "#7a0f8c",
+    "--painel-APROVADO": "#5fcf7a",
+    "--painel-RECUSADO": "#d91e1e",
+    "--painel-VIGENTE": "#12a53a",
+    "--painel-VENCIDO": "#b7791f"
+  }
+}

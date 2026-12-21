@@ -28,6 +28,7 @@ from email.utils import formataddr
 import requests
 from sqlalchemy.orm import Session
 
+from .. import tema
 from ..config import get_settings
 from ..models import EmailFila, agora
 
@@ -60,20 +61,25 @@ def remetente() -> tuple[str, str]:
 
 # ---------------- layout e modelos ----------------
 
+def _cor(chave: str) -> str:
+    """Cor do tema ativo para e-mail (bloco "email" de app/temas/<TEMA>.json; docs/PADRAO_VISUAL.md)."""
+    return tema.ativo().cor_email(chave)
+
+
 def _botao(link: str, texto: str) -> str:
-    return (f'<p><a href="{esc(link)}" style="background:#104D7F;color:#fff;text-decoration:none;padding:10px 18px;'
+    return (f'<p><a href="{esc(link)}" style="background:{_cor("primaria")};color:{_cor("sobre-primaria")};text-decoration:none;padding:10px 18px;'
             f'border-radius:6px;display:inline-block">{esc(texto)}</a></p>')
 
 
 def layout(titulo: str, corpo: str, base_url: str) -> str:
     """HTML compatível com clientes de e-mail: tabelas, CSS inline, 600 px, logo por URL absoluta."""
-    return f"""<!doctype html><html><body style="margin:0;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#1f2937">
+    return f"""<!doctype html><html><body style="margin:0;background:{_cor('fundo')};font-family:Arial,Helvetica,sans-serif;color:{_cor('texto')}">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
-<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:8px;overflow:hidden">
-  <tr><td style="background:#fff;padding:18px 28px;border-bottom:3px solid #3F92CF">
-    <img src="{esc(base_url)}/static/img/logo-fedcorp.png" alt="Grupo FedCorp" height="44" style="height:44px;display:block"></td></tr>
-  <tr><td style="padding:28px"><h2 style="margin:0 0 16px;font-size:18px;color:#104D7F">{esc(titulo)}</h2>{corpo}</td></tr>
-  <tr><td style="padding:16px 28px;background:#f4f6f9;font-size:12px;color:#6b7280">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:{_cor('superficie')};border-radius:8px;overflow:hidden">
+  <tr><td style="background:{_cor('superficie')};padding:18px 28px;border-bottom:3px solid {_cor('destaque')}">
+    <img src="{esc(base_url)}{tema.ativo().logo('login')}" alt="Grupo FedCorp" height="44" style="height:44px;display:block"></td></tr>
+  <tr><td style="padding:28px"><h2 style="margin:0 0 16px;font-size:18px;color:{_cor('primaria')}">{esc(titulo)}</h2>{corpo}</td></tr>
+  <tr><td style="padding:16px 28px;background:{_cor('fundo')};font-size:12px;color:{_cor('texto-suave')}">
     Mensagem automática. Não responda este e-mail.</td></tr>
 </table></td></tr></table></body></html>"""
 
@@ -83,7 +89,7 @@ def email_reset_senha(nome: str, link: str, base_url: str, horas: int) -> str:
 <p>Olá, {esc(nome)}.</p>
 <p>Recebemos uma solicitação para redefinir a sua senha. O link abaixo vale por {horas} hora(s) e só pode ser usado uma vez.</p>
 {_botao(link, "Definir nova senha")}
-<p style="font-size:13px;color:#6b7280">Se você não solicitou, ignore este e-mail: a senha atual continua valendo.</p>""", base_url)
+<p style="font-size:13px;color:{_cor('texto-suave')}">Se você não solicitou, ignore este e-mail: a senha atual continua valendo.</p>""", base_url)
 
 
 def email_boas_vindas(nome: str, login: str, link_senha: str, base_url: str, horas: int, app_name: str) -> str:
@@ -93,12 +99,12 @@ def email_boas_vindas(nome: str, login: str, link_senha: str, base_url: str, hor
 <p><b>Endereço do portal:</b> <a href="{esc(base_url)}">{esc(base_url)}</a><br><b>Usuário (login):</b> {esc(login)}</p>
 <p>Para começar, defina a sua senha pelo botão abaixo. O link vale por {horas} hora(s) e só pode ser usado uma vez.</p>
 {_botao(link_senha, "Definir minha senha")}
-<p style="font-size:13px;color:#6b7280">Se o link vencer, abra o portal e use "Esqueci minha senha".</p>""", base_url)
+<p style="font-size:13px;color:{_cor('texto-suave')}">Se o link vencer, abra o portal e use "Esqueci minha senha".</p>""", base_url)
 
 
 def _tabela(linhas: list[tuple[str, str]]) -> str:
     celulas = "".join(
-        f'<tr><td style="padding:4px 12px 4px 0;color:#6b7280;font-size:13px;vertical-align:top;white-space:nowrap">'
+        f'<tr><td style="padding:4px 12px 4px 0;color:{_cor("texto-suave")};font-size:13px;vertical-align:top;white-space:nowrap">'
         f'{esc(rotulo)}</td><td style="padding:4px 0;font-size:14px">{esc(valor) or "—"}</td></tr>'
         for rotulo, valor in linhas)
     return f'<table cellpadding="0" cellspacing="0">{celulas}</table>'
@@ -116,7 +122,7 @@ def email_senha_alterada(nome: str, detalhes: list[tuple[str, str]], link_revert
 serão encerrados e a equipe de tecnologia da Fedcorp será avisada na hora. O link vale por {dias} dias e só pode
 ser usado uma vez.</p>
 {_botao(link_reverter, "Não fui eu: reverter a troca")}
-<p style="font-size:13px;color:#6b7280">Se não reconhece esta troca, troque também a senha do seu e-mail: quem
+<p style="font-size:13px;color:{_cor('texto-suave')}">Se não reconhece esta troca, troque também a senha do seu e-mail: quem
 pediu o link de redefinição pode ter acesso à sua caixa de entrada.</p>""", base_url)
 
 
@@ -127,7 +133,7 @@ def email_alerta_acesso(titulo: str, paragrafos: list[str], linhas: list[tuple[s
     if link:
         corpo += _botao(link, texto_link)
     if interno:
-        corpo += ('<p style="font-size:12px;color:#6b7280">Contém dados de segurança: não encaminhe fora da equipe de '
+        corpo += (f'<p style="font-size:12px;color:{_cor("texto-suave")}">Contém dados de segurança: não encaminhe fora da equipe de '
                   'tecnologia.</p>')
     return layout(titulo, corpo, base_url)
 
@@ -141,7 +147,7 @@ def email_ti_reversao(linhas: list[tuple[str, str]], base_url: str, link_auditor
 conta. O "Esqueci minha senha" fica bloqueado para ela até alguém da TI usar <b>Desbloquear</b> no cadastro de
 usuários.</p>
 {_botao(link_auditoria, "Abrir a trilha de auditoria")}
-<p style="font-size:12px;color:#6b7280">Contém dados de segurança: não encaminhe fora da equipe de tecnologia.</p>""",
+<p style="font-size:12px;color:{_cor('texto-suave')}">Contém dados de segurança: não encaminhe fora da equipe de tecnologia.</p>""",
                   base_url)
 
 
@@ -152,13 +158,13 @@ def email_contratacao(titulo: str, blocos: list[tuple[str, list[tuple[str, str]]
     partes = []
     for nome, linhas in blocos:
         celulas = "".join(
-            f'<tr><td style="padding:4px 12px 4px 0;color:#6b7280;font-size:13px;vertical-align:top;white-space:nowrap">'
+            f'<tr><td style="padding:4px 12px 4px 0;color:{_cor("texto-suave")};font-size:13px;vertical-align:top;white-space:nowrap">'
             f'{esc(rotulo)}</td><td style="padding:4px 0;font-size:14px">{esc(valor) or "—"}</td></tr>'
             for rotulo, valor in linhas)
-        partes.append(f'<h3 style="margin:18px 0 6px;font-size:15px;color:#3F92CF">{esc(nome)}</h3>'
+        partes.append(f'<h3 style="margin:18px 0 6px;font-size:15px;color:{_cor("destaque")}">{esc(nome)}</h3>'
                       f'<table cellpadding="0" cellspacing="0">{celulas}</table>')
     return layout(titulo, "".join(partes) + _botao(link, "Abrir a cotação no portal")
-                  + '<p style="font-size:12px;color:#6b7280">Contém dados pessoais: não encaminhe fora da equipe.</p>',
+                  + f'<p style="font-size:12px;color:{_cor("texto-suave")}">Contém dados pessoais: não encaminhe fora da equipe.</p>',
                   base_url)
 
 

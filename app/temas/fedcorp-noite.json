@@ -1,0 +1,77 @@
+{
+  "nome": "Fedcorp Noite (exemplo)",
+  "descricao": "Exemplo para testar a troca de tema: azul marinho noturno no lugar do azul, marfim pérola no lugar do branco e ouro envelhecido só nos destaques. Não é o padrão.",
+  "cores": {
+    "primaria": "#1a2a42",
+    "primaria-escura": "#0e1a2b",
+    "primaria-clara": "#efe8da",
+    "destaque": "#c9a45c",
+    "destaque-escura": "#7d6128",
+    "destaque-clara": "#f3e8cc",
+    "fundo": "#f3eee3",
+    "superficie": "#fbf8f1",
+    "superficie-alt": "#f7f2e7",
+    "fundo-destaque": "#efe8da",
+    "borda": "#e2d9c6",
+    "borda-forte": "#cfc3aa",
+    "divisoria": "#e9e1d0",
+    "texto": "#18212f",
+    "texto-suave": "#6a6356",
+    "texto-icone": "#2b3f5e",
+    "sobre-primaria": "#fbf8f1",
+    "topo-fundo": "#0e1a2b",
+    "topo-texto": "#f3eee3",
+    "login-marca-fundo": "#fbf8f1",
+    "login-form-fundo": "#0e1a2b",
+    "sucesso": "#1d6b42",
+    "sucesso-fundo": "#e5f1e8",
+    "sucesso-forte": "#1d6b42",
+    "alerta": "#7a5410",
+    "alerta-fundo": "#f6ebcf",
+    "alerta-forte": "#a07f3c",
+    "erro": "#9b2626",
+    "erro-fundo": "#f8e7e4",
+    "erro-forte": "#b23a2e",
+    "neutro": "#4f4a40",
+    "neutro-fundo": "#efe8da",
+    "neutro-forte": "#8f8573",
+    "info": "#2b3f5e",
+    "info-fundo": "#e6e9ef",
+    "notificacao": "#c9a45c",
+    "sobreposicao": "rgba(14, 26, 43, .82)"
+  },
+  "fontes": {
+    "titulos": "'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif",
+    "texto": "'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif"
+  },
+  "medidas": {
+    "raio": "12px",
+    "raio-controle": "8px",
+    "raio-cartao": "12px",
+    "sombra-leve": "0 1px 2px rgba(14, 26, 43, .06), 0 1px 1px rgba(14, 26, 43, .04)",
+    "sombra": "0 2px 8px rgba(14, 26, 43, .08)",
+    "sombra-forte": "0 8px 24px rgba(14, 26, 43, .14)",
+    "sombra-janela": "0 16px 48px rgba(14, 26, 43, .30)",
+    "tamanho-texto": "14.5px"
+  },
+  "logos": {
+    "topo": "img/simbolo-fedcorp.png",
+    "simbolo": "img/simbolo-fedcorp.png",
+    "login": "img/logo-fedcorp.png",
+    "favicon": "img/simbolo-fedcorp.png"
+  },
+  "pdf": {
+    "primaria": "#1a2a42"
+  },
+  "email": {
+    "destaque": "#a07f3c"
+  },
+  "extras": {
+    "--painel-SOLICITADO": "#2b6f8a",
+    "--painel-EM_ANALISE": "#6a3d7a",
+    "--painel-APROVADO": "#4f9a63",
+    "--painel-RECUSADO": "#9b2626",
+    "--painel-VIGENTE": "#1d6b42",
+    "--painel-VENCIDO": "#a07f3c"
+  }
+}

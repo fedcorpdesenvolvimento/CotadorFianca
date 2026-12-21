@@ -261,7 +261,7 @@ async def _cabecalhos_de_seguranca(request: Request, call_next):
     resposta.headers.setdefault("X-Frame-Options", "DENY")            # não pode ser embutido em outro site
     resposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     resposta.headers.setdefault("Referrer-Policy", "same-origin")
-    if not request.url.path.startswith("/static"):
+    if not request.url.path.startswith("/static") and request.url.path != "/tema.css":
         # Páginas com dados pessoais não ficam no cache do navegador nem de proxies.
         resposta.headers["Cache-Control"] = "no-store"
     return resposta

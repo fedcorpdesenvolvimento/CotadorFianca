@@ -539,3 +539,57 @@ Próximo passo sugerido:
 2. Não considerar automação (RPA) do portal da Tokio como alternativa.
 3. Ao falar com a Tokio, perguntar se a corretora precisa de um credenciamento próprio para usar a API, separado do
    acesso ao portal.
+
+## 18/12/2026 — Seção 3: validar os prazos de retenção (hoje 5 anos)
+
+Primeira pesquisa sobre este item. Objetivo: saber se os 5 anos de `RETENCAO_*_DIAS` têm base em norma do setor, para
+levar ao encarregado de dados com fundamento. Foram cinco buscas, sem dados do projeto.
+
+**Resultado:** os 5 anos batem com o **mínimo** da SUSEP para guarda de documentos das operações de seguro e de
+intermediação, mas o prazo é contado do **fim do contrato**, e não da criação do registro. Para cotação que não virou
+contrato, não achei regra específica: vale o princípio da necessidade da LGPD.
+
+O que foi encontrado:
+
+- **Circular SUSEP 605/2020** (em vigor desde 01/07/2020; revogou a Circular 74/1999):
+  - prazo mínimo comum de **5 anos** para guarda de documentos de todas as operações supervisionadas, inclusive
+    intermediação (corretoras), em papel ou digital;
+  - contado a partir do ato, do término do contrato ou da sua extinção;
+  - o prazo prescricional da pretensão do segurado ou de terceiros pode estender a obrigação;
+  - documento digitalizado segue o mesmo prazo do original;
+  - há uma proposta de alteração (quadro comparativo de 2026 de um escritório), sem confirmação de que foi aprovada.
+- **Circular SUSEP 612/2020** (prevenção à lavagem de dinheiro): também exige guardar cadastros e registros de
+  operações; não confirmei o prazo exato nas buscas (no mercado costuma ser 5 anos). Conferir no texto.
+- **LGPD:** não fixa prazo. Manda guardar só pelo tempo necessário à finalidade, ressalvado o cumprimento de obrigação
+  legal ou regulatória (art. 16). Nenhuma fonte oficial trata da cotação não contratada.
+- **Prescrição:** a Lei 15.040/2024 (Marco Legal dos Seguros) entrou em vigor em 11/12/2025 e substituiu as regras de
+  seguro do Código Civil (antes, 1 ano entre segurado e seguradora). Os novos prazos estão nos arts. 126 e 127 e
+  chegam a 3 anos em alguns casos; ação de regresso da seguradora já teve prazo de 5 anos aplicado pelo STJ.
+  Não conferi o texto da lei.
+
+Fontes:
+
+- https://www.demarest.com.br/circular-susep-no-605-2020-prazo-para-guarda-de-documentos-das-operacoes-de-seguro-cosseguro-resseguro-capitalizacao-retrocessao-previdencia-complementar-aberta-e-intermediacao/
+- https://legismap.com.br/leis-e-normas/circular-susep-n-605-de-28-05-2020
+- https://revistaapolice.com.br/2020/05/susep-publica-circular-sobre-guarda-de-documentos
+- https://www.demarest.com.br/wp-content/uploads/2026/11/Quadro-Comparativo.pdf
+- https://www.gov.br/susep/pt-br/media/arquivos-de-pldftp/CircularSUSEPn612de18deagostode2020.pdf
+- https://confidata.com.br/blog/prazo-guarda-documentos-empresa-tabela-lgpd
+- https://agenciagov.ebc.com.br/noticias/202512/lei-do-contrato-de-seguro-entra-em-vigor-trazendo-mais-clareza-e-seguranca-juridica-ao-mercado
+- https://www.migalhas.com.br/depeso/440093/breve-analise-critica-das-regras-de-prescricao-na-nova-lei-de-seguros
+
+Grau de confiança:
+
+- **Alto** sobre o mínimo de 5 anos da Circular 605 e o início da contagem (várias fontes concordantes, incluindo o
+  texto da norma). **Médio** sobre ela continuar sem alteração em 2026.
+- **Baixo** sobre os prazos exatos da Lei 15.040 e da Circular 612: não li os textos.
+- **Nenhuma informação confiável** sobre prazo específico para cotação não contratada.
+
+Próximo passo sugerido (para levar ao encarregado de dados; não mexi no código):
+
+1. Cotação **com apólice**: contar os 5 anos a partir do **fim da vigência** da apólice (ou do encerramento do
+   último sinistro), e não da data da cotação. Hoje `services/retencao.py` conta da criação; vale revisar.
+2. Cotação **sem contratação** (recusada, não aceita, abandonada): pedir ao encarregado um prazo menor, justificado
+   pela finalidade (por exemplo, 6 a 12 meses para reaproveitar a análise), já que não há obrigação SUSEP.
+3. Confirmar no site da SUSEP se a Circular 605 foi alterada e o prazo de guarda da Circular 612.
+4. Conferir os arts. 126 e 127 da Lei 15.040/2024 para ver se algum prazo prescricional passa de 5 anos.

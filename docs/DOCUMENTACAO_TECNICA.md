@@ -117,6 +117,7 @@ Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Ren
 | Variável | Para que serve | Padrão |
 | --- | --- | --- |
 | `APP_NAME` | Nome exibido | `Fedcorp Fiança` |
+| `TEMA` | Tema visual: arquivo `app/temas/<TEMA>.json` (seção 6-H e `docs/PADRAO_VISUAL.md`) | `fedcorp` |
 | `DATABASE_URL` | Banco | `sqlite:///./fianca.db` |
 | `SECRET_KEY` | Assina o cookie de sessão | valor inseguro de desenvolvimento — **trocar** |
 | `FERNET_KEY` | Criptografa as credenciais das seguradoras | vazio (sem ela não grava conexões) |
@@ -971,6 +972,30 @@ Implementa, do lado deste portal, a seção 3 de `docs/API-INTEGRACAO.md` do pro
   sinistros em nova aba. Sem chave, valem as telas locais de sinistro. Usuários internos não
   pertencem a uma administradora, então não usam o SSO: veem o link do login tradicional.
 - Serviço: `app/services/sinistros_sso.py`.
+
+## 6-H. Tema visual parametrizável (21/12/2026)
+
+Padrão comum a todos os sistemas da Fedcorp, descrito em `docs/PADRAO_VISUAL.md` (o mesmo arquivo existe no
+Sistema de Sinistros). Objetivo: trocar cores, fontes, raios, sombras e logos só por configuração.
+
+- **Temas:** `app/temas/<nome>.json`. `fedcorp` é o padrão e reproduz o visual de antes (as poucas unificações
+  de tons quase iguais diferem em no máximo 21/255 por canal, imperceptível). `fedcorp-noite` é um exemplo
+  (marinho, marfim e ouro) para testar a troca; não é usado em produção.
+- **Escolha:** variável `TEMA` (padrão `fedcorp`). Tema inexistente, chave faltando ou valor suspeito: vale o
+  valor do `fedcorp`, com aviso no log; o portal nunca deixa de subir por causa do tema.
+- **Código:** `app/tema.py` lê e valida o JSON contra o contrato (`CORES`, `FONTES`, `MEDIDAS`, `LOGOS`), recusa
+  valores com `url(`, `;`, `{`, `}`, `<`, `@` ou `..` e gera o CSS. `GET /tema.css` (pública, em cache com
+  `?v=<versão>`) entrega as variáveis; `base.html` carrega `/tema.css` antes do `style.css`. Logos e favicon vêm de
+  `tema().logo(...)` nos templates.
+- **Regra:** `style.css`, `app.js` e os templates não têm cor fixa (`#hex`, `rgb(`, `rgba(`), só `var(--...)`;
+  transparências com `color-mix`. O teste `tests/test_tema.py` falha se aparecer cor fixa, se um tema não cumprir
+  o contrato ou se as variáveis próprias (`extras`, ex.: `--painel-*` das situações da tela inicial) diferirem
+  entre os temas.
+- **PDF e e-mails:** `services/pdf_cotacao.py` e `services/email.py` usam `cor_pdf()`/`cor_email()` (blocos
+  `pdf` e `email` do tema; faltando a chave, vale a de `cores`). O PDF continua com o azul `#1f3a5f` no tema
+  padrão.
+- **Tema novo:** copie `fedcorp.json`, troque os valores, confira o contraste, rode `pytest -q` e teste com
+  `TEMA=<nome>`. Copie o mesmo arquivo para o Sistema de Sinistros (mesmo contrato).
 
 ## 7. Como adicionar a integração real de uma seguradora
 

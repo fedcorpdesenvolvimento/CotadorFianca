@@ -28,6 +28,8 @@ EMAIL_TI_PADRAO = "suporte.ti@grupofedcorp.com.br,ti@grupofedcorp.com.br,desenvo
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Fedcorp Fiança"
+    # Tema visual (arquivo app/temas/<tema>.json; padrão comum em docs/PADRAO_VISUAL.md)
+    tema: str = "fedcorp"
     database_url: str = "sqlite:///./fianca.db"
     secret_key: str = "dev-inseguro-troque-em-producao"
     # Chave Fernet para criptografar credenciais das seguradoras (gerar com scripts/gerar_chave.py)
@@ -92,6 +94,7 @@ def banco_temporario(database_url: str, ambiente: dict | None = None) -> bool:
 def get_settings() -> Settings:
     return Settings(
         app_name=os.getenv("APP_NAME", "Fedcorp Fiança"),
+        tema=(os.getenv("TEMA", "fedcorp").strip().lower() or "fedcorp"),
         database_url=_normalize_db_url(os.getenv("DATABASE_URL", "sqlite:///./fianca.db")),
         secret_key=os.getenv("SECRET_KEY", "dev-inseguro-troque-em-producao"),
         fernet_key=os.getenv("FERNET_KEY", ""),

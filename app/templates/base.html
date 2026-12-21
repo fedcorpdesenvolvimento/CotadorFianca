@@ -1,17 +1,20 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
+  {% set t = tema() %}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}{{ app_name }}{% endblock %}</title>
-  <link rel="icon" type="image/png" href="/static/img/simbolo-fedcorp.png">
+  <link rel="icon" type="image/png" href="{{ t.logo('favicon') }}">
+  {# Tema (TEMA, app/temas/<nome>.json; docs/PADRAO_VISUAL.md) antes do CSS das telas #}
+  <link rel="stylesheet" href="/tema.css?v={{ t.versao }}">
   <link rel="stylesheet" href="{{ estatico('style.css') }}">
 </head>
 <body{% if usuario and (request.url.path.startswith('/cotacoes') or request.url.path == '/') %} class="protegido"{% if marca_dagua %} data-marca="{{ usuario.email }}"{% endif %}{% endif %}>
 {% if usuario %}
 <header class="topo">
   <div class="topo-esq">
-    <a class="marca" href="/"><img src="/static/img/simbolo-fedcorp.png" alt="" width="30" height="24"> {{ app_name }}</a>
+    <a class="marca" href="/"><img src="{{ t.logo('topo') }}" alt="" width="30" height="24"> {{ app_name }}</a>
     {# Usuário de administradora: o nome dela ao lado da marca #}
     {% if usuario.perfil == Perfil.CLIENTE and usuario.administradora %}<span class="topo-adm">{{ usuario.administradora.nome }}</span>{% endif %}
   </div>
@@ -39,7 +42,7 @@
 {% else %}
 <div class="publico">
   <div class="publico-marca">
-    <img src="/static/img/logo-fedcorp.png" alt="Grupo FedCorp — Seguros &amp; Serviços" width="480" height="173">
+    <img src="{{ t.logo('login') }}" alt="Grupo FedCorp — Seguros &amp; Serviços" width="480" height="173">
     <p>Cotação de seguro fiança locatícia</p>
   </div>
   <div class="publico-form">{% block publico %}{% endblock %}</div>

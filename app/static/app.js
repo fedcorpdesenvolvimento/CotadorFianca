@@ -111,8 +111,11 @@
   if (document.body.classList.contains("protegido") && document.body.dataset.marca) {
     const texto = `${document.body.dataset.marca} · ${new Date().toLocaleString("pt-BR")}`
       .replace(/[<>&"']/g, "");
+    // Cor do texto do tema (/tema.css); o SVG da imagem de fundo não enxerga as variáveis CSS.
+    const cor = (getComputedStyle(document.documentElement).getPropertyValue("--cor-texto").trim() || "black")
+      .replace(/[^#a-zA-Z0-9(),.\s%]/g, "");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="120" ` +
-      `transform="rotate(-24 210 110)" font-family="sans-serif" font-size="15" fill="#000">${texto}</text></svg>`;
+      `transform="rotate(-24 210 110)" font-family="sans-serif" font-size="15" fill="${cor}">${texto}</text></svg>`;
     const marca = document.createElement("div");
     marca.className = "marca-dagua";
     marca.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;

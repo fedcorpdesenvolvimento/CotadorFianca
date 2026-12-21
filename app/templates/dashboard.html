@@ -36,7 +36,7 @@
       <td>{% if l.pendencias %}<span class="painel-pend" title="{{ l.pendencias|join(' · ') }}" tabindex="0">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>
           {{ l.pendencias|length }}</span><div class="dica painel-pend-txt">{{ l.pendencias|join(' · ') }}</div>{% else %}<span class="dica">—</span>{% endif %}</td>
-      <td>{% if l.dias is none %}<span class="dica">—</span>{% elif l.dias < 0 %}<b style="color:var(--erro)">vencido há {{ -l.dias }}</b>{% else %}<b>{{ l.dias }}</b>{% endif %}</td>
+      <td>{% if l.dias is none %}<span class="dica">—</span>{% elif l.dias < 0 %}<b style="color:var(--cor-erro)">vencido há {{ -l.dias }}</b>{% else %}<b>{{ l.dias }}</b>{% endif %}</td>
       <td><div class="painel-acoes">
         <a href="/cotacoes/{{ c.id }}/proposta" data-janela="Visualizar proposta" title="Visualizar proposta" aria-label="Visualizar proposta">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 4h6v3H9z"/></svg></a>

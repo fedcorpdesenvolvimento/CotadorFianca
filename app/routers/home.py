@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
@@ -13,19 +13,28 @@ from ..enums import PERFIS_OPERACAO, Perfil, StatusResultado
 from ..models import Apolice, ApoliceNaoRenovacao, Cotacao, Usuario
 from ..security import usuario_atual
 from ..templating import render
+from .. import tema as temas
 
 router = APIRouter()
 
+
+@router.get("/tema.css", include_in_schema=False)
+def tema_css():
+    """Variáveis do tema ativo (TEMA), para todas as telas, inclusive as públicas. O endereço leva a versão
+    (?v=...), então pode ficar em cache; mudou o tema, muda o endereço."""
+    return Response(temas.ativo().css, media_type="text/css; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
 LIMITE = 500  # cotações mais recentes mostradas no painel
 
-# (código, rótulo, cor) — na ordem dos cartões
+# (código, rótulo, cor) — na ordem dos cartões; as cores vêm do tema (extras "--painel-*" em app/temas/)
 SITUACOES = [
-    ("SOLICITADO", "Orçamento solicitado", "#1787a8"),
-    ("EM_ANALISE", "Em análise na seguradora", "#7a0f8c"),
-    ("APROVADO", "Aprovado", "#5fcf7a"),
-    ("RECUSADO", "Recusado", "#d91e1e"),
-    ("VIGENTE", "Vigente", "#12a53a"),
-    ("VENCIDO", "Vencido", "#b7791f"),
+    ("SOLICITADO", "Orçamento solicitado", "var(--painel-SOLICITADO)"),
+    ("EM_ANALISE", "Em análise na seguradora", "var(--painel-EM_ANALISE)"),
+    ("APROVADO", "Aprovado", "var(--painel-APROVADO)"),
+    ("RECUSADO", "Recusado", "var(--painel-RECUSADO)"),
+    ("VIGENTE", "Vigente", "var(--painel-VIGENTE)"),
+    ("VENCIDO", "Vencido", "var(--painel-VENCIDO)"),
 ]
 
 

@@ -103,7 +103,7 @@
   </div>
 
   <div class="menu-rodape">
-    <img src="/static/img/logo-fedcorp.png" alt="Grupo FedCorp" width="150" height="54">
+    <img src="{{ tema().logo('login') }}" alt="Grupo FedCorp" width="150" height="54">
     {% if usuario.administradora and usuario.administradora.logo_mime %}
     <img src="/cadastros/administradoras/{{ usuario.administradora.id }}/logo" alt="{{ usuario.administradora.nome }}" class="menu-logo-adm">
     {% endif %}

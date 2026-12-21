@@ -49,7 +49,7 @@
 <div class="card">
   <h2>Logo da administradora</h2>
   <p class="dica">Aparece no rodapé do menu, ao lado do logo da Fedcorp, para os usuários desta administradora. PNG ou JPEG de até 500 KB.</p>
-  {% if item.logo_mime %}<p><img src="/cadastros/administradoras/{{ item.id }}/logo" alt="Logo atual" style="max-height:70px;max-width:260px;border:1px solid var(--borda);border-radius:6px;padding:6px;background:#fff"></p>{% endif %}
+  {% if item.logo_mime %}<p><img src="/cadastros/administradoras/{{ item.id }}/logo" alt="Logo atual" style="max-height:70px;max-width:260px;border:1px solid var(--cor-borda);border-radius:var(--raio-controle);padding:6px;background:var(--cor-superficie)"></p>{% endif %}
   <div class="acoes">
     <form method="post" action="/cadastros/administradoras/{{ item.id }}/logo" enctype="multipart/form-data" class="acoes">
       <input type="hidden" name="csrf_token" value="{{ csrf }}">

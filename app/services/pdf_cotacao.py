@@ -15,27 +15,39 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from .. import tema
 from ..enums import COBERTURAS_OPCIONAIS, COMPONENTES_LOCACAO, StatusResultado
 from ..models import Cotacao, CotacaoResultado
 from ..validators import fmt_cnpj, fmt_cpf_cnpj, fmt_moeda, fmt_telefone, rotulo_documento
 
 TZ = ZoneInfo("America/Sao_Paulo")
-AZUL = colors.HexColor("#1F3A5F")
-CINZA = colors.HexColor("#F2F4F7")
-BORDA = colors.HexColor("#C9D1DB")
+# Cores do tema ativo (bloco "pdf" de app/temas/<TEMA>.json; docs/PADRAO_VISUAL.md). Nunca cor fixa aqui.
+_TEMA = tema.ativo()
+
+
+def _cor(chave: str):
+    return colors.HexColor(_TEMA.cor_pdf(chave))
+
+
+AZUL = _cor("primaria")
+CINZA = _cor("superficie-alt")
+BORDA = _cor("borda")
+TEXTO_SUAVE = _cor("texto-suave")
+CABECALHO_TEXTO = _cor("sobre-primaria")
+FUNDO = _cor("superficie")
 
 _ss = getSampleStyleSheet()
 ST = {
     "titulo": ParagraphStyle("titulo", parent=_ss["Title"], fontSize=16, textColor=AZUL, spaceAfter=2, alignment=0),
-    "sub": ParagraphStyle("sub", parent=_ss["Normal"], fontSize=9, textColor=colors.HexColor("#555555")),
+    "sub": ParagraphStyle("sub", parent=_ss["Normal"], fontSize=9, textColor=TEXTO_SUAVE),
     "h2": ParagraphStyle("h2", parent=_ss["Heading2"], fontSize=11.5, textColor=AZUL, spaceBefore=10, spaceAfter=4),
     "txt": ParagraphStyle("txt", parent=_ss["Normal"], fontSize=9, leading=12),
-    "peq": ParagraphStyle("peq", parent=_ss["Normal"], fontSize=7.5, leading=10, textColor=colors.HexColor("#555555")),
+    "peq": ParagraphStyle("peq", parent=_ss["Normal"], fontSize=7.5, leading=10, textColor=TEXTO_SUAVE),
     "cel": ParagraphStyle("cel", parent=_ss["Normal"], fontSize=8.5, leading=10.5),
     "celb": ParagraphStyle("celb", parent=_ss["Normal"], fontSize=8.5, leading=10.5, fontName="Helvetica-Bold"),
     "dir": ParagraphStyle("dir", parent=_ss["Normal"], fontSize=8.5, leading=10.5, alignment=TA_RIGHT),
     "alerta": ParagraphStyle("alerta", parent=_ss["Normal"], fontSize=9, leading=12,
-                             textColor=colors.HexColor("#8A1C1C"), backColor=colors.HexColor("#FDECEC"),
+                             textColor=_cor("erro"), backColor=_cor("erro-fundo"),
                              borderPadding=6, spaceBefore=6, spaceAfter=6),
 }
 
@@ -71,23 +83,23 @@ def _tabela_chave_valor(linhas: list[tuple[str, str]], colunas: int = 2) -> Tabl
 def _estilo_grade(t: Table, n_linhas: int, total: bool = False) -> None:
     estilo = [
         ("BACKGROUND", (0, 0), (-1, 0), AZUL),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("TEXTCOLOR", (0, 0), (-1, 0), CABECALHO_TEXTO),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, -1), 8.5),
         ("GRID", (0, 0), (-1, -1), 0.25, BORDA),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, CINZA]),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [FUNDO, CINZA]),
     ]
     if total:
         estilo += [("FONTNAME", (0, n_linhas - 1), (-1, n_linhas - 1), "Helvetica-Bold"),
-                   ("BACKGROUND", (0, n_linhas - 1), (-1, n_linhas - 1), colors.HexColor("#E3E9F1"))]
+                   ("BACKGROUND", (0, n_linhas - 1), (-1, n_linhas - 1), _cor("primaria-clara"))]
     t.setStyle(TableStyle(estilo))
 
 
 def _rodape(canvas, doc, numero: str, emitido: str):
     canvas.saveState()
     canvas.setFont("Helvetica", 7.5)
-    canvas.setFillColor(colors.HexColor("#777777"))
+    canvas.setFillColor(_cor("neutro-forte"))
     canvas.drawString(15 * mm, 10 * mm, f"Cotação {numero} · emitida em {emitido}")
     canvas.drawRightString(A4[0] - 15 * mm, 10 * mm, f"Página {doc.page}")
     canvas.restoreState()

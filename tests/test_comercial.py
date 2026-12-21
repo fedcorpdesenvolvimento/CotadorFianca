@@ -369,4 +369,4 @@ def test_tela_de_login_dividida_com_a_marca(client):
     assert 'class="publico-marca"' in html and "/static/img/logo-fedcorp.png" in html
     assert html.index("publico-marca") < html.index("publico-form") < html.index('action="/login"')
     assert client.get("/static/img/logo-fedcorp.png").status_code == 200
-    assert "#104d7f" in client.get("/static/style.css").text
+    assert "--cor-primaria: #104d7f;" in client.get("/tema.css").text  # a cor da marca vem do tema (app/temas/)

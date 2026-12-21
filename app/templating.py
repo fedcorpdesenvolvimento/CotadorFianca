@@ -13,6 +13,7 @@ from sqlalchemy.orm import object_session
 from .config import banco_temporario, get_settings
 from .models import Notificacao
 from .security import csrf_token
+from .tema import ativo as tema_ativo
 from .validators import fmt_cnpj, fmt_cpf_cnpj, fmt_moeda, fmt_pct, fmt_telefone, rotulo_documento
 
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -60,6 +61,7 @@ templates.env.globals.update(
     StatusResultado=enums.StatusResultado,
     logo_seguradora=logo_seguradora,
     estatico=estatico,
+    tema=tema_ativo,
     app_name=get_settings().app_name,
     modo_seguradoras=get_settings().seguradoras_modo,
     homologacao=get_settings().homologacao,
