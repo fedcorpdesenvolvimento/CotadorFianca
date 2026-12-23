@@ -593,3 +593,112 @@ Próximo passo sugerido (para levar ao encarregado de dados; não mexi no códig
    pela finalidade (por exemplo, 6 a 12 meses para reaproveitar a análise), já que não há obrigação SUSEP.
 3. Confirmar no site da SUSEP se a Circular 605 foi alterada e o prazo de guarda da Circular 612.
 4. Conferir os arts. 126 e 127 da Lei 15.040/2024 para ver se algum prazo prescricional passa de 5 anos.
+
+## 21/12/2026 — Item 1.2 Too Seguros: erro 401 "issuer is invalid" nas rotas de fiança e documentação pública
+
+Segunda pesquisa sobre este item (a primeira foi em 04/12). Objetivo: entender o erro que a homologação devolve
+nas rotas de proposta depois de o token ser emitido normalmente, e conferir se surgiu documentação pública da API.
+Foram três buscas, sem dados do projeto.
+
+**Resultado:** sobre a Too, **nada novo e nada confiável** (continua sem portal de desenvolvedor público e sem
+menção a API de fiança). Sobre o erro, as fontes técnicas apontam para uma causa de configuração do lado de quem
+publica a API, o que reforça que é assunto para o suporte da Too.
+
+O que foi encontrado sobre o erro (genérico, de documentações de gateways e provedores de identidade):
+
+- A mensagem "the issuer ... is invalid" significa que o campo `iss` do token não é o emissor em que a API confia.
+  Causas comuns: o token veio de um servidor de autenticação diferente do configurado na API (outro ambiente,
+  outro produto ou outro "tenant"), diferença de texto no endereço do emissor (barra no fim, domínio) ou emissor
+  vazio na configuração da API.
+- Depois do emissor, a segunda falha mais comum em tokens de `client_credentials` é a audiência: sem `aud`, o
+  gateway confere o `client_id`, que precisa estar na lista de clientes autorizados daquela API.
+- Há relatos de o mesmo erro aparecer de repente em integrações que funcionavam, por mudança no provedor.
+
+O que foi encontrado sobre a Too:
+
+- Só as condições gerais na SUSEP (versão de dezembro de 2025) e matérias antigas de divulgação do produto.
+- Nenhum multicálculo ou plataforma imobiliária publica integração por API com a Too.
+
+Fontes:
+
+- https://docs.pingidentity.com/pingone/authorization_using_pingone_authorize/p1az_aam_troubleshooting_external_token_sources.html
+- https://cloud.google.com/endpoints/docs/openapi/troubleshoot-jwt
+- https://docs.aws.amazon.com/pt_br/apigateway/latest/developerguide/http-api-troubleshooting-jwt.html
+- https://learn.microsoft.com/en-us/answers/questions/1697335/error-invalid-token-error-description-the-issuer-h
+- https://devforum.okta.com/t/invalid-issuer-error-with-okta-token-generated/31205
+- https://www2.susep.gov.br/safe/menumercado/REP2/Produto.aspx/DownloadConsultaPublica/483899
+
+Grau de confiança:
+
+- **Alto** sobre o significado geral do erro (várias documentações oficiais concordam).
+- **Baixo** sobre a causa no caso da Too: é inferência; não sei qual gateway ela usa nem como a API de fiança está
+  configurada. A conclusão vem dos resumos das buscas; as páginas não foram lidas na íntegra.
+- **Nenhuma informação confiável** sobre documentação pública da API de fiança da Too.
+
+Próximo passo sugerido (não mexi no código):
+
+1. No chamado à Too, perguntar de forma direta: o token de `POST /authentication` da homologação vale para a API
+   de Fiança V2? Qual emissor (`iss`) e qual audiência a API de fiança espera? O cliente de homologação está
+   habilitado para o produto fiança? Existe outro endereço de autenticação para esse produto?
+2. Se o token for um JWT, dá para ler localmente só os campos `iss` e `aud` (sem gravar nem registrar o token) e
+   mandar esses dois valores no chamado. Isso encurta o diagnóstico do lado deles.
+3. Vale lembrar no chamado que a resposta do token traz dois prazos de validade diferentes (`expiresIn` e
+   `expires_in`); pode ser sinal de dois emissores atrás do mesmo endereço.
+
+## 22/12/2026 — Seção 3: formas de pagamento da contratação (condições reais de cada seguradora)
+
+Primeira pesquisa sobre este item. Objetivo: conferir a tabela da Porto Seguro que o portal já usa e procurar as
+condições públicas das demais, para trocar a regra provisória (cartão, débito e boleto, à vista ou até 12x).
+Foram três buscas e a leitura de duas páginas públicas da Porto, sem dados do projeto.
+
+**Resultado:** a tabela da **Porto Seguro confere com a página oficial** de perguntas frequentes. Para **Pottencial,
+Too e Tokio Marine não encontrei nada confiável e atual** sobre formas e parcelas.
+
+Porto Seguro (página oficial "Como devo pagar o Porto Seguro Aluguel?", lida na íntegra):
+
+- Débito em conta: à vista ou em até 12x sem juros.
+- Boleto: à vista ou em 4x sem juros com 10% de desconto, ou de 5x a 12x sem juros.
+- Cartão de Crédito Porto Seguro: até 10x sem juros com 10% de desconto, ou de 11x a 60x sem juros e sem
+  comprometer o limite.
+- Fatura mensal, só para imobiliárias cadastradas: até 59x sem juros e sem entrada; ou até 4x sem juros com 10% de
+  desconto, ou de 5x a 60x sem juros e com entrada.
+- É o mesmo conteúdo de `app/seguradoras/porto/pagamento.py`. A dúvida das faixas da fatura continua: a página
+  repete a mesma redação, com faixas que se sobrepõem.
+- Diferença em relação ao portal: a página lista também um item genérico de cartão de crédito ("em até 11x ou 60x
+  sem juros e sem comprometimento do limite"), com redação confusa. Pode ser repetição do cartão Porto; o portal
+  só oferece o cartão Porto.
+- A página não diz se as condições mudam entre os planos (Tradicional e Essencial) nem cita parcela mínima.
+- Uma matéria de junho de 2025 fala em até 30x sem juros no Fiança Locatícia, número diferente da página oficial.
+  Pode ser de um plano específico; fica a página oficial como referência.
+
+Demais seguradoras:
+
+- **Tokio Marine:** só um material para corretores de 2021 cita cartão de crédito e até 60x sem juros. Antigo
+  demais para usar. Há notícia de uma nova modalidade de pagamento em 2025, sem detalhes no resultado.
+- **Too Seguros:** as condições gerais (dezembro de 2025) têm uma seção de pagamento de prêmios, mas o conteúdo
+  não apareceu na busca; condições gerais não costumam trazer número de parcelas.
+- **Pottencial:** nenhuma página pública sobre pagamento. O que o projeto já sabe pela API (formas no pedido de
+  cotação e a fatura que só aceitou 12 parcelas no teste) continua sendo a melhor informação.
+
+Fontes:
+
+- https://www.portoseguro.com.br/faqs/como-devo-pagar-o-porto-seguro-aluguel
+- https://www.portoseguro.com.br/consulta-de-clientes/parcelamento-seguro-fianca (sem conteúdo útil)
+- https://revistaapolice.com.br/2025/06/porto-bank-aposta-no-avanco-do-seguro-fianca-e-amplia-atuacao/
+- https://www.tokiomarine.com.br/wp-content/uploads/2021/05/e-book-seguros-para-locacao-052021v1.pdf
+- https://www2.susep.gov.br/safe/menumercado/REP2/Produto.aspx/DownloadConsultaPublica/483899
+
+Grau de confiança:
+
+- **Alto** para a Porto: página oficial lida na íntegra, igual à tabela informada pela Fedcorp. Não sei a data de
+  atualização da página.
+- **Baixo** para a Tokio (material de 2021, só o resumo da busca).
+- **Nenhuma informação confiável** para Pottencial e Too.
+
+Próximo passo sugerido (não mexi no código):
+
+1. Porto: manter a tabela atual. Levar à Nona duas perguntas: como ler as faixas da fatura mensal (59x sem
+   entrada e 60x com entrada) e se cartão de outra bandeira é aceito.
+2. Pottencial e Too: as condições vêm da própria API (a Too tem o passo de formas de pagamento depois da
+   cotação). Quando as respostas reais chegarem, usar o que a API devolver no lugar da regra provisória.
+3. Tokio: pedir a tabela de pagamento junto com a documentação da API; não usar o material de 2021.
