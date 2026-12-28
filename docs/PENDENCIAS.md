@@ -1,16 +1,18 @@
 # Fedcorp Fiança — Pendências
 
-Atualizado em 08/12/2026. Marque com `[x]` o que for concluído e registre a data ao lado.
+Atualizado em 28/12/2026. Marque com `[x]` o que for concluído e registre a data ao lado.
 
 ## 1. Conseguir as APIs das seguradoras
 
 | # | Seguradora | Situação | Próximo passo |
 | --- | --- | --- | --- |
-| 1.1 | Pottencial | Credenciais de homologação recebidas em 08/12/2026; cotação e consulta funcionando com a API real | Programar as etapas seguintes (locador, plano, pagamento, biometria, proposta, emissão) e pedir as credenciais de produção |
-| 1.2 | Too Seguros | Fiança V2 programada em 10/12/2026 a partir do guia de homologação (ficha, análise de crédito, cotação); aguardando as credenciais de homologação | Cadastrar as credenciais na conexão da corretora e fazer os testes do guia (seção 12) |
-| 1.3 | Porto Seguro | Aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor |
-| 1.4 | Tokio Marine | Sistema de API fora do ar | Continuar testando. Falta também o caminho do serviço de fiança (só o de condomínio é conhecido) |
-| 1.5 | Junto Seguros | Só faz pessoa jurídica | Testar o MCP com CNPJ |
+| 1.1 | Pottencial | Cotação, consulta e reanálise funcionando na homologação (credenciais recebidas em 08/12/2026) | Programar as etapas seguintes (locador, plano, pagamento, biometria, proposta, emissão), repetir a conexão no Render e pedir as credenciais de produção. Depende de nós e da Pottencial |
+| 1.2 | Too Seguros | Fiança V2 programada em 10/12/2026; credenciais de homologação em uso; o token é emitido, mas as rotas de proposta respondem 401 "issuer is invalid" (erro do lado da Too) | Abrir ou acompanhar o chamado no suporte da Too (perguntas abaixo); depois, os testes do guia (seção 12) e a contratação. Depende da Too |
+| 1.3 | Porto Seguro | Sem API confirmada; aguardando tirar dúvidas com a Nona | Confirmar se há API de fiança ou só o portal do corretor. Depende da Porto |
+| 1.4 | Tokio Marine | Sistema de API fora do ar; só o caminho do serviço de condomínio é conhecido | Continuar testando; conseguir o caminho do serviço de fiança e a documentação. Depende da Tokio |
+| 1.5 | Junto Seguros | Conector conectado, mas a Fiança Locatícia (modalidade 123, grupo Financeiro) é recusada com "Domínio não permitido para esta modalidade" | A Junto indicar qual operação ou API cota essa modalidade e como o limite do tomador é liberado. Depende da Junto |
+
+Sem confirmação até 28/12/2026: se o chamado da Too foi aberto e se houve resposta da Nona (Porto), da Tokio ou da Junto.
 
 - [ ] 1.1 Pottencial
 - [ ] 1.2 Too Seguros
@@ -36,11 +38,18 @@ Passos da Pottencial (1.1) quando as credenciais chegarem:
       valem os Extras da conexão.
 - [ ] Confirmar com a Pottencial: parcelas aceitas em cada forma de pagamento (com o estipulante de teste a
       fatura só aceitou 12; a fatura em 12 deu 502 após 62 s); se todo HTTP 422 é recusa cadastral; unidade do desconto e do agravo;
-      validade do token; se o tempo de 40 a 52 s por cotação é normal; em produção, quem é o estipulante.
+      validade do token; se o tempo de 40 a 52 s por cotação é normal; em produção, quem é o estipulante;
+      onde a API devolve a franquia de cada cobertura; qual a comissão para o múltiplo 45.
 - [ ] Programar as etapas seguintes: atualizar cotação (locador, plano e pagamento), biometria facial,
       carta de aprovação ou recusa, reanálise, proposta e emissão.
 
-Passos da Too (1.2) quando as credenciais chegarem:
+Perguntas para o chamado da Too (1.2), sobre o erro 401 "issuer is invalid" (28/12/2026):
+
+- O token de `POST /authentication` da homologação vale para a API de Fiança V2?
+- Qual emissor (`iss`) e qual audiência a API de fiança espera?
+- O cliente de homologação está habilitado para o produto fiança? Há outro endereço de autenticação para ele?
+
+Passos da Too (1.2), a retomar quando o erro 401 for resolvido:
 
 - [ ] Cadastrar em Cadastros > Corretoras > Conexões: Too / Homologação, com Client ID e Client secret. A partir
       daí as cotações dessa corretora deixam de ser simuladas na Too. Se houver Assessor Digital, informar o
