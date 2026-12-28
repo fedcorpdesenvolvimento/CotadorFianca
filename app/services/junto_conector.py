@@ -18,6 +18,7 @@ from ..security import criptografar_json, descriptografar_json
 from ..seguradoras.junto import mcp as junto_mcp
 from ..seguradoras.junto.mcp import JuntoMcpClient, JuntoMcpError
 from ..seguradoras.junto import ler_resultado
+from ..seguradoras.dominios import problema_na_url_da_seguradora
 from .conexoes import obter_ambiente
 
 CHAVES_INTERNAS = ("mcp", "mcp_pendente")  # preservadas quando o admin edita os "extras" na tela
@@ -33,6 +34,9 @@ def url_conector(db: Session, cred: CredencialSeguradora) -> str:
                             "(Cadastros > Seguradoras > Junto Seguros).")
     if not url.startswith("https://"):
         raise JuntoMcpError("O endereço do conector da Junto deve usar https://.")
+    problema = problema_na_url_da_seguradora(Seguradora.JUNTO, url)
+    if problema:
+        raise JuntoMcpError(f"Endereço do conector da Junto recusado. {problema}")
     return url
 
 

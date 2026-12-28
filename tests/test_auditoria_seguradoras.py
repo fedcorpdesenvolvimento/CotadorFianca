@@ -92,7 +92,7 @@ def test_alterar_credencial_registra_campos_alterados_sem_valores(client):
                                                 "csrf_token": csrf(client, url), **campos},
                     headers={"User-Agent": "Navegador-Auditoria/1.0", "X-Forwarded-For": "189.10.20.30"})
 
-    salvar(client_id=CLIENT_ID, client_secret=SEGREDO, base_url="https://api.tokio.exemplo")
+    salvar(client_id=CLIENT_ID, client_secret=SEGREDO, base_url="https://api.tokiomarine.com.br")
     criado = _registros("CRIAR", entidade="CredencialSeguradora")[-1]
     assert criado.resultado == "OK" and criado.usuario_perfil == "ADMIN"
     assert {"client_id", "client_secret", "base_url"} <= set(criado.campos.split(", "))
@@ -100,11 +100,11 @@ def test_alterar_credencial_registra_campos_alterados_sem_valores(client):
     assert criado.rota == f"POST {url}/credenciais" and "client_id (vazio) -> …1234" in criado.detalhe
     _sem_segredo(criado)
 
-    salvar(client_id=CLIENT_ID, client_secret="outro-segredo", base_url="https://api.tokio.exemplo")
+    salvar(client_id=CLIENT_ID, client_secret="outro-segredo", base_url="https://api.tokiomarine.com.br")
     alterado = _registros("ALTERAR", entidade="CredencialSeguradora")[-1]
     assert alterado.campos == "client_secret" and "outro-segredo" not in str(vars(alterado))
 
-    salvar(client_id=CLIENT_ID, base_url="https://api.tokio.exemplo")  # segredo em branco = mantém
+    salvar(client_id=CLIENT_ID, base_url="https://api.tokiomarine.com.br")  # segredo em branco = mantém
     assert _registros("ALTERAR", entidade="CredencialSeguradora")[-1].campos == "nenhum campo mudou"
 
     with SessionLocal() as db:

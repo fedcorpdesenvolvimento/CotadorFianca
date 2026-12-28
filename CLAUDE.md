@@ -112,7 +112,12 @@ seguidos bloqueiam a conta inteira, com alertas por e-mail (`services/bloqueios.
 de acesso); IP real SEMPRE por `contexto.ip_da_requisicao` (o X-Forwarded-For é lido da direita; nunca
 `request.client.host`); limite geral de 300 req/min por IP; nenhum campo de formulário aceita link (`recusar_links`
 em `validar_csrf`; campo que precisa de URL entra em `campo_aceita_link`); arquivo enviado ou baixado de seguradora
-passa por `protecao.conferir`/`conferir_pdf` (tipo pelo conteúdo, sem executável, macro nem PDF ativo). Regras
+passa por `protecao.conferir`/`conferir_pdf` (tipo pelo conteúdo, sem executável, macro nem PDF ativo); URL de
+seguradora (ambiente e conexão) só https e só nos domínios FIXOS de `seguradoras/dominios.py` (seguradora nova entra
+lá), conferida ao salvar e de novo no client, que nunca segue redirecionamento (`allow_redirects=False`); endereço
+público do portal SEMPRE por `acesso.url_do_portal` (APP_BASE_URL; nunca `request.base_url`); falha de integração na
+tela por `_falha_para_tela` (só o status HTTP, nunca o corpo da resposta); o portal não sobe com APP_BASE_URL em
+https e `SESSION_HTTPS_ONLY` falso. Regras
 puras em `app/protecao/` e especificação para levar ao Sistema de Sinistros em `docs/REGRAS_SEGURANCA_ACESSO.md`; e-mails por fila no banco (`email_fila` + worker; Brevo ou SMTP; seção 6-B da documentação):
 toda rota que manda e-mail usa `email.enfileirar(db, ...)` na mesma transação, nunca envia direto; recuperação de
 senha com token de uso único (1 h, só o hash no banco, só o link mais recente vale) e boas-vindas com link para

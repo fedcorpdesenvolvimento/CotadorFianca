@@ -34,8 +34,14 @@ class JuntoMcpError(RuntimeError):
 
 def _json(resp: requests.Response, o_que: str) -> dict:
     if resp.status_code >= 400:
-        # O corpo de erro do OAuth traz só error/error_description (sem segredos).
-        raise JuntoMcpError(f"{o_que}: HTTP {resp.status_code} {resp.text[:300]}", resp.status_code)
+        # Só o código do erro OAuth (ex.: invalid_grant) entra na mensagem; o corpo da resposta, nunca.
+        try:
+            codigo = str(resp.json().get("error", ""))
+        except (ValueError, AttributeError):
+            codigo = ""
+        codigo = codigo if re.fullmatch(r"[a-z_]{1,40}", codigo) else ""
+        raise JuntoMcpError(f"{o_que}: HTTP {resp.status_code}" + (f" ({codigo})" if codigo else ""),
+                            resp.status_code)
     try:
         return resp.json()
     except ValueError as exc:
@@ -47,15 +53,17 @@ def _json(resp: requests.Response, o_que: str) -> dict:
 def descobrir(mcp_url: str, session: requests.Session | None = None) -> dict:
     """Metadados do servidor de autorização, a partir do 401 do próprio conector (RFC 9728/8414)."""
     http = session or requests
-    resp = http.post(mcp_url, json={}, headers={"Accept": "application/json, text/event-stream"}, timeout=TIMEOUT)
+    resp = http.post(mcp_url, json={}, headers={"Accept": "application/json, text/event-stream"}, timeout=TIMEOUT,
+                     allow_redirects=False)
     achado = re.search(r'resource_metadata="([^"]+)"', resp.headers.get("WWW-Authenticate", ""))
     if not achado:
         raise JuntoMcpError(f"O conector não informou onde autenticar (HTTP {resp.status_code}).", resp.status_code)
-    recurso = _json(http.get(achado.group(1), timeout=TIMEOUT), "Metadados do conector")
+    recurso = _json(http.get(achado.group(1), timeout=TIMEOUT, allow_redirects=False), "Metadados do conector")
     servidores = recurso.get("authorization_servers") or []
     if not servidores:
         raise JuntoMcpError("O conector não informou o servidor de autorização.")
-    meta = _json(http.get(servidores[0].rstrip("/") + "/.well-known/oauth-authorization-server", timeout=TIMEOUT),
+    meta = _json(http.get(servidores[0].rstrip("/") + "/.well-known/oauth-authorization-server", timeout=TIMEOUT,
+                          allow_redirects=False),
                  "Metadados de autorização")
     faltando = [k for k in ("authorization_endpoint", "token_endpoint", "registration_endpoint") if not meta.get(k)]
     if faltando or not all(str(meta[k]).startswith("https://") for k in
@@ -68,7 +76,7 @@ def registrar_cliente(meta: dict, redirect_uri: str, nome: str, session: request
     """Registro dinâmico (DCR). A Junto expira o registro; refazer a cada nova conexão."""
     relogio, url = eventos.Cronometro(), meta["registration_endpoint"]
     try:
-        resp = (session or requests).post(url, timeout=TIMEOUT, json={
+        resp = (session or requests).post(url, timeout=TIMEOUT, allow_redirects=False, json={
             "client_name": nome, "redirect_uris": [redirect_uri],
             "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
             "token_endpoint_auth_method": "client_secret_post",
@@ -105,7 +113,7 @@ def _pedir_token(token_endpoint: str, dados: dict, session: requests.Session | N
     motivo = "renovação pelo refresh_token" if renovacao else "login OAuth (authorization_code + PKCE)"
     relogio = eventos.Cronometro()
     try:
-        resp = (session or requests).post(token_endpoint, data=dados, timeout=TIMEOUT,
+        resp = (session or requests).post(token_endpoint, data=dados, timeout=TIMEOUT, allow_redirects=False,
                                           headers={"Accept": "application/json"})
         tokens = _json(resp, "Token da Junto")
         if not tokens.get("access_token"):
@@ -177,7 +185,8 @@ class JuntoMcpClient:
         if self._iniciado:
             headers["MCP-Protocol-Version"] = self._versao
         try:
-            resp = self._http.post(self.mcp_url, json=corpo, headers=headers, timeout=self._timeout)
+            resp = self._http.post(self.mcp_url, json=corpo, headers=headers, timeout=self._timeout,
+                                   allow_redirects=False)
         except requests.RequestException as exc:
             raise JuntoMcpError(f"Falha de rede no conector da Junto ({type(exc).__name__}).") from exc
         if resp.status_code == 401:

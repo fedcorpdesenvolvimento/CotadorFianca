@@ -60,12 +60,12 @@ def test_editar_conexao_altera_campos_mantem_segredos_e_audita_so_nomes(client):
         extras = json.dumps({"produto": "456", "subscription_key": "••••••"})
         r = client.post(f"/cadastros/credenciais/{cred_id}/editar", follow_redirects=False,
                         data=_form(client, cred_id, ambiente="PRODUCAO", codigo_corretor="C2",
-                                   base_url="https://api.exemplo.com.br", extras=extras))
+                                   base_url="https://api.allianz.com.br", extras=extras))
         assert r.status_code == 303
         with SessionLocal() as db:
             cred = db.get(CredencialSeguradora, cred_id)
             assert cred.ambiente == Ambiente.PRODUCAO and cred.codigo_corretor == "C2"
-            assert cred.base_url == "https://api.exemplo.com.br"
+            assert cred.base_url == "https://api.allianz.com.br"
             assert descriptografar(cred.client_secret_enc) == SEGREDO          # em branco: mantido
             assert descriptografar_json(cred.extras_enc) == {"produto": "456", "subscription_key": CHAVE_EXTRA}
             reg = (db.query(Auditoria).filter_by(acao="ALTERAR", entidade="CredencialSeguradora")
@@ -77,7 +77,7 @@ def test_editar_conexao_altera_campos_mantem_segredos_e_audita_so_nomes(client):
 
         # Novo segredo e conexão desativada
         dados = _form(client, cred_id, ambiente="PRODUCAO", codigo_corretor="C2", client_secret="novo",
-                      base_url="https://api.exemplo.com.br", extras=extras)
+                      base_url="https://api.allianz.com.br", extras=extras)
         dados.pop("ativa")  # caixa desmarcada: o navegador não envia o campo
         client.post(f"/cadastros/credenciais/{cred_id}/editar", data=dados)
         with SessionLocal() as db:

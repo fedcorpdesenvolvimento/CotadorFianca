@@ -41,6 +41,7 @@ from ...validators import so_digitos
 from ..base import (Cobertura, CredencialConexao, DocumentoSeguradora, PedidoCotacao, RespostaCotacao,
                     SeguradoraAdapter)
 from ..documentos import extrair_pdf
+from ..dominios import problema_na_url_da_seguradora
 from . import formulario
 from .api import TooFiancaApi
 from .cliente import ApiError, AuthenticationError, TokenProvider, TooSegurosClient, TooSegurosConfig
@@ -342,6 +343,9 @@ class TooAdapter(SeguradoraAdapter):
             raise TooErro("URL de produção da Too não cadastrada (Cadastros > Seguradoras).")
         if not base_url.startswith("https://"):
             raise TooErro("A base URL da Too deve usar https://.")
+        problema = problema_na_url_da_seguradora("TOO", base_url)
+        if problema:
+            raise TooErro(f"Base URL da Too recusada. {problema}")
         cfg = TooSegurosConfig(
             client_id=cred.client_id,
             client_secret=cred.client_secret,

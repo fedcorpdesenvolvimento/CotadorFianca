@@ -15,7 +15,7 @@ from sqlalchemy import inspect, text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from .config import banco_temporario, get_settings
+from .config import banco_temporario, get_settings, problema_na_configuracao
 from .database import Base, SessionLocal, engine
 from .enums import Perfil
 from .models import Usuario
@@ -35,6 +35,8 @@ from .templating import render
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("fianca")
 settings = get_settings()
+if problema_na_configuracao(settings):
+    raise RuntimeError(problema_na_configuracao(settings))
 
 
 def criar_admin_inicial() -> None:

@@ -14,6 +14,7 @@ Amarrações do "Esqueci minha senha":
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 from datetime import timedelta, timezone
 
@@ -37,10 +38,23 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1", "testserver"}
+
+
 def url_do_portal(request: Request | None) -> str:
-    """Endereço público do portal. APP_BASE_URL evita que um cabeçalho Host forjado mude o link."""
+    """Endereço público do portal, sempre de APP_BASE_URL: um cabeçalho Host forjado não muda o link.
+
+    Sem APP_BASE_URL, só vale o endereço da requisição quando ela é da própria máquina (desenvolvimento e
+    testes). Fora disso devolve "" e quem chama recusa a operação ou manda o e-mail sem link absoluto.
+    """
     cfg = get_settings()
-    return (cfg.app_base_url or (str(request.base_url) if request is not None else "")).rstrip("/")
+    if cfg.app_base_url:
+        return cfg.app_base_url.rstrip("/")
+    if request is not None and (request.url.hostname or "").lower() in HOSTS_LOCAIS:
+        return str(request.base_url).rstrip("/")
+    if request is not None:
+        logging.getLogger("fianca").error("APP_BASE_URL não configurada: link do portal não pôde ser montado.")
+    return ""
 
 
 def criar_token(db: Session, usuario: Usuario, tipo: str = RESET) -> str:

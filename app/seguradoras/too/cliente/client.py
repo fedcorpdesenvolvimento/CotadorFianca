@@ -104,6 +104,7 @@ class TooSegurosClient:
         headers["Authorization"] = f"{token.token_type} {token.value}"
         headers.setdefault("X-Correlation-Id", str(uuid.uuid4()))
         kwargs.setdefault("timeout", self.config.timeout_seconds)
+        kwargs.setdefault("allow_redirects", False)  # o token não segue para outro endereço
         return self.session.request(method, self._url(path), headers=headers, **kwargs)
 
     @staticmethod

@@ -7,6 +7,7 @@ bloqueio de login (que dependem de banco e ficam em `app/services/bloqueios.py`)
 
 - `ip.ip_real`: o IP de quem chamou, sem aceitar o que o próprio navegador escreve no X-Forwarded-For.
 - `links.procurar_link`: acha links e endereços de sites em texto livre.
+- `urls.problema_na_url`: URL de serviço externo só em https e só nos domínios autorizados.
 - `arquivos.conferir`: confere o tipo REAL do arquivo (pelos bytes), recusa executáveis, planilhas com macro e
   PDF com conteúdo ativo (JavaScript, abrir programa, arquivo embutido).
 """
@@ -14,3 +15,4 @@ bloqueio de login (que dependem de banco e ficam em `app/services/bloqueios.py`)
 from .arquivos import ArquivoRecusado, conferir, conferir_pdf  # noqa: F401
 from .ip import ip_real  # noqa: F401
 from .links import campo_aceita_link, procurar_link  # noqa: F401
+from .urls import problema_na_url  # noqa: F401

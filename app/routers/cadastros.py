@@ -23,9 +23,14 @@ from ..models import (
 from ..security import (
     criptografar, criptografar_json, descriptografar, descriptografar_json, exigir_admin, exigir_gestao_usuarios, exigir_interno, marca_da_sessao, hash_senha, problema_na_senha, validar_csrf,
 )
+from ..seguradoras.dominios import problema_na_url_da_seguradora
 from ..seguradoras.eventos import Cronometro, mascarar
+from ..seguradoras.junto.mcp import JuntoMcpError
+from ..seguradoras.pottencial.cliente import PottencialErro
+from ..seguradoras.too.cliente.exceptions import TooSegurosError
 from ..seguradoras.pottencial import PottencialAdapter
 from ..seguradoras.too import TooAdapter
+from ..seguradoras.too.adapter import TooErro
 from ..seguradoras.too import formulario as form_too
 from ..services import acesso, auditoria, bloqueios, junto_conector
 from ..services.comissoes import alertas_repasse, comerciais, repasse_administradora
@@ -231,6 +236,20 @@ def _retrato_conexao(cred: CredencialSeguradora) -> dict:
     }
 
 
+def _falha_para_tela(exc: Exception) -> str:
+    """Texto da falha de integração para a tela, sem repetir o que a seguradora respondeu.
+
+    Com status HTTP, mostra só o status (o corpo pode trazer dado pessoal ou detalhe interno). Sem status é
+    erro nosso (configuração, rede, validação) e a mensagem, escrita pelo portal, ajuda a corrigir.
+    """
+    status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
+    if isinstance(status, int):
+        return f"a seguradora respondeu HTTP {status}."
+    if isinstance(exc, (JuntoMcpError, PottencialErro, TooSegurosError, TooErro)):
+        return str(exc)[:300]
+    return f"erro inesperado ({type(exc).__name__})."
+
+
 def _campos_alterados(antes: dict, depois: dict) -> list[str]:
     """Nomes dos campos que mudaram (nunca os valores)."""
     return [k for k in sorted(set(antes) | set(depois)) if antes.get(k) != depois.get(k)]
@@ -261,6 +280,10 @@ async def cred_salvar(corretora_id: int, request: Request, db: Session = Depends
             or CredencialSeguradora(corretora_id=corretora_id, seguradora=seguradora, ambiente=ambiente))
     nova = cred.id is None
     antes = _retrato_conexao(cred)
+    problema = problema_na_url_da_seguradora(seguradora, f["base_url"]) if f.get("base_url") else None
+    if problema:
+        flash(request, f"Base URL recusada. {problema}", "erro")
+        return RedirectResponse(f"/cadastros/corretoras/{corretora_id}", status_code=303)
     cred.base_url = f.get("base_url") or None
     cred.client_id = f.get("client_id") or None
     cred.codigo_corretor = f.get("codigo_corretor") or None
@@ -358,6 +381,9 @@ async def cred_editar(cred_id: int, request: Request, db: Session = Depends(get_
     base_url = f.get("base_url") or None
     if base_url and not base_url.startswith("https://"):
         return _tela_conexao(request, cred, dados, "A base URL deve começar com https://.", 422)
+    problema = problema_na_url_da_seguradora(cred.seguradora, base_url) if base_url else None
+    if problema:
+        return _tela_conexao(request, cred, dados, f"Base URL recusada. {problema}", 422)
 
     atuais = descriptografar_json(cred.extras_enc) if cred.extras_enc else {}
     try:
@@ -451,7 +477,7 @@ async def cred_testar(cred_id: int, request: Request, db: Session = Depends(get_
             flash(request, f"Teste de conexão de {cred.seguradora.rotulo} ainda não implementado.", "erro")
     except Exception as exc:  # noqa: BLE001
         resultado, motivo = auditoria.FALHA, type(exc).__name__
-        flash(request, f"Falha na conexão com {cred.seguradora.rotulo}: {exc}", "erro")
+        flash(request, f"Falha na conexão com {cred.seguradora.rotulo}: {_falha_para_tela(exc)}", "erro")
     auditoria.registrar(db, request, usuario, auditoria.TESTAR_CONEXAO, "CredencialSeguradora", cred.id,
                         f"{cred.seguradora.value} {cred.ambiente.value}; corretora {cred.corretora_id}; "
                         f"client_id {mascarar(cred.client_id)}" + (f"; {motivo}" if motivo else ""),
@@ -475,7 +501,11 @@ def _cred_junto_ou_404(db: Session, cred_id: int) -> CredencialSeguradora:
 def junto_conectar(cred_id: int, request: Request, db: Session = Depends(get_db),
                    usuario: Usuario = Depends(exigir_admin)):
     cred = _cred_junto_ou_404(db, cred_id)
-    redirect_uri = str(request.base_url).rstrip("/") + "/cadastros/junto/callback"
+    portal = acesso.url_do_portal(request)  # nunca do cabeçalho Host: o retorno OAuth iria para outro domínio
+    if not portal:
+        flash(request, "Configure APP_BASE_URL (endereço público do portal) antes de conectar a Junto.", "erro")
+        return RedirectResponse(URL_JUNTO, status_code=303)
+    redirect_uri = portal + "/cadastros/junto/callback"
     relogio = Cronometro()
     try:
         url, state = junto_conector.iniciar_conexao(db, cred, redirect_uri, get_settings().app_name)
@@ -483,7 +513,7 @@ def junto_conectar(cred_id: int, request: Request, db: Session = Depends(get_db)
         auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
                             f"JUNTO: início do login OAuth falhou ({type(exc).__name__})",
                             resultado=auditoria.FALHA, inicio=relogio.inicio, duracao_ms=relogio.ms)
-        flash(request, f"Não foi possível iniciar a conexão com a Junto: {exc}", "erro")
+        flash(request, f"Não foi possível iniciar a conexão com a Junto: {_falha_para_tela(exc)}", "erro")
         return RedirectResponse(URL_JUNTO, status_code=303)
     auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
                         "JUNTO: login OAuth iniciado (redirecionado à Junto)", resultado=auditoria.OK,
@@ -523,7 +553,7 @@ def junto_callback(request: Request, code: str = "", state: str = "", error: str
         auditoria.registrar(db, request, usuario, auditoria.CONECTAR, "CredencialSeguradora", cred.id,
                             f"JUNTO: falha ao concluir a conexão ({type(exc).__name__})", resultado=auditoria.FALHA,
                             inicio=relogio.inicio, duracao_ms=relogio.ms)
-        flash(request, f"Falha ao concluir a conexão com a Junto: {exc}", "erro")
+        flash(request, f"Falha ao concluir a conexão com a Junto: {_falha_para_tela(exc)}", "erro")
     return destino
 
 
@@ -545,7 +575,7 @@ def junto_ferramentas(cred_id: int, request: Request, db: Session = Depends(get_
     try:
         ferramentas = junto_conector.listar_ferramentas(db, cred)
     except Exception as exc:  # noqa: BLE001
-        flash(request, f"Não foi possível listar as ferramentas da Junto: {exc}", "erro")
+        flash(request, f"Não foi possível listar as ferramentas da Junto: {_falha_para_tela(exc)}", "erro")
         return RedirectResponse(URL_JUNTO, status_code=303)
     itens = [{"nome": f.get("name", ""), "descricao": f.get("description", ""),
               "entrada": json.dumps(f.get("inputSchema") or {}, ensure_ascii=False, indent=2)} for f in ferramentas]
@@ -564,7 +594,7 @@ async def junto_modalidades(cred_id: int, request: Request, db: Session = Depend
         try:
             consulta = {"erro": False, "texto": junto_conector.consultar_modalidades(db, cred, federal_id)}
         except Exception as exc:  # noqa: BLE001
-            consulta = {"erro": True, "texto": str(exc)}
+            consulta = {"erro": True, "texto": _falha_para_tela(exc)}
     return render(request, "cadastros/junto_ferramentas.html", cred=cred, itens=[], consulta=consulta)
 
 
@@ -635,6 +665,8 @@ async def seg_ambiente_salvar(codigo: str, ambiente: str, request: Request, db: 
     erro = None
     if not base_url.startswith("https://") or len(base_url) <= len("https://"):
         erro = "A base URL é obrigatória e deve começar com https://."
+    elif problema_na_url_da_seguradora(seguradora, base_url):
+        erro = f"Base URL recusada. {problema_na_url_da_seguradora(seguradora, base_url)}"
     elif token_path and not token_path.startswith("/"):
         erro = "O caminho da autenticação deve começar com /."
     elif not timeout.isdigit() or not 1 <= int(timeout) <= 60:

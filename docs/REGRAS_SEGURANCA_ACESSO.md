@@ -161,3 +161,23 @@ O bloqueio geral da conta fica no próprio usuário: `tentativas_login` e `bloqu
   serviço à parte. Não usar antivírus online (VirusTotal e similares): eles levariam documentos com dados pessoais
   a terceiros (LGPD).
 - **Nos computadores da equipe:** antivírus ativo e leitor de PDF atualizado continuam sendo a principal defesa.
+
+## 6. URLs de serviços externos e endereço público (28/12/2026)
+
+- **URL que recebe token ou segredo só em domínio autorizado.** Função pura `problema_na_url(url, dominios)` em
+  `app/protecao/urls.py`. Aceita só `https://host[:443][/caminho]` em que o host é um dos domínios ou um subdomínio
+  deles. Recusa:
+  - outro esquema (`http`, `ftp`);
+  - usuário e senha na URL, ou `@` no endereço;
+  - endereço IP, de qualquer faixa;
+  - porta diferente de 443;
+  - espaço, caractere de controle ou barra invertida;
+  - domínio parecido (`dominio.com.br.outro.exemplo`, `falsodominio.com.br`).
+- **Lista de domínios fixa no código**, uma por serviço. Quem administra o sistema não muda a lista pela tela.
+- **Conferir ao salvar e de novo ao usar**, para valer também para o que já estava gravado.
+- **Chamadas sem redirecionamento** (`allow_redirects=False`): resposta 3xx é erro.
+- **Endereço público só da configuração** (`APP_BASE_URL`), nunca do cabeçalho Host: vale para links de e-mail
+  (redefinição de senha) e para URL de retorno de login externo. Sem a configuração, só o endereço local é aceito.
+- **Erro de serviço externo na tela:** só o status HTTP. O corpo da resposta não vai para a tela nem para o log.
+- **Cookie de sessão com Secure:** o sistema não sobe com endereço público em https e cookie sem Secure.
+

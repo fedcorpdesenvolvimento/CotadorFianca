@@ -123,10 +123,10 @@ Em desenvolvimento ficam no arquivo `.env` (fora do controle de versão); no Ren
 | `FERNET_KEY` | Criptografa as credenciais das seguradoras | vazio (sem ela não grava conexões) |
 | `SEGURADORAS_MODO` | `mock` ou `real` | `mock` |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Criam o primeiro administrador se o banco estiver sem usuários | vazio |
-| `SESSION_HTTPS_ONLY` | Cookie só em HTTPS (`true` no Render) | `false` |
+| `SESSION_HTTPS_ONLY` | Cookie só em HTTPS (`true` em todo ambiente https). Com `APP_BASE_URL` em https e esta variável falsa, o portal não sobe | `false` |
 | `HOMOLOGACAO` | Mostra o botão "Sair" na tela de login | `true` |
 | `SEGURADORAS_REAIS` | Seguradoras reais mesmo em modo `mock`, separadas por vírgula (ex.: `POTTENCIAL`) | vazio |
-| `APP_BASE_URL` | Endereço público do portal, usado nos links dos e-mails | vazio (usa o endereço da requisição) |
+| `APP_BASE_URL` | Endereço público do portal, usado nos links dos e-mails e no retorno do login da Junto. Obrigatória fora do computador local | vazio (só vale o endereço da requisição em `localhost`) |
 | `MAIL_FROM`, `BREVO_API_KEY`, `SMTP_*` | Remetente e provedor de e-mail (seção 6-B) | vazio (e-mails em simulação) |
 | `EMAIL_CONTRATACAO` | Quem recebe o aviso de cada contratação (seção 6-G) | `segurofianca@grupofedcorp.com.br`; vazio não avisa |
 | `CONTATO_TELEFONE` / `CONTATO_EMAIL` | Contato no rodapé do PDF da cotação | `(21) 2516-6001`; e-mail vazio usa o `EMAIL_CONTRATACAO` |
@@ -617,6 +617,40 @@ Especificação completa, com os números e o roteiro para levar as regras ao Si
   - recusa executáveis, scripts, nome duplo, planilha com macro e PDF com JavaScript, `/Launch` ou arquivo embutido;
   - o `defusedxml` protege a leitura dos .xlsx.
 
+### Correções da auditoria de segurança (28/12/2026)
+
+Auditoria estática de 28/12/2026 (card 1dfqjx71t7r). O que mudou:
+
+- **URLs das seguradoras só em domínios autorizados.** A base URL do ambiente (Cadastros > Seguradoras) e a da
+  conexão da corretora recebem tokens e segredos. Regra pura em `app/protecao/urls.py` (`problema_na_url`):
+  - só `https://`, porta 443;
+  - sem usuário e senha na URL;
+  - sem endereço IP (interno ou externo);
+  - só o domínio da seguradora ou um subdomínio dele.
+- **Lista fixa no código:** `app/seguradoras/dominios.py`. Too `tooseguros.com.br`, Pottencial `pottencial.com.br`,
+  Junto `juntoseguros.com`; Porto `portoseguro.com.br`, Tokio `tokiomarine.com.br` e Allianz `allianz.com.br` são os
+  domínios institucionais, a confirmar quando a documentação das APIs chegar. Nem o ADMIN muda a lista pela tela:
+  seguradora nova ou endereço novo exige alterar o arquivo e publicar.
+- **Conferência em dois pontos:** ao salvar (as três rotas de `routers/cadastros.py`) e de novo na hora de usar
+  (configuração da Too e da Pottencial, endereço do conector da Junto), para valer também para o que já estava
+  gravado.
+- **Sem redirecionamento:** os clients da Too, da Pottencial e da Junto chamam com `allow_redirects=False`. Uma
+  resposta 3xx vira erro, e o token não segue para outro endereço.
+- **Endereço público do portal:** o retorno do login OAuth da Junto e os links dos e-mails vêm de
+  `acesso.url_do_portal`, que usa `APP_BASE_URL`. Sem ela, "Conectar" da Junto é recusado com aviso na tela.
+- **Falha de integração na tela:** `_falha_para_tela` mostra só o status HTTP quando a seguradora respondeu; a
+  mensagem completa só aparece quando o erro é do próprio portal (configuração, rede). O erro OAuth da Junto leva só
+  o código (por exemplo `invalid_grant`), nunca o corpo da resposta. As mensagens de recusa de cotação continuam
+  aparecendo no card, porque o usuário precisa delas.
+- **Cookie de sessão:** `config.problema_na_configuracao` impede o portal de subir com `APP_BASE_URL` em https e
+  `SESSION_HTTPS_ONLY` diferente de `true`.
+- **Proxy (`--forwarded-allow-ips="*"`):** mantido. O IP usado no bloqueio de login e na auditoria já vem de
+  `contexto.ip_da_requisicao`, que lê o X-Forwarded-For da direita; e nenhuma decisão de segurança usa mais o Host
+  ou o esquema informados pelo proxy.
+- **Fora do código (decisão da gestão):** segredos do `.env` local, bancos e backups na pasta de rede e o prazo de
+  retenção.
+- Testes em `tests/test_auditoria_seguranca.py`.
+
 ## 6-B. Redefinição de senha, auditoria e retenção (LGPD)
 
 **E-mails** (`app/services/email.py`, `acesso.py`, `limites.py`; mesmo desenho do Sistema de Sinistros)
@@ -629,7 +663,9 @@ Especificação completa, com os números e o roteiro para levar as regras ao Si
   `SMTP_HOST` (+ `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`; porta 465 ou `SMTP_SECURE=true` usa SSL);
   senão **simulação**, que não envia nada. Remetente em `MAIL_FROM` (`"Nome <email>"`).
   O Render gratuito bloqueia as portas de SMTP: lá, usar a Brevo.
-- **Links e logo** usam `APP_BASE_URL` (também aceita `APP_URL`); sem ela vale o endereço da requisição.
+- **Links e logo** usam `APP_BASE_URL` (também aceita `APP_URL`). Sem ela, o endereço da requisição só vale no
+  computador local (`localhost`); fora disso o link sai vazio e o log registra o erro, para um cabeçalho Host
+  forjado não mudar o destino do link.
 - **LGPD:** o log traz só o número da mensagem. Mensagens com link de acesso têm o corpo apagado
   da fila depois de enviadas. A fila guarda 90 dias.
 - Entregabilidade (SPF, DKIM e DMARC do domínio remetente): ver a seção 5 de

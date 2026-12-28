@@ -93,6 +93,14 @@ def banco_temporario(database_url: str, ambiente: dict | None = None) -> bool:
     return database_url.startswith("sqlite") and bool(ambiente.get("RENDER"))
 
 
+def problema_na_configuracao(cfg) -> str | None:
+    """Configuração que não pode ir ao ar. Devolve o motivo, ou None quando está tudo certo."""
+    if cfg.app_base_url.lower().startswith("https://") and not cfg.session_https_only:
+        return ("APP_BASE_URL usa https, mas SESSION_HTTPS_ONLY não está \"true\": o cookie de sessão sairia sem "
+                "a marca Secure. Defina SESSION_HTTPS_ONLY=true.")
+    return None
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings(

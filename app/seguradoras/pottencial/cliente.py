@@ -29,6 +29,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from .. import eventos
+from ..dominios import problema_na_url_da_seguradora
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,9 @@ class PottencialConfig:
     def __post_init__(self):
         if not self.base_url.startswith("https://"):
             raise PottencialErro("A base URL da Pottencial deve usar https://.")
+        problema = problema_na_url_da_seguradora("POTTENCIAL", self.base_url)
+        if problema:
+            raise PottencialErro(f"Base URL da Pottencial recusada. {problema}")
         if not self.client_id:
             raise PottencialErro("Conexão da Pottencial sem client_id.")
         if not (self.client_secret or self.access_token):
@@ -128,7 +132,7 @@ class PottencialClient:
                            detalhe)
 
         try:
-            resp = self.sessao.post(url, timeout=self.config.timeout,
+            resp = self.sessao.post(url, timeout=self.config.timeout, allow_redirects=False,
                                     headers={"Authorization": f"Basic {basic}", "Accept": "application/json"})
         except requests.RequestException as exc:
             avisar(eventos.FALHA, detalhe=type(exc).__name__, tipo_evento=eventos.TOKEN_FALHA)
@@ -180,6 +184,7 @@ class PottencialClient:
             cabecalhos["Content-Type"] = "application/json"
         try:
             return self.sessao.request(metodo, self._url(caminho), headers=cabecalhos, timeout=self.config.timeout,
+                                       allow_redirects=False,
                                        data=json.dumps(corpo) if corpo is not None else None)
         except requests.Timeout:
             raise PottencialErro(f"Pottencial não respondeu em {self.config.timeout:g} s.") from None

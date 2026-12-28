@@ -236,10 +236,10 @@ def test_salvar_ambiente_valida_e_grava(client):
     assert "https://" in _salvar_ambiente(client, "PORTO", "PRODUCAO", base_url="http://inseguro").text
     with SessionLocal() as db:
         assert obter_ambiente(db, Seguradora.PORTO, Ambiente.PRODUCAO) is None
-    _salvar_ambiente(client, "PORTO", "PRODUCAO", base_url="https://api.porto.exemplo/", timeout_segundos="20")
+    _salvar_ambiente(client, "PORTO", "PRODUCAO", base_url="https://api.portoseguro.com.br/", timeout_segundos="20")
     with SessionLocal() as db:
         amb = obter_ambiente(db, Seguradora.PORTO, Ambiente.PRODUCAO)
-        assert amb.base_url == "https://api.porto.exemplo" and amb.timeout_segundos == 20 and amb.ativo
+        assert amb.base_url == "https://api.portoseguro.com.br" and amb.timeout_segundos == 20 and amb.ativo
 
 
 @responses.activate

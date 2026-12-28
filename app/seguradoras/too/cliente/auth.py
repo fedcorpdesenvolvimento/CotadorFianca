@@ -106,6 +106,7 @@ class TokenProvider:
                 cfg.token_url,
                 headers=headers,
                 data={"grant_type": "client_credentials"},
+                allow_redirects=False,
                 timeout=cfg.timeout_seconds,
             )
         except requests.RequestException as exc:
